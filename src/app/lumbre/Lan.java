@@ -1,0 +1,75 @@
+package app.lumbre;
+
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.MulticastSocket;
+import java.net.NetworkInterface;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Consumer;
+
+/** The path through the air: same Wi-Fi, or one phone's hotspot. Works with no internet at all. */
+final class Lan {
+    private static final int PORT = 47800;
+    private static final String NAMES = "(wlan|swlan|ap|softap|eth|p2p|wifi).*";
+
+    private final InetSocketAddress group;
+    private final MulticastSocket socket;
+    private final List<NetworkInterface> doors = new ArrayList<>();
+
+    Lan(Consumer<byte[]> inbox) throws IOException {
+        this(NAMES, inbox);
+    }
+
+    Lan(String names, Consumer<byte[]> inbox) throws IOException {
+        group = new InetSocketAddress(InetAddress.getByName("239.77.66.82"), PORT);
+        socket = new MulticastSocket(PORT);
+        socket.setTimeToLive(1); // never leaves the local network
+        for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+            try {
+                if (!n.isUp() || !n.getName().matches(names)) continue;
+                socket.joinGroup(group, n);
+                doors.add(n);
+            } catch (IOException e) {
+                // This interface cannot do multicast.
+            }
+        }
+        new Thread(() -> listen(inbox), "lan").start();
+    }
+
+    private void listen(Consumer<byte[]> inbox) {
+        DatagramPacket d = new DatagramPacket(new byte[2048], 2048);
+        while (!socket.isClosed()) {
+            try {
+                d.setLength(2048);
+                socket.receive(d);
+            } catch (IOException e) {
+                return;
+            }
+            inbox.accept(Arrays.copyOf(d.getData(), d.getLength()));
+        }
+    }
+
+    boolean open() {
+        return !doors.isEmpty();
+    }
+
+    synchronized void send(byte[] packet) {
+        for (NetworkInterface n : doors) {
+            try {
+                socket.setNetworkInterface(n);
+                socket.send(new DatagramPacket(packet, packet.length, group));
+            } catch (IOException e) {
+                // That Wi-Fi has gone; the next network change reopens us.
+            }
+        }
+    }
+
+    void close() {
+        socket.close();
+    }
+}

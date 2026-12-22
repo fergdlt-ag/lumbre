@@ -1,0 +1,93 @@
+# Lumbre
+
+A walkie-talkie and message exchange for one family. Everyone sits around the same fire: hold it and speak.
+No accounts, no phone numbers, no ads, no libraries, no cloud. About 3,100 lines of Java.
+
+## Use it
+
+1. Install `Lumbre.apk` on each phone (Android 8 or newer). Pick an animal and a name.
+2. On the first phone, tap **Light a new fire**, then **Invite**.
+3. On the next phone, tap **Join a fire by QR** and scan. One scan connects both.
+4. Hold the fire to talk. Let go when you finish.
+
+Asleep animals are phones that have not been heard from in 30 minutes.
+**Replay** repeats the last voice message, which is kept in memory only.
+
+### Messages
+
+Tap **Messages** to write, or use the one-tap answers: *I'm OK*, *Where are you?*, *I need help*.
+Messages live only on the family's phones, for 30 days. When two phones meet, each gives the other what it missed
+in the last 7 days, including messages by somebody else. So a message can reach a phone that was off, carried by any
+relative who has it. Under each message you see whom it has reached.
+
+### Without internet
+
+- **Bluetooth mode** (**More > Turn on Bluetooth mode**, on every phone; Android 10 or newer, best on 12 or newer).
+  Voice and messages go straight from phone to phone, and hop across phones in between. Expect roughly 10 to 30 metres
+  per hop, less through walls. In airplane mode, switch Bluetooth back on, and follow the crew's instructions.
+  If one phone still has internet, it becomes the bridge for the others.
+- **Hotspot**: turn on one phone's hotspot and join it from the others. It reaches further than Bluetooth, and works
+  while the app is open on the screen.
+
+**Get ready beforehand:** install the app and scan the QR on every phone while all is well, then try Bluetooth mode once.
+Lumbre does not replace emergency services or a real radio.
+
+## Build it
+
+On GitHub: every push to `main` builds the app. Download the APK from **Releases**.
+To build again by hand, open **Actions > Build Lumbre > Run workflow**.
+
+On a computer with a JDK and the Android SDK: `ANDROID_HOME=/path/to/sdk ./build.sh`
+
+The first build creates your signing key: `lumbre.jks` and `lumbre.pass`. Keep both private and safe.
+Android only accepts an update signed with the same key. A GitHub build without the secrets
+`KEYSTORE_B64` and `KEYSTORE_PASS` makes a new key each time, so updating means reinstalling and rescanning.
+
+## How it is protected
+
+| Part | Choice |
+|---|---|
+| Sharing the key | 256 random bits, by QR, in person. It never crosses a network |
+| Encryption | AES-256-GCM, with a new key for every press of the button |
+| Quantum computers | No public-key step to break. AES-256 and HMAC-SHA256 with 256-bit keys are considered quantum resistant |
+| Older conversations | The key moves forward daily, one way, and old ones are erased. Network traffic recorded before yesterday stays closed even to someone who takes a phone today |
+| Replays and tampering | Every packet is authenticated, dated and accepted once |
+| Traffic analysis | All packets have the same size. The codec has a constant rate. The meeting point changes daily |
+| On the phone | The key and the messages are locked by Android Keystore. Backups are off, and the QR screen blocks screenshots |
+
+What it does **not** protect against:
+
+- **A photo of the QR.** It is the key: whoever has it can listen from that day on.
+- **An unlocked phone.** Whoever holds it can read the last 30 days of messages.
+- **A newcomer reading recent messages.** Someone who joins receives the last 7 days of written messages.
+- **Removing one person.** Everyone shares one key. To remove somebody, light a new fire and rescan.
+- **Pretending inside the family.** A member with a modified app could use another member's name.
+- **Someone knowing that you talk.** The relay sees internet addresses and times, never voices or names.
+- **Missed voice.** Voice is live only. If a phone is off or out of range, it does not hear you. Write instead.
+
+This code has not been audited by an outside expert.
+
+## The relay
+
+Phones cannot normally reach each other directly over mobile networks, so an MQTT server passes the sealed packets along.
+It is a pipe, not a cloud: packets are sent as "deliver now or drop", and Lumbre never asks it to store anything.
+The default, `broker.hivemq.com`, is a free public **test** server with no promise of staying up.
+For everyday use, run your own (Mosquitto on any small server, with TLS) and enter it under
+**Use my own relay** before lighting the fire. The QR carries it to everyone.
+
+## Supply chain
+
+- **In the app:** nothing from third parties. The QR code reader, the MQTT client and the drawings are all here.
+- **To build:** only a JDK and Google's Android SDK. No Gradle, no plugins, no downloads, no GitHub actions by others.
+- `build.sh` stops if a file differs from `SHA256SUMS`, if anything but Android and Java is imported,
+  if the code could load other code, or if the APK asks for a permission that the manifest does not list.
+- `test.sh` checks encryption, networking and QR on any computer with a JDK.
+
+After changing the code on purpose, refresh the list:
+`find src res AndroidManifest.xml -type f | sort | xargs sha256sum > SHA256SUMS`
+
+## Where things are
+
+`Keys` encryption · `Packet` what is sent · `Gate` no repeats · `Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Note` and `Notes` messages · `Ear` ordering ·
+`Voice` sound · `Radio` background service · `Vault` key storage · `Qr` codes · `ScanView` camera ·
+`FireView` and `Animal` drawing · `MainActivity` screens

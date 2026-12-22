@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumbre</string>
+    <string name="pick">Pick the animal your family will see</string>
+    <string-array name="animals">
+        <item>Fox</item><item>Bear</item><item>Rabbit</item><item>Owl</item>
+        <item>Cat</item><item>Frog</item><item>Panda</item><item>Pig</item>
+    </string-array>
+    <string name="your_name">Your name</string>
+    <string name="need_name">Write a name first</string>
+    <string name="light">Light a new fire</string>
+    <string name="join">Join a fire by QR</string>
+    <string name="own_relay">Use my own relay</string>
+    <string name="relay_help">Any MQTT server with TLS. Choose it before lighting the fire: the QR carries it to everyone.</string>
+    <string name="relay_bad">Write it as host:port, up to 38 letters</string>
+    <string name="hold">Hold the fire to talk</string>
+    <string name="talking">You\'re talking</string>
+    <string name="release">Let go when you finish</string>
+    <string name="speaks">%1$s is talking</string>
+    <string name="linked">Connected, near or far</string>
+    <string name="near">No internet. Reaching phones on this Wi-Fi</string>
+    <string name="unlinked">Looking for a connection</string>
+    <string name="alone">Your fire is lit</string>
+    <string name="alone_help">Tap Invite and show the QR to your family</string>
+    <string name="off">The fire is out</string>
+    <string name="off_help">Close and open the app to light it again</string>
+    <string name="invite">Invite</string>
+    <string name="replay">Replay</string>
+    <string name="more">More</string>
+    <string name="rename">Change my name</string>
+    <string name="sleep_ok">Listen while the phone sleeps</string>
+    <string name="battery_help">Android may silence the radio when the phone sleeps. Allow Lumbre to keep listening?</string>
+    <string name="later">Not now</string>
+    <string name="stop">Stop listening</string>
+    <string name="leave">Leave this fire</string>
+    <string name="leave_sure">This phone forgets the family key. To come back, scan a QR from someone in the family.</string>
+    <string name="invite_title">Come to the fire</string>
+    <string name="invite_help">Scan this from another phone with Lumbre. It is the key to your family: show it in person, and never send a photo of it.</string>
+    <string name="joined">%1$s is at the fire!</string>
+    <string name="done">Done</string>
+    <string name="scan_help">On the other phone, open Lumbre and tap Invite. Then point here at its QR.</string>
+    <string name="need_mic">Lumbre needs the microphone so your family can hear you</string>
+    <string name="listening">Listening for your family</string>
+    <string name="messages">Messages</string>
+    <string name="write">Write a message</string>
+    <string name="send">Send</string>
+    <string name="im_ok">I\'m OK</string>
+    <string name="where">Where are you?</string>
+    <string name="help">I need help</string>
+    <string name="no_notes">No messages yet. What you write stays only on your family\'s phones.</string>
+    <string name="reached">Reached %1$s</string>
+    <string name="waiting">Waiting for a phone to receive it</string>
+    <string name="blue_on">Turn on Bluetooth mode</string>
+    <string name="blue_off">Turn off Bluetooth mode</string>
+    <string name="blue_help">Turn on Bluetooth mode on the other phones too. It uses more battery.</string>
+    <string name="blue_old">Bluetooth mode needs Android 10 or newer</string>
+    <string name="blue_denied">Bluetooth mode needs that permission to find your family</string>
+    <string name="blue_only">No internet. Phones linked by Bluetooth: %1$d</string>
+    <string name="blue_linked">Connected. Phones linked by Bluetooth: %1$d</string>
+    <string name="blue_looking">No internet. Looking for phones by Bluetooth</string>
+</resources>

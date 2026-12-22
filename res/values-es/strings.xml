@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick">Elige el animal que verá tu familia</string>
+    <string-array name="animals">
+        <item>Zorro</item><item>Oso</item><item>Conejo</item><item>Búho</item>
+        <item>Gato</item><item>Rana</item><item>Panda</item><item>Cerdito</item>
+    </string-array>
+    <string name="your_name">Tu nombre</string>
+    <string name="need_name">Escribe primero un nombre</string>
+    <string name="light">Encender una lumbre</string>
+    <string name="join">Unirme con un QR</string>
+    <string name="own_relay">Usar mi propio servidor</string>
+    <string name="relay_help">Cualquier servidor MQTT con TLS. Elígelo antes de encender la lumbre: el QR lo lleva a todos.</string>
+    <string name="relay_bad">Escríbelo como host:puerto, hasta 38 letras</string>
+    <string name="hold">Mantén el fuego y habla</string>
+    <string name="talking">Estás hablando</string>
+    <string name="release">Suelta al terminar</string>
+    <string name="speaks">%1$s está hablando</string>
+    <string name="linked">Conectados, cerca o lejos</string>
+    <string name="near">Sin internet. Llegas a los móviles de este Wi-Fi</string>
+    <string name="unlinked">Buscando conexión</string>
+    <string name="alone">Tu lumbre está encendida</string>
+    <string name="alone_help">Toca Invitar y enseña el QR a tu familia</string>
+    <string name="off">La lumbre está apagada</string>
+    <string name="off_help">Cierra y abre la app para encenderla</string>
+    <string name="invite">Invitar</string>
+    <string name="replay">Repetir</string>
+    <string name="more">Más</string>
+    <string name="rename">Cambiar mi nombre</string>
+    <string name="sleep_ok">Escuchar con el móvil dormido</string>
+    <string name="battery_help">Android puede silenciar la radio cuando el móvil duerme. ¿Permitir que Lumbre siga escuchando?</string>
+    <string name="later">Ahora no</string>
+    <string name="stop">Dejar de escuchar</string>
+    <string name="leave">Salir de esta lumbre</string>
+    <string name="leave_sure">Este móvil olvidará la clave de la familia. Para volver, escanea el QR de alguien de la familia.</string>
+    <string name="invite_title">Ven a la lumbre</string>
+    <string name="invite_help">Escanéalo desde otro móvil con Lumbre. Es la llave de tu familia: enséñalo en persona y nunca envíes una foto.</string>
+    <string name="joined">¡%1$s está en la lumbre!</string>
+    <string name="done">Listo</string>
+    <string name="scan_help">En el otro móvil, abre Lumbre y toca Invitar. Después apunta aquí a su QR.</string>
+    <string name="need_mic">Lumbre necesita el micrófono para que tu familia te oiga</string>
+    <string name="listening">Escuchando a tu familia</string>
+    <string name="messages">Mensajes</string>
+    <string name="write">Escribe un mensaje</string>
+    <string name="send">Enviar</string>
+    <string name="im_ok">Estoy bien</string>
+    <string name="where">¿Dónde estás?</string>
+    <string name="help">Necesito ayuda</string>
+    <string name="no_notes">Aún no hay mensajes. Lo que escribas queda solo en los móviles de tu familia.</string>
+    <string name="reached">Llegó a %1$s</string>
+    <string name="waiting">Esperando a que lo reciba un móvil</string>
+    <string name="blue_on">Activar modo Bluetooth</string>
+    <string name="blue_off">Quitar modo Bluetooth</string>
+    <string name="blue_help">Activa el modo Bluetooth también en los otros móviles. Gasta más batería.</string>
+    <string name="blue_old">El modo Bluetooth necesita Android 10 o posterior</string>
+    <string name="blue_denied">El modo Bluetooth necesita ese permiso para encontrar a tu familia</string>
+    <string name="blue_only">Sin internet. Móviles unidos por Bluetooth: %1$d</string>
+    <string name="blue_linked">Conectado. Móviles unidos por Bluetooth: %1$d</string>
+    <string name="blue_looking">Sin internet. Buscando móviles por Bluetooth</string>
+</resources>

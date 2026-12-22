@@ -1,0 +1,192 @@
+package app.lumbre;
+
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothServerSocket;
+import android.bluetooth.BluetoothSocket;
+import android.bluetooth.le.AdvertiseCallback;
+import android.bluetooth.le.AdvertiseData;
+import android.bluetooth.le.AdvertiseSettings;
+import android.bluetooth.le.BluetoothLeAdvertiser;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
+import android.content.Context;
+import android.os.ParcelUuid;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+
+/**
+ * The path with no network of any kind: Bluetooth Low Energy, for planes and emergencies. Needs Android 10.
+ * Phones find each other by a secret name that changes daily, then open a direct channel. There is no
+ * Bluetooth pairing, and none is needed: packets are already sealed. Each phone passes on what it hears,
+ * so a voice can hop from phone to phone.
+ */
+final class Blue {
+    private static final int MOST = 6; // links per phone; the radio cannot hold many more
+
+    /** An open channel to one other phone. Packets all have the same size, so they need no markers. */
+    private final class Link {
+        final BluetoothSocket socket;
+        final BlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(256);
+
+        Link(BluetoothSocket socket) {
+            this.socket = socket;
+            links.add(this);
+            Thread writer = new Thread(() -> {
+                try {
+                    while (true) socket.getOutputStream().write(queue.take());
+                } catch (IOException | InterruptedException e) {
+                    shut(socket);
+                }
+            }, "blue-out");
+            writer.start();
+            new Thread(() -> {
+                try {
+                    DataInputStream in = new DataInputStream(socket.getInputStream());
+                    while (true) {
+                        byte[] packet = new byte[Keys.SEALED];
+                        in.readFully(packet);
+                        inbox.accept(packet, this);
+                    }
+                } catch (IOException e) {
+                    // Out of range.
+                }
+                links.remove(this);
+                peers.values().remove(this);
+                shut(socket);
+                writer.interrupt();
+                changed.run();
+            }, "blue-in").start();
+            changed.run();
+        }
+    }
+
+    final int day;
+    private final long me = Keys.RANDOM.nextLong();
+    private final BluetoothAdapter adapter;
+    private final BluetoothServerSocket door;
+    private final BluetoothLeAdvertiser beacon;
+    private final BluetoothLeScanner scanner;
+    private final BiConsumer<byte[], Object> inbox;
+    private final Runnable changed;
+    private final List<Link> links = new CopyOnWriteArrayList<>();
+    private final Map<Long, Link> peers = new ConcurrentHashMap<>();
+    private final Map<Long, Long> tried = new ConcurrentHashMap<>();
+    private final ExecutorService caller = Executors.newSingleThreadExecutor();
+    private volatile boolean open = true;
+
+    private final AdvertiseCallback shown = new AdvertiseCallback() { };
+    private final ScanCallback seen = new ScanCallback() {
+        @Override
+        public void onScanResult(int type, ScanResult r) {
+            byte[] card = r.getScanRecord() == null ? null : r.getScanRecord().getServiceData(name);
+            if (card != null && card.length == 9) meet(r.getDevice(), ByteBuffer.wrap(card, 1, 8).getLong(), card[0] & 255);
+        }
+    };
+    private final ParcelUuid name;
+
+    Blue(Context c, UUID name, int day, BiConsumer<byte[], Object> inbox, Runnable changed) throws IOException {
+        this.name = new ParcelUuid(name);
+        this.day = day;
+        this.inbox = inbox;
+        this.changed = changed;
+        adapter = c.getSystemService(BluetoothManager.class).getAdapter();
+        if (adapter == null || !adapter.isEnabled()) throw new IOException("Bluetooth is off");
+        beacon = adapter.getBluetoothLeAdvertiser();
+        scanner = adapter.getBluetoothLeScanner();
+        if (beacon == null || scanner == null) throw new IOException("no Bluetooth LE");
+        door = adapter.listenUsingInsecureL2capChannel(); // "insecure" means unpaired. Lumbre does the encryption
+        new Thread(this::welcome, "blue-door").start();
+
+        byte[] card = ByteBuffer.allocate(9).put((byte) door.getPsm()).putLong(me).array();
+        beacon.startAdvertising(new AdvertiseSettings.Builder().setConnectable(true)
+                        .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
+                        .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).build(),
+                new AdvertiseData.Builder().addServiceUuid(this.name).build(),
+                new AdvertiseData.Builder().addServiceData(this.name, card).build(), shown);
+        scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(this.name).build()),
+                new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), seen);
+    }
+
+    private void welcome() {
+        while (open) {
+            try {
+                BluetoothSocket s = door.accept();
+                if (links.size() < MOST) new Link(s);
+                else shut(s);
+            } catch (IOException e) {
+                open = false; // Bluetooth was switched off. Radio opens us again later
+            }
+        }
+        changed.run();
+    }
+
+    /** Of two phones that see each other, the one with the higher number calls. */
+    private void meet(BluetoothDevice d, long peer, int psm) {
+        long now = System.nanoTime() / 1_000_000;
+        Long last = tried.get(peer);
+        if (!open || peer >= me || peers.containsKey(peer) || links.size() >= MOST || last != null && now - last < 15_000) return;
+        tried.put(peer, now);
+        caller.execute(() -> {
+            BluetoothSocket s = null;
+            try {
+                s = d.createInsecureL2capChannel(psm);
+                s.connect();
+                Link l = new Link(s);
+                peers.put(peer, l);
+                if (!links.contains(l)) peers.remove(peer, l); // it broke at once
+            } catch (IOException | RuntimeException e) {
+                shut(s); // too far away; we will see it again
+            }
+        });
+    }
+
+    void send(byte[] packet, Object except) {
+        for (Link l : links) if (l != except) l.queue.offer(packet); // a clogged link drops packets
+    }
+
+    int count() {
+        return links.size();
+    }
+
+    boolean open() {
+        return open && adapter.isEnabled();
+    }
+
+    void close() {
+        open = false;
+        caller.shutdown();
+        try {
+            beacon.stopAdvertising(shown);
+            scanner.stopScan(seen);
+        } catch (RuntimeException e) {
+            // Bluetooth is already off.
+        }
+        shut(door);
+        for (Link l : links) shut(l.socket);
+    }
+
+    private static void shut(java.io.Closeable c) {
+        try {
+            if (c != null) c.close();
+        } catch (IOException e) {
+            // Already closed.
+        }
+    }
+}
