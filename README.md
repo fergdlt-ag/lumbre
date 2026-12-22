@@ -48,8 +48,8 @@ On GitHub: every push to `main` builds the app. Download the APK from **Releases
 On a computer with a JDK and the Android SDK: `ANDROID_HOME=/path/to/sdk ./build.sh`
 
 The first build creates your signing key: `lumbre.jks` and `lumbre.pass`. Keep both private and safe.
-Android only accepts an update signed with the same key. When the secrets `KEYSTORE_B64` (the file in base64)
-and `KEYSTORE_PASS` hold that key, GitHub publishes a normal release, and updates install over the old version.
+Android only accepts an update signed with the same key. When the secrets `ANDROID_SIGNING_KEY_BASE64` (the file in base64)
+and `ANDROID_SIGNING_KEY_PASSWORD` hold that key, GitHub publishes a normal release, and updates install over the old version.
 Without them it publishes only a *test* version, signed with a throwaway key.
 
 ## How it is protected

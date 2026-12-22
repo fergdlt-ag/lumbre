@@ -13,8 +13,8 @@ jobs:
     environment: release # holds the signing key. Give it a required reviewer, so no push can use the key by itself
     env:
       GH_TOKEN: ${{ github.token }}
-      KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-      KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+      ANDROID_SIGNING_KEY_BASE64: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
+      ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
       VERSION: ${{ github.run_number }}
     steps:
       - name: Get exactly this commit
@@ -23,16 +23,16 @@ jobs:
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .
           git checkout -q "$GITHUB_SHA"
       - name: Use the permanent signing key
-        if: env.KEYSTORE_B64 != ''
+        if: env.ANDROID_SIGNING_KEY_BASE64 != ''
         run: |
-          printf %s "$KEYSTORE_B64" | base64 -d > lumbre.jks
-          printf %s "$KEYSTORE_PASS" > lumbre.pass
+          printf %s "$ANDROID_SIGNING_KEY_BASE64" | base64 -d > lumbre.jks
+          printf %s "$ANDROID_SIGNING_KEY_PASSWORD" > lumbre.pass
       - name: Test, with a Java that can check our ML-KEM
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh
       - run: sh build.sh
       - name: Without the permanent key, publish only a test version
-        if: env.KEYSTORE_B64 == ''
+        if: env.ANDROID_SIGNING_KEY_BASE64 == ''
         run: gh release create "test-$VERSION" Lumbre.apk --prerelease --target "$GITHUB_SHA" --title "Lumbre test $VERSION" --notes "Only for testing. Signed with a throwaway key, so it must be uninstalled before the next version. SHA-256 $(sha256sum < Lumbre.apk)"
       - name: Publish the APK
-        if: env.KEYSTORE_B64 != ''
+        if: env.ANDROID_SIGNING_KEY_BASE64 != ''
         run: gh release create "v1.$VERSION" Lumbre.apk --target "$GITHUB_SHA" --title "Lumbre" --notes "SHA-256 $(sha256sum < Lumbre.apk)"
