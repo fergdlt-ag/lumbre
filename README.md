@@ -40,8 +40,9 @@ To build again by hand, open **Actions > Build Lumbre > Run workflow**.
 On a computer with a JDK and the Android SDK: `ANDROID_HOME=/path/to/sdk ./build.sh`
 
 The first build creates your signing key: `lumbre.jks` and `lumbre.pass`. Keep both private and safe.
-Android only accepts an update signed with the same key. A GitHub build without the secrets
-`KEYSTORE_B64` and `KEYSTORE_PASS` makes a new key each time, so updating means reinstalling and rescanning.
+Android only accepts an update signed with the same key. GitHub publishes an APK only when the secrets
+`KEYSTORE_B64` (the file in base64) and `KEYSTORE_PASS` hold that key. Then updates install over the old version:
+nobody rescans, and messages stay.
 
 ## How it is protected
 

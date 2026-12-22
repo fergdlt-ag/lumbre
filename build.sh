@@ -15,7 +15,8 @@ if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|Web
 
 echo "2/5 resources"
 "$BT/aapt2" compile --dir res -o $O/res.zip
-"$BT/aapt2" link -I "$LIB" --manifest AndroidManifest.xml --java $O/gen -o $O/raw.apk $O/res.zip
+"$BT/aapt2" link -I "$LIB" --manifest AndroidManifest.xml \
+    --replace-version --version-code "${VERSION:-1}" --version-name "1.${VERSION:-0}" --java $O/gen -o $O/raw.apk $O/res.zip
 
 echo "3/5 code"
 javac -encoding UTF-8 -source 8 -target 8 -nowarn -Xlint:-options -bootclasspath "$LIB:$BT/core-lambda-stubs.jar" \
