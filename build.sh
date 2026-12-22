@@ -35,8 +35,8 @@ fi
 
 echo "5/5 checking the result"
 "$BT/apksigner" verify Lumbre.apk
-"$BT/aapt2" dump permissions Lumbre.apk | sed -n "s/^uses-permission: name='\(.*\)'.*/\1/p" | sort > $O/has
+"$BT/aapt2" dump permissions Lumbre.apk | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | sort > $O/has
 grep -o 'uses-permission android:name="[^"]*' AndroidManifest.xml | sed 's/.*"//' | sort > $O/wants
-cmp $O/has $O/wants
+diff $O/has $O/wants # a permission nobody asked for stops the build
 echo "unsigned (same for everyone with the same SDK): $(sha256sum < $O/unsigned.apk)"
 echo "Lumbre.apk:                                     $(sha256sum < Lumbre.apk)"
