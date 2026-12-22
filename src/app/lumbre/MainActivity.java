@@ -31,8 +31,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
-/** Five screens: who are you, the fire, the invitation, the scanner, the messages. */
+/** The screens: welcome, who are you, the fire, the invitation, the scanner, the messages. */
 public final class MainActivity extends Activity {
     /** A public test relay, so the app works on first launch. Any MQTT server can replace it. */
     static final String RELAY = "broker.hivemq.com:8883";
@@ -44,12 +50,16 @@ public final class MainActivity extends Activity {
     private ScanView scan;
     private Button replay, first, more;
     private RoundButton speaker, mic;
-    private long who;                       // the open conversation: 0 for everybody
     private LinearLayout chat;
     private ScrollView chatScroll;
     private String drawn = "";
-    private boolean inviting;
-    private int animal, familySize;
+    private final Set<Integer> chosen = new TreeSet<>(); // who hears us; nobody named means everybody
+    private final Set<Integer> asked = new TreeSet<>();
+    private long circle;                    // the open conversation
+    private String search = "";
+    private int shown;
+    private boolean inviting, naming;
+    private int animal, entries;
     private String relay = RELAY;
 
     @Override
@@ -66,8 +76,8 @@ public final class MainActivity extends Activity {
     private void obey(Intent i) {
         String a = String.valueOf(i.getAction());
         if (Vault.load(this) == null) return;
-        if (a.startsWith("notes ")) messages(Long.parseLong(a.substring(6)));
-        else if (a.equals("review") && Radio.on != null && Radio.on.guardian()) review();
+        if (a.startsWith("notes ")) open(Long.parseLong(a.substring(6)));
+        else if (a.equals("review") && Radio.on != null && Radio.on.hearth.admin()) review();
         else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
     }
 
@@ -94,7 +104,7 @@ public final class MainActivity extends Activity {
         Radio.screen = false;
         Radio.watcher = null;
         if (Radio.on != null) {
-            Radio.on.talk(false, 0);
+            Radio.on.talk(false, chosen);
             Radio.on.visible(false);
         }
         if (scan != null) welcome();
@@ -105,21 +115,74 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (scan != null) welcome();
+        else if (naming) welcome();
         else if (inviting || chat != null) home();
         else super.onBackPressed();
     }
 
-    // ---------------------------------------------------------------- 1. who are you
+    // ---------------------------------------------------------------- 1. welcome, and who are you
 
-    private void welcome() {
+    private void leaveAll() {
         closeScan();
+        leaveInvite();
         fire = null;
         chat = null;
         speaker = mic = null;
-        LinearLayout page = page();
-        page.addView(words(R.string.app_name, 40, true));
-        page.addView(words(R.string.pick, 17, false));
+        naming = false;
+    }
 
+    private void welcome() {
+        leaveAll();
+        chosen.clear();
+        LinearLayout page = page();
+        ImageView bear = new ImageView(this);
+        bear.setImageResource(R.mipmap.icon);
+        LinearLayout.LayoutParams big = new LinearLayout.LayoutParams(dp(150), dp(150));
+        big.gravity = Gravity.CENTER_HORIZONTAL;
+        big.setMargins(0, dp(48), 0, dp(20));
+        page.addView(bear, big);
+        page.addView(words(R.string.app_name, 40, true));
+        page.addView(words(R.string.hello, 18, false), wide(4));
+        page.addView(button(R.string.join, true, v -> {
+            if (allowed(Manifest.permission.CAMERA)) scanner();
+            else requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
+        }), wide(40));
+        page.addView(button(R.string.light, false, v -> who(null)), wide(12));
+    }
+
+    /** A name and an animal, and in. With a QR we join a family, without one we start it. */
+    private void who(Keys invitation) {
+        leaveAll();
+        naming = true;
+        LinearLayout page = page();
+        page.addView(words(R.string.who, 30, true));
+        page.addView(words(R.string.pick, 17, false), wide(4));
+        page.addView(animals(), centered());
+        EditText name = field(getString(R.string.your_name), prefs.getString("name", ""));
+        page.addView(name, wide(8));
+        page.addView(button(R.string.enter, true, v -> {
+            if (!introduce(name)) return;
+            if (invitation != null) {
+                enter(invitation);
+                return;
+            }
+            Disk disk = Vault.disk(this);
+            Peers mine = new Peers(disk.load("peers")); // whoever lights the fire is its first admin
+            byte[] fresh = mine.changes();
+            if (fresh != null) disk.save("peers", fresh);
+            enter(Keys.create(relay, Keys.today(), mine.me));
+        }), wide(16));
+        if (invitation == null) page.addView(button(R.string.own_relay, false, v -> askRelay()), wide(12));
+    }
+
+    private LinearLayout.LayoutParams centered() {
+        LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(WRAP, WRAP);
+        center.gravity = Gravity.CENTER_HORIZONTAL;
+        center.setMargins(0, dp(20), 0, dp(16));
+        return center;
+    }
+
+    private GridLayout animals() {
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(4);
         String[] names = getResources().getStringArray(R.array.animals);
@@ -139,26 +202,7 @@ public final class MainActivity extends Activity {
             g.setMargins(dp(3), dp(3), dp(3), dp(3));
             grid.addView(v, g);
         }
-        LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(WRAP, WRAP);
-        center.gravity = Gravity.CENTER_HORIZONTAL;
-        center.setMargins(0, dp(20), 0, dp(16));
-        page.addView(grid, center);
-
-        EditText name = field(getString(R.string.your_name), prefs.getString("name", ""));
-        page.addView(name, wide(8));
-        page.addView(button(R.string.light, true, v -> {
-            if (!introduce(name)) return;
-            Peers mine = new Peers(Vault.loadFile(this, "peers")); // whoever lights the fire guards the updates
-            byte[] fresh = mine.changes();
-            if (fresh != null) Vault.saveFile(this, "peers", fresh);
-            enter(Keys.create(relay, Keys.today(), mine.me));
-        }), wide(16));
-        page.addView(button(R.string.join, false, v -> {
-            if (!introduce(name)) return;
-            if (allowed(Manifest.permission.CAMERA)) scanner();
-            else requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
-        }), wide(8));
-        page.addView(button(R.string.own_relay, false, v -> askRelay()), wide(8));
+        return grid;
     }
 
     private boolean introduce(EditText name) {
@@ -196,21 +240,25 @@ public final class MainActivity extends Activity {
     // ---------------------------------------------------------------- 2. the fire
 
     private void home() {
-        closeScan();
-        leaveInvite();
-        chat = null;
-        who = 0;
+        leaveAll();
         fire = new FireView(this);
         fire.foot = dp(196);
         fire.onPick = id -> {
-            if (id != 0) messages(id);
+            int person = (int) (long) id;
+            if (Radio.on == null || person == 0 || person == Radio.on.hearth.me) return;
+            if (!chosen.remove(person)) chosen.add(person);
+            refresh();
         };
         LinearLayout row = new LinearLayout(this);
         LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, dp(46), 1);
         third.setMargins(dp(4), 0, dp(4), 0);
         row.addView(first = quiet(R.string.invite, v -> {
-            if (Radio.on == null || Radio.on.family().isEmpty()) invite();
-            else pick();
+            Radio r = Radio.on;
+            if (r == null) return;
+            if (r.hearth.me == 0) startOver();
+            else if (r.hearth.others().isEmpty()) invite(0);
+            else if (chosen.isEmpty()) pick();
+            else messages(chosen);
         }), third);
         row.addView(replay = quiet(R.string.replay, v -> {
             if (Radio.on != null) Radio.on.replay();
@@ -243,8 +291,7 @@ public final class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
                 return;
             }
-            if (hold && who != 0 && !Radio.on.ready(who)) toast(R.string.not_ready);
-            else Radio.on.talk(hold, who);
+            Radio.on.talk(hold, new TreeSet<>(chosen));
         };
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER);
@@ -257,25 +304,70 @@ public final class MainActivity extends Activity {
         return bar;
     }
 
-    /** Which conversation? */
+    private String names(Iterable<Integer> people) {
+        StringBuilder s = new StringBuilder();
+        for (int p : people) if (Radio.on != null && p != Radio.on.hearth.me) s.append(s.length() > 0 ? ", " : "").append(Radio.on.called(p));
+        return s.toString();
+    }
+
+    private static Set<Integer> set(int[] list) {
+        Set<Integer> s = new TreeSet<>();
+        for (int p : list) s.add(p);
+        return s;
+    }
+
+    private Set<Integer> partners(Item i) {
+        Set<Integer> s = i.family ? new TreeSet<>() : set(i.list);
+        s.remove(Radio.on.hearth.me);
+        return s;
+    }
+
+    /** Which conversation? The family first, then the others, latest first. */
     private void pick() {
-        Radio r = Radio.on;
-        if (r == null) return;
-        java.util.List<Radio.Member> all = r.family();
-        String[] names = new String[all.size() + 1];
-        for (int i = 0; i < names.length; i++) {
-            int n = r.unread(i == 0 ? 0 : all.get(i - 1).id);
-            names[i] = (i == 0 ? getString(R.string.everybody) : all.get(i - 1).name) + (n > 0 ? "  (" + n + ")" : "");
+        Hearth h = Radio.on.hearth;
+        Map<String, Runnable> items = new LinkedHashMap<>();
+        items.put(getString(R.string.everybody) + count(h.fresh(0)), () -> messages(Hearth.nobody()));
+        for (Item i : h.circles()) if (!i.family) items.put(names(partners(i)) + count(h.fresh(i.circle())), () -> messages(partners(i)));
+        if (items.size() == 1) messages(Hearth.nobody());
+        else menu(0, items);
+    }
+
+    private static String count(int n) {
+        return n > 0 ? "  (" + n + ")" : "";
+    }
+
+    private void menu(int title, Map<String, Runnable> items) {
+        String[] names = items.keySet().toArray(new String[0]);
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setItems(names, (x, i) -> items.get(names[i]).run());
+        if (title != 0) d.setTitle(title);
+        d.show();
+    }
+
+    private void open(long circle) {
+        if (Radio.on == null || circle == 0) messages(Hearth.nobody());
+        else for (Item i : Radio.on.hearth.circles()) if (i.circle() == circle) messages(partners(i));
+    }
+
+    /** Forgets everything on this phone, and begins again. */
+    private void startOver() {
+        if (Radio.on != null) {
+            Radio.on.hearth.forgotten = true;
+            Radio.on.stop();
         }
-        new AlertDialog.Builder(this).setItems(names, (d, i) -> messages(i == 0 ? 0 : all.get(i - 1).id)).show();
+        Vault.clear(this);
+        welcome();
     }
 
     /** Paints what the radio knows. Called whenever anything changes. */
     private void refresh() {
         Radio r = Radio.on;
-        if (inviting && r != null && r.family().size() > familySize) {
-            java.util.List<Radio.Member> all = r.family();
-            Toast.makeText(this, getString(R.string.joined, all.get(all.size() - 1).name), Toast.LENGTH_LONG).show();
+        Hearth h = r == null ? null : r.hearth;
+        if (h != null && h.closed) {
+            over(r);
+            return;
+        }
+        if (inviting && r != null && r.entries > entries) {
+            Toast.makeText(this, getString(R.string.joined, r.entered), Toast.LENGTH_LONG).show();
             home();
             return;
         }
@@ -284,29 +376,40 @@ public final class MainActivity extends Activity {
             speaker.show(ears, getString(ears ? R.string.rest : R.string.listen));
             mic.show(talk, getString(talk ? R.string.talking : R.string.hold));
         }
-        if (chat != null) drawNotes();
+        if (chat != null) drawChat();
         if (fire == null) return;
-        int unread = r == null ? 0 : r.unread();
-        if (r == null || r.family().isEmpty()) first.setText(R.string.invite);
-        else first.setText(getString(R.string.messages) + (unread > 0 ? " (" + unread + ")" : ""));
         fire.seats.clear();
-        seat(0, prefs.getString("name", ""), animal, r != null, false, 0);
         String title, detail;
         if (r == null) {
+            seat(0, prefs.getString("name", ""), animal, false, false, 0);
+            first.setText(R.string.messages);
             title = getString(R.string.off);
             detail = getString(R.string.off_help);
+        } else if (h.me == 0) { // at the door
+            seat(0, prefs.getString("name", ""), animal, true, false, 0);
+            first.setText(R.string.again);
+            title = getString(R.string.entering);
+            detail = getString(r.linked || r.near() ? R.string.entering_help : R.string.unlinked);
         } else {
-            Ear ear = r.speaking != null ? r.speaking : r.air();
-            Radio.Member who = ear == null ? null : r.member(ear.member);
-            for (Radio.Member m : r.family()) seat(m.id, m.name, m.animal, m.awake(), m == who, r.unread(m.id));
-            boolean alone = r.family().isEmpty(), missed = who != null && r.speaking == null;
-            title = r.recording ? getString(R.string.talking)
-                    : who != null ? getString(ear.to == 0 ? R.string.speaks : R.string.speaks_private, who.name)
+            seat(h.me, h.name, h.animal, true, false, 0);
+            List<Tribe.Person> others = h.others();
+            Set<Integer> here = new TreeSet<>();
+            for (Tribe.Person p : others) here.add(p.id);
+            chosen.retainAll(here);
+            Ear now = r.speaking != null ? r.speaking : r.air != null && r.air.live() ? r.air : null;
+            int who = now == null || now.item.author == h.me ? 0 : now.item.author;
+            for (Tribe.Person p : others) seat(p.id, p.name, p.animal, p.awake(r.now()), p.id == who, h.fresh(h.circle(java.util.Collections.singleton(p.id))));
+            int fresh = h.fresh();
+            boolean alone = others.isEmpty(), missed = who != 0 && r.speaking == null;
+            first.setText(alone ? getString(R.string.invite) : getString(R.string.messages) + (fresh > 0 ? " (" + fresh + ")" : ""));
+            title = r.recording ? getString(R.string.talking) : who != 0 ? getString(now.item.family ? R.string.speaks : R.string.speaks_private, r.called(who))
+                    : !chosen.isEmpty() ? getString(R.string.only_for, names(chosen))
                     : getString(alone ? R.string.alone : r.listening ? R.string.listening : R.string.resting);
             detail = getString(r.recording ? R.string.release : alone ? R.string.alone_help : missed ? R.string.tap_speaker
-                    : !r.linked ? r.near() ? R.string.near : R.string.unlinked : r.listening ? R.string.linked : R.string.resting_help);
+                    : !r.linked ? r.near() ? R.string.near : R.string.unlinked : h.returning() ? R.string.coming_back
+                    : !chosen.isEmpty() ? R.string.only_help : r.listening ? R.string.linked : R.string.resting_help);
             int close = r.blueCount();
-            if (!r.recording && !missed && close > 0) detail = getString(r.linked ? R.string.blue_linked : R.string.blue_only, close);
+            if (!r.recording && !missed && !r.linked && close > 0) detail = getString(R.string.blue_only, close);
             else if (!r.recording && !missed && !alone && !r.linked && r.blueOn()) detail = getString(R.string.blue_looking);
         }
         fire.talking = r != null && r.recording;
@@ -314,8 +417,73 @@ public final class MainActivity extends Activity {
         boolean can = r != null && r.last != null && r.speaking == null && !r.recording;
         replay.setEnabled(can);
         replay.setAlpha(can ? 1 : .45f);
-        more.setText(getString(R.string.more) + (r != null && r.pending(version()) != null ? " \u2022" : ""));
+        more.setText(getString(R.string.more) + (pending() != null ? " \u2022" : ""));
         fire.show(title, detail);
+        if (h != null && h.me != 0) ask(h);
+    }
+
+    /** This phone no longer speaks for anybody. */
+    private void over(Radio r) {
+        Tribe.Person p = r.hearth.tribe.get(r.hearth.me);
+        r.stop();
+        leaveAll();
+        LinearLayout page = page();
+        page.addView(words(p != null && p.gone ? R.string.expelled : R.string.replaced, 22, true), wide(80));
+        page.addView(words(R.string.over_help, 17, false), wide(16));
+        page.addView(button(R.string.over_clear, true, v -> startOver()), wide(32));
+    }
+
+    /** The few questions that need a person. One at a time, and never twice in a row. */
+    private void ask(Hearth h) {
+        if (!prefs.getBoolean("told", false)) {
+            prefs.edit().putBoolean("told", true).apply();
+            tell(R.string.memory_help);
+            return;
+        }
+        for (Tribe.Person p : h.doubts()) if (asked.add(p.id)) {
+            new AlertDialog.Builder(this).setTitle(getString(R.string.moved, p.name)).setMessage(getString(R.string.is_it, p.name))
+                    .setPositiveButton(R.string.it_is, (d, w) -> h.confirm(p.id, true))
+                    .setNegativeButton(R.string.not_sure, null)
+                    .setNeutralButton(R.string.it_is_not, (d, w) -> h.confirm(p.id, false)).show();
+            return;
+        }
+        int admins = 0;
+        for (Tribe.Person p : h.others()) if (p.admin) admins++;
+        if (h.admin() && admins == 0 && !h.others().isEmpty() && !prefs.getBoolean("second", false)) {
+            prefs.edit().putBoolean("second", true).apply();
+            Map<String, Runnable> items = new LinkedHashMap<>();
+            for (Tribe.Person p : h.others()) items.put(p.name, () -> h.appoint(p.id, true));
+            items.put(getString(R.string.later), () -> { });
+            menu(R.string.second, items);
+        }
+    }
+
+    // ---------------------------------------------------------------- the family
+
+    private void family() {
+        Hearth h = Radio.on.hearth;
+        Map<String, Runnable> items = new LinkedHashMap<>();
+        for (Tribe.Person p : h.others()) items.put(p.name + (p.admin ? "  \u2605" : ""), () -> person(p));
+        if (h.admin()) items.put(getString(R.string.invite), () -> invite(0));
+        menu(R.string.family, items);
+    }
+
+    private void person(Tribe.Person p) {
+        Hearth h = Radio.on.hearth;
+        Map<String, Runnable> items = new LinkedHashMap<>();
+        items.put(getString(R.string.messages), () -> messages(java.util.Collections.singleton(p.id)));
+        items.put(getString(R.string.check), () -> {
+            String code = h.peers.code(p.device);
+            if (code == null) toast(R.string.not_ready);
+            else new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.compare).setPositiveButton(android.R.string.ok, null).show();
+        });
+        if (h.admin()) {
+            items.put(getString(R.string.new_phone), () -> invite(p.id));
+            items.put(getString(p.admin ? R.string.admin_off : R.string.admin_on), () -> h.appoint(p.id, !p.admin));
+            items.put(getString(R.string.expel), () -> new AlertDialog.Builder(this).setMessage(getString(R.string.expel_sure, p.name))
+                    .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.expel, (d, w) -> h.expel(p.id)).show());
+        }
+        menu(0, items);
     }
 
     private void seat(long id, String name, int kind, boolean awake, boolean speaking, int unread) {
@@ -326,33 +494,30 @@ public final class MainActivity extends Activity {
         s.animal = kind;
         s.awake = awake;
         s.speaking = speaking;
+        s.chosen = chosen.contains((int) id);
         fire.seats.add(s);
     }
 
     private void more() {
         boolean blue = prefs.getBoolean("blue", false);
         Radio r = Radio.on;
-        java.util.Map<String, Runnable> items = new java.util.LinkedHashMap<>();
-        Approval ready = r == null ? null : r.pending(version());
+        Hearth h = r == null || r.hearth.me == 0 ? null : r.hearth;
+        Map<String, Runnable> items = new LinkedHashMap<>();
+        Approval ready = pending();
         if (ready != null) items.put(getString(R.string.up_now, ready.version), () -> update(ready));
-        items.put(getString(R.string.invite), this::invite);
+        if (h != null && h.admin()) items.put(getString(R.string.invite), () -> invite(0));
+        if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
         items.put(getString(blue ? R.string.blue_off : R.string.blue_on), () -> bluetooth(!blue));
-        items.put(getString(R.string.rename), this::rename);
+        if (h != null) items.put(getString(R.string.rename), this::rename);
         items.put(getString(R.string.sleep_ok), () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
-        if (r != null && r.guardian()) items.put(getString(R.string.guard), this::review);
+        if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
         items.put(getString(R.string.stop), () -> {
             if (Radio.on != null) Radio.on.stop();
             finish();
         });
         items.put(getString(R.string.leave), () -> new AlertDialog.Builder(this).setMessage(R.string.leave_sure)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.leave, (x, y) -> {
-                    if (Radio.on != null) Radio.on.stop();
-                    Vault.clear(this);
-                    welcome();
-                }).show());
-        String[] names = items.keySet().toArray(new String[0]);
-        new AlertDialog.Builder(this).setItems(names, (d, i) -> items.get(names[i]).run()).show();
+                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave, (x, y) -> startOver()).show());
+        menu(0, items);
     }
 
     // ---------------------------------------------------------------- updates
@@ -364,6 +529,12 @@ public final class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException e) {
             return 0;
         }
+    }
+
+    /** The approved version, if it is newer than ours. */
+    private Approval pending() {
+        Approval a = Radio.on == null ? null : Radio.on.hearth.approved;
+        return a != null && a.version > version() ? a : null;
     }
 
     private interface Slow {
@@ -395,7 +566,7 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    /** A member's update: the exact file the guardian approved, or nothing. */
+    /** A member's update: the exact file an admin approved, or nothing. */
     private void update(Approval a) {
         if (mayInstall()) away(() -> {
             byte[] apk = Update.download(a.version);
@@ -409,7 +580,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show();
     }
 
-    /** The guardian's desk: what changed, try it here first, then approve it for the family. */
+    /** The admin's desk: what changed, try it here first, then approve it for the family. */
     private void review() {
         away(() -> {
             Update u = Update.look();
@@ -431,7 +602,7 @@ public final class MainActivity extends Activity {
             s.append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
         }
         s.append(getString(any ? R.string.guard_ask : R.string.guard_none));
-        boolean approved = mine.toString().equals(prefs.getString("approved", ""));
+        boolean approved = Radio.on != null && mine.same(Radio.on.hearth.approved);
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(strange ? R.string.guard_strange : R.string.guard)
                 .setMessage(s).setNegativeButton(R.string.guard_close, null);
         if (strange) d.setNeutralButton(R.string.guard_ours, (x, y) -> { // only after an unknown change: no installing until it is explained
@@ -445,7 +616,7 @@ public final class MainActivity extends Activity {
                 if (!same) tell(R.string.up_wrong);
                 else if (Radio.on != null) {
                     prefs.edit().putString("trusted", newest).apply();
-                    Radio.on.approve(mine);
+                    Radio.on.hearth.approve(mine);
                     toast(R.string.guard_done);
                 }
             };
@@ -453,7 +624,7 @@ public final class MainActivity extends Activity {
         d.show();
     }
 
-    /** The guardian compares the code with the one given outside GitHub, before anything is installed. */
+    /** The admin compares the code with the one given outside GitHub, before anything is installed. */
     private void tryFirst(int version) {
         if (mayInstall()) away(() -> {
             byte[] apk = Update.download(version);
@@ -488,36 +659,70 @@ public final class MainActivity extends Activity {
     }
 
     private void rename() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        box.setBackgroundColor(DEEP);
         EditText f = field(getString(R.string.your_name), prefs.getString("name", ""));
-        new AlertDialog.Builder(this).setTitle(R.string.rename).setView(f)
+        box.addView(animals(), centered());
+        box.addView(f, wide(0));
+        box.addView(new View(this), wide(16));
+        new AlertDialog.Builder(this).setView(box)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    if (introduce(f) && Radio.on != null) Radio.on.renamed();
+                    if (!introduce(f) || Radio.on == null) return;
+                    Radio.on.hearth.name = prefs.getString("name", "");
+                    Radio.on.hearth.animal = animal;
+                    Radio.on.later(Radio.on.hearth::hello, 0);
+                    refresh();
                 }).show();
     }
 
     // ---------------------------------------------------------------- 5. the messages
 
-    private void messages(long person) {
-        who = person;
-        closeScan();
-        leaveInvite();
-        fire = null;
+    private void messages(Set<Integer> with) {
+        if (Radio.on == null) return;
+        Set<Integer> people = new TreeSet<>(with);
+        leaveAll();
+        chosen.clear();
+        chosen.addAll(people);
+        circle = Radio.on.hearth.circle(people);
+        search = "";
+        shown = 60;
         drawn = "";
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(DEEP);
         root.setPadding(dp(12), dp(12), dp(12), dp(12));
         TextView head = words(R.string.everybody, 24, true);
-        Radio.Member m = Radio.on == null ? null : Radio.on.member(who);
-        if (m != null) head.setText(m.name);
-        root.addView(head, wide(4));
-        if (who != 0) {
-            Button check = quiet(R.string.only_two, v -> compare());
-            check.setTextSize(14);
-            check.setBackground(round(0, 26));
-            root.addView(check);
-        }
+        if (!people.isEmpty()) head.setText(names(people));
+        EditText find = field(getString(R.string.search), "");
+        find.setVisibility(View.GONE);
+        find.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+
+            @Override
+            public void afterTextChanged(android.text.Editable e) {
+                search = e.toString();
+                drawChat();
+            }
+        });
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER);
+        top.addView(head, new LinearLayout.LayoutParams(0, WRAP, 1));
+        Button look = quiet(R.string.search, v -> {
+            boolean open = find.getVisibility() == View.VISIBLE;
+            find.setText("");
+            find.setVisibility(open ? View.GONE : View.VISIBLE);
+            if (!open) find.requestFocus();
+        });
+        top.addView(look, new LinearLayout.LayoutParams(WRAP, dp(46)));
+        root.addView(top);
+        root.addView(find, wide(8));
 
         chat = new LinearLayout(this);
         chat.setOrientation(LinearLayout.VERTICAL);
@@ -552,83 +757,88 @@ public final class MainActivity extends Activity {
         refresh();
     }
 
-    /** Two people read the numbers to each other. If they match, nobody stands between their phones. */
-    private void compare() {
-        String code = Radio.on == null ? null : Radio.on.code(who);
-        if (code == null) toast(R.string.not_ready);
-        else new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.compare).setPositiveButton(android.R.string.ok, null).show();
-    }
-
     private boolean post(String text) {
-        if (Radio.on == null || text.trim().isEmpty()) return false;
-        if (who != 0 && !Radio.on.ready(who)) {
-            toast(R.string.not_ready);
-            return false;
-        }
-        Radio.on.write(text, who);
-        return true;
+        return Radio.on != null && Radio.on.hearth.write(text, new TreeSet<>(chosen));
     }
 
-    private void drawNotes() {
+    private void drawChat() {
         Radio r = Radio.on;
-        if (r == null) return;
-        r.read(who);
+        if (r == null || chat == null) return;
+        Hearth h = r.hearth;
+        h.read(circle);
         getSystemService(android.app.NotificationManager.class).cancel(2);
-        java.util.List<Note> all = r.notes(who);
-        StringBuilder now = new StringBuilder(all.size() + " " + r.ready(who));
-        for (Note n : all) now.append(' ').append(n.id).append(n.reached.size());
+        List<Item> all = h.circle(circle, search);
+        all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
+        StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
+        int from = Math.max(0, all.size() - shown);
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.reached.size()).append(' ').append(i.length);
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
-        if (all.isEmpty()) chat.addView(words(who == 0 ? R.string.no_notes : R.string.no_private, 17, false), wide(40));
+        if (all.isEmpty()) chat.addView(words(!search.isEmpty() ? R.string.not_found : circle == 0 ? R.string.no_notes : R.string.no_private, 17, false), wide(40));
+        if (from > 0) chat.addView(quiet(R.string.earlier, v -> {
+            shown += 200;
+            drawChat();
+        }), wide(8));
         java.text.DateFormat clock = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
-        for (Note n : all) {
-            boolean mine = r.mine(n);
-            StringBuilder under = new StringBuilder(mine ? "" : n.name + "  ").append(clock.format(new java.util.Date(n.time)));
-            if (mine) {
-                StringBuilder who = new StringBuilder();
-                for (Radio.Member m : r.family()) if ((n.to == 0 || n.to == m.id) && n.reached.contains(m.id)) who.append(who.length() > 0 ? ", " : "").append(m.name);
-                under.append("  ").append(who.length() > 0 ? getString(R.string.reached, who) : getString(R.string.waiting));
-            }
-            TextView text = new TextView(this), small = new TextView(this);
-            String says = r.text(n);
-            Approval good = n.to == 0 ? null : Approval.parse(says);
-            text.setText(says == null ? getString(R.string.sealed) : good != null ? getString(R.string.up_good, good.version) : says);
-            text.setTextSize(18);
-            text.setTextColor(mine ? INK : FireView.CREAM);
-            small.setText(under);
-            small.setTextSize(13);
-            small.setTextColor(mine ? 0xCC2B2230 : 0xCCFFF1D6);
-            LinearLayout bubble = new LinearLayout(this);
-            bubble.setOrientation(LinearLayout.VERTICAL);
-            bubble.setPadding(dp(16), dp(10), dp(16), dp(10));
-            bubble.setBackground(round(mine ? 0xFFFFD08A : 0xFF2F5A6E, 18));
-            bubble.addView(text);
-            bubble.addView(small);
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.BOTTOM | (mine ? Gravity.END : Gravity.START));
-            row.setPadding(dp(mine ? 48 : 0), 0, dp(mine ? 0 : 48), 0);
-            if (!mine) {
-                ImageView face = new ImageView(this);
-                face.setImageBitmap(portrait(n.animal));
-                row.addView(face, new LinearLayout.LayoutParams(dp(44), dp(44)));
-            }
-            row.addView(bubble);
-            chat.addView(row, wide(8));
+        for (Item i : all.subList(from, all.size())) chat.addView(bubble(r, i, clock), wide(8));
+        if (shown == 60) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private View bubble(Radio r, Item i, java.text.DateFormat clock) {
+        Hearth h = r.hearth;
+        boolean mine = i.author == h.me;
+        StringBuilder under = new StringBuilder(mine ? "" : r.called(i.author) + "  ").append(clock.format(new java.util.Date(i.time)));
+        if (mine) {
+            Set<Integer> has = new TreeSet<>(i.reached);
+            has.remove(h.me);
+            under.append("  ").append(has.size() >= i.list.length - 1 ? getString(R.string.reached_all)
+                    : has.isEmpty() ? getString(R.string.waiting) : getString(R.string.reached, names(has)));
         }
-        chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+        TextView text = new TextView(this), small = new TextView(this);
+        text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
+                : i.length == 0 ? getString(R.string.voice_coming) : "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60));
+        text.setTextSize(18);
+        text.setTextColor(mine ? INK : FireView.CREAM);
+        small.setText(under);
+        small.setTextSize(13);
+        small.setTextColor(mine ? 0xCC2B2230 : 0xCCFFF1D6);
+        LinearLayout bubble = new LinearLayout(this);
+        bubble.setOrientation(LinearLayout.VERTICAL);
+        bubble.setPadding(dp(16), dp(10), dp(16), dp(10));
+        bubble.setBackground(round(mine ? 0xFFFFD08A : 0xFF2F5A6E, 18));
+        bubble.addView(text);
+        bubble.addView(small);
+        if (i.kind == Item.VOICE) bubble.setOnClickListener(v -> r.play(i));
+        bubble.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.delete, (d, w) -> h.delete(i)).show();
+            return true;
+        });
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.BOTTOM | (mine ? Gravity.END : Gravity.START));
+        row.setPadding(dp(mine ? 48 : 0), 0, dp(mine ? 0 : 48), 0);
+        if (!mine) {
+            Tribe.Person p = h.tribe.get(i.author);
+            ImageView face = new ImageView(this);
+            face.setImageBitmap(portrait(p == null ? 0 : p.animal));
+            row.addView(face, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        }
+        row.addView(bubble);
+        return row;
     }
 
     // ---------------------------------------------------------------- 3. the invitation
 
-    private void invite() {
-        if (Radio.on == null) return;
-        fire = null;
-        speaker = mic = null;
+    /** A QR for somebody new (0), or to give a person their place back on another phone. It works once, for ten minutes. */
+    private void invite(int person) {
+        Radio r = Radio.on;
+        if (r == null || !r.hearth.admin()) return;
+        leaveAll();
         inviting = true;
-        familySize = Radio.on.family().size();
+        entries = r.entries;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        boolean[][] m = Qr.draw(Radio.on.invitation());
+        boolean[][] m = Qr.draw(r.invitation(person));
         int n = Qr.N + 8; // with the white border scanners need
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
@@ -646,9 +856,11 @@ public final class MainActivity extends Activity {
         square.setMargins(0, dp(24), 0, dp(24));
 
         LinearLayout page = page();
-        page.addView(words(R.string.invite_title, 28, true));
+        TextView title = words(R.string.invite_title, 28, true);
+        if (person != 0) title.setText(getString(R.string.back_title, r.called(person)));
+        page.addView(title);
         page.addView(v, square);
-        page.addView(words(R.string.invite_help, 17, false));
+        page.addView(words(person == 0 ? R.string.invite_help : R.string.back_help, 17, false));
         page.addView(button(R.string.done, true, x -> home()), wide(24));
     }
 
@@ -662,7 +874,8 @@ public final class MainActivity extends Activity {
     private void scanner() {
         scan = new ScanView(this, k -> {
             getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-            enter(k);
+            if (k.returning()) enter(k);
+            else who(k);
         });
         TextView hint = words(R.string.scan_help, 18, false);
         hint.setBackgroundColor(0xCC17405A);

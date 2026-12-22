@@ -1,0 +1,304 @@
+package app.lumbre;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.*;
+
+import static app.lumbre.CoreTest.check;
+
+/** A whole tribe on one computer: phones that are off, lost and stolen, and a network that drops one packet in five. */
+final class TribeTest {
+    static final long START = System.currentTimeMillis();
+    static long now = START;
+    static double loss = .2;
+    static final Random luck = new Random(3);
+    static final PriorityQueue<Object[]> plans = new PriorityQueue<>((a, b) -> (long) a[0] != (long) b[0] ? Long.compare((long) a[0], (long) b[0]) : Long.compare((long) a[1], (long) b[1]));
+    static long count, packets;
+    static final List<Phone> air = new ArrayList<>();
+
+    static final class Phone implements Hearth.World {
+        final File dir;
+        final byte[] key = Keys.random(32);
+        final String label;
+        final long inviter;
+        final byte[] ticket;
+        boolean on = true;
+        Set<String> can = null; // whom it can reach, by label. null: everybody
+        Hearth h;
+        final List<String> news = new ArrayList<>();
+        final Map<Long, Integer> heard = new HashMap<>();
+
+        Phone(String label, long inviter, byte[] ticket, int animal) throws Exception {
+            this.label = label;
+            this.ticket = ticket;
+            dir = Files.createTempDirectory("lumbre").toFile();
+            if (inviter == 0) {
+                Disk d = new Disk(dir, key);
+                Peers p = new Peers(null);
+                d.save("peers", p.changes());
+                inviter = p.me;
+            }
+            this.inviter = inviter;
+            h = new Hearth(this, new Disk(dir, key), inviter, ticket, label, animal);
+            air.add(this);
+        }
+
+        void restart() {
+            h.save();
+            h = new Hearth(this, new Disk(dir, key), inviter, ticket, h.name, h.animal);
+            h.hello();
+        }
+
+        public long now() { return now; }
+
+        public void later(Runnable r, long ms) { plans.add(new Object[]{now + ms, count++, r}); }
+
+        public void send(Packet p, byte[] stream, int seq) {
+            if (!on) return;
+            p.time = now;
+            byte[] raw = p.pack();
+            for (Phone o : air) if (o != this && o.on && (can == null || can.contains(o.label)) && (o.can == null || o.can.contains(label)) && luck.nextDouble() >= loss) {
+                packets++;
+                plans.add(new Object[]{now + 20 + luck.nextInt(60), count++, (Runnable) () -> { if (o.on) o.h.hear(Packet.unpack(raw)); }});
+            }
+        }
+
+        public void changed() { }
+
+        public void arrived(Item i) { news.add("item " + i.text); }
+
+        public void piece(Item i, int n, byte[] audio) { heard.merge(i.id, 1, Integer::sum); }
+
+        public void over(Item i) { }
+
+        public void news(int what, Tribe.Person p) { news.add(what + " " + p.name); }
+
+        List<String> texts(long circle) {
+            List<String> t = new ArrayList<>();
+            for (Item i : h.circle(circle, "")) if (i.kind == Item.TEXT) t.add(i.text);
+            return t;
+        }
+
+        int number() { return h.me; }
+    }
+
+    /** Lets time pass. Every phone says hello now and then, as the real ones do. */
+    static void pass(long ms) {
+        long end = now + ms;
+        for (Phone p : air) {
+            long at = now + luck.nextInt(3000);
+            for (; at < end; at += 60_000) plans.add(new Object[]{at, count++, (Runnable) () -> { if (p.on) p.h.hello(); }});
+        }
+        while (!plans.isEmpty() && (long) plans.peek()[0] <= end) {
+            Object[] e = plans.poll();
+            now = Math.max(now, (long) e[0]);
+            ((Runnable) e[2]).run();
+        }
+        now = end;
+    }
+
+    static Phone join(Phone admin, String label, int animal, int person) throws Exception {
+        Phone p = new Phone(label, admin.h.peers.me, admin.h.ticket(person), animal);
+        pass(90_000);
+        return p;
+    }
+
+    static Set<Integer> to(Phone... p) {
+        Set<Integer> s = new TreeSet<>();
+        for (Phone x : p) s.add(x.number());
+        return s;
+    }
+
+    static Item speak(Phone p, Set<Integer> to, int pieces) {
+        Item i = p.h.speak(to);
+        byte[] stream = Keys.random(16);
+        for (int n = 0; n < pieces; n++) {
+            byte[] a = new byte[Packet.CHUNK];
+            Arrays.fill(a, (byte) n);
+            p.h.piece(i, n, a, stream);
+            pass(100);
+        }
+        p.h.over(i, pieces, stream);
+        return i;
+    }
+
+    static boolean whole(Phone p, Item of) {
+        for (Item i : p.h.circle(of.circle(), "")) if (i.id == of.id) {
+            for (int n = 0; n < of.length; n++) {
+                byte[] a = p.h.sound(i, n);
+                if (a == null || a[0] != (byte) n || a[304] != (byte) n) return false;
+            }
+            return i.length == of.length;
+        }
+        return false;
+    }
+
+    static void run() throws Exception {
+        Phone ana = new Phone("Ana", 0, new byte[6], 1);
+        check(ana.h.admin() && ana.h.me != 0, "whoever lights the fire is an admin");
+        Phone luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0), eva = join(ana, "Eva", 3, 0);
+        pass(300_000);
+        check(ben.h.others().size() == 3 && luna.h.others().size() == 3 && !ben.h.admin(), "three join with a QR each, and everybody knows everybody");
+
+        ana.h.write("hola familia", to());
+        pass(1000);
+        luna.h.write("hola mamá", to());
+        ben.h.write("solo para Luna", to(luna));
+        pass(1000);
+        ana.h.write("para Luna y Ben", to(luna, ben));
+        pass(300_000);
+        long three = ana.h.circle(to(luna, ben)), two = ben.h.circle(to(luna));
+        check(ben.texts(0).equals(Arrays.asList("hola familia", "hola mamá")) && eva.texts(0).size() == 2, "what is for everybody reaches everybody");
+        check(luna.texts(two).equals(Arrays.asList("solo para Luna")) && ben.texts(three).equals(Arrays.asList("para Luna y Ben")) && luna.h.circles().size() == 3, "conversations of two and three stay apart");
+        check(eva.h.circles().size() == 1 && eva.texts(two).isEmpty(), "somebody not on the list sees nothing");
+        check(ana.h.circle(0, "").get(0).reached.size() == 3, "the writer sees whom it has reached");
+        check(ana.h.circle(0, "MAMÁ").size() == 1 && ana.h.circle(0, "xyz").isEmpty(), "one can search");
+
+        Item voice = speak(ana, to(), 40);
+        check(luna.heard.getOrDefault(voice.id, 0) > 20, "a voice is heard live");
+        pass(300_000);
+        check(whole(luna, voice) && whole(ben, voice) && whole(eva, voice), "and then every lost piece is recovered");
+
+        eva.on = false;
+        ben.h.write("Eva está apagada", to());
+        Item missed = speak(luna, to(), 25);
+        pass(300_000);
+        ben.on = luna.on = false;
+        eva.on = true;
+        pass(300_000);
+        check(eva.texts(0).contains("Eva está apagada") && whole(eva, missed), "a phone that was off gets words and voice from another one, not from the author");
+        ben.on = luna.on = true;
+
+        Phone dani = join(ana, "Dani", 6, 0);
+        pass(300_000);
+        check(dani.h.others().size() == 4 && dani.h.circles().isEmpty() && dani.texts(0).isEmpty(), "whoever joins later does not see what was said before");
+        ana.h.write("bienvenido", to());
+        pass(300_000);
+        check(dani.texts(0).equals(Arrays.asList("bienvenido")), "but does see what comes after");
+
+        byte[] used = Arrays.copyOf(dani.ticket, 6);
+        Phone thief = new Phone("Ladrón", ana.h.peers.me, used, 7);
+        pass(300_000);
+        ana.h.ticket(0);
+        now += Hearth.TICKET + 1000;
+        Phone late = new Phone("Tarde", ana.h.peers.me, Keys.random(6), 7);
+        pass(300_000);
+        check(thief.h.me == 0 && late.h.me == 0 && ana.h.others().size() == 4 && thief.h.circles().isEmpty(), "a photo of an old QR lets nobody in");
+        thief.on = late.on = false;
+
+        // Luna loses her phone. Ana gives her identity back.
+        luna.on = false;
+        ben.h.write("Luna, ¿dónde estás?", to(luna));
+        pass(60_000);
+        int number = luna.number();
+        Phone luna2 = join(ana, "Móvil nuevo", 2, number);
+        pass(400_000);
+        check(luna2.h.me == number && luna2.h.name.equals("Luna") && luna2.h.animal == 0, "Luna is still Luna on her new phone");
+        List<String> mine = luna2.texts(0);
+        check(mine.contains("hola familia") && mine.contains("hola mamá") && luna2.texts(three).contains("para Luna y Ben") && !mine.contains("nada"), "her conversations with the admin come back by themselves");
+        check(luna2.texts(two).isEmpty() && ben.h.doubts().size() == 1, "Ben's private words wait until he says it is her");
+        ben.h.confirm(number, true);
+        pass(400_000);
+        check(luna2.texts(two).equals(Arrays.asList("solo para Luna", "Luna, ¿dónde estás?")), "and then come back too, even the one she never got");
+        check(whole(luna2, voice), "with the voices of the last month");
+        check(luna2.h.circle(0, "hola mamá").get(0).author == number && luna2.h.fresh() == 0, "under the right names, and not as news");
+        luna2.h.write("ya estoy aquí", to(ben));
+        pass(300_000);
+        check(ben.texts(two).contains("ya estoy aquí"), "the conversation goes on where it was");
+
+        luna.on = true;
+        luna.h.write("soy el ladrón", to());
+        pass(400_000);
+        check(luna.h.closed && !ben.texts(0).contains("soy el ladrón"), "the lost phone learns that it no longer speaks for her, and nobody listens to it");
+        int had = luna.texts(0).size();
+        ana.h.write("después del robo", to());
+        pass(300_000);
+        check(luna.texts(0).size() == had && luna2.texts(0).contains("después del robo"), "and gets nothing new");
+
+        // Two admins: one can restore the other.
+        ana.h.appoint(ben.number(), true);
+        pass(300_000);
+        check(ben.h.admin() && !eva.h.admin(), "there can be two admins");
+        ana.on = false;
+        Phone ana2 = join(ben, "Otro", 4, ana.number());
+        pass(400_000);
+        check(ana2.h.me == ana.number() && ana2.h.admin() && ana2.h.name.equals("Ana") && eva.h.tribe.get(ana.number()).device == ana2.h.peers.me, "an admin who lost her phone comes back as admin");
+
+        ben.h.expel(dani.number());
+        pass(300_000);
+        ben.h.write("sin Dani", to());
+        pass(300_000);
+        check(dani.h.closed && !dani.texts(0).contains("sin Dani") && eva.texts(0).contains("sin Dani") && eva.h.others().size() == 3, "an admin can expel somebody");
+        int size = eva.h.others().size();
+        eva.h.expel(ben.number());
+        eva.h.appoint(eva.number(), true);
+        pass(60_000);
+        check(eva.h.others().size() == size && ben.h.others().size() == 3 && !eva.h.admin(), "nobody else can");
+        Tribe.Person fake = eva.h.tribe.draft(eva.number(), now);
+        fake.admin = true;
+        eva.h.tribe.merge(fake, now); // a doctored app
+        eva.h.expel(ben.number());
+        pass(400_000);
+        check(!ana2.h.tribe.get(eva.number()).admin && ana2.h.tribe.byDevice(ben.h.peers.me) != null, "not even with a doctored app");
+
+        ben.h.approve(new Approval(9, "ab".repeat(32)));
+        pass(300_000);
+        check(ana2.h.approved.version == 9 && luna2.h.approved.hash.equals("ab".repeat(32)), "an approved version is announced to everybody");
+
+        List<String> before = ben.texts(0);
+        for (Phone p : Arrays.asList(ben, luna2, ana2)) p.restart();
+        check(ben.texts(0).equals(before) && ben.h.admin() && whole(ben, voice) && luna2.h.me == number, "everything survives a restart");
+        ben.h.write("sigo aquí", to());
+        pass(300_000);
+        check(ana2.texts(0).contains("sigo aquí"), "and goes on working");
+
+        // Luna walks between two phones that never meet.
+        ben.can = new HashSet<>(Arrays.asList("Móvil nuevo"));
+        ana2.can = new HashSet<>(Arrays.asList("Móvil nuevo"));
+        ben.h.write("llévaselo a mamá", to(ana2));
+        pass(200_000);
+        ben.on = false;
+        pass(600_000);
+        check(ana2.texts(ana2.h.circle(to(ben))).contains("llévaselo a mamá") && luna2.h.circles().stream().noneMatch(i -> i.text.contains("llévaselo")), "Luna carries an envelope she cannot open");
+        ben.on = true;
+        ben.can = ana2.can = null;
+
+        for (int i = 0; i < 300; i++) ana2.h.write("mensaje " + i, to());
+        eva.on = true;
+        long p0 = packets;
+        pass(1_200_000);
+        check(luna2.texts(0).size() >= 300 && ben.texts(0).size() >= 300, "three hundred messages in a row all arrive");
+        long busy = packets - p0;
+        p0 = packets;
+        pass(600_000);
+        check((packets - p0) / 600 < 3, "and then the tribe goes quiet (" + (packets - p0) / 10 + " packets a minute among " + 4 + " phones that greet every minute)");
+
+        String longText = String.join(" ", Collections.nCopies(300, "árbol"));
+        ben.h.write(longText, to());
+        pass(300_000);
+        StringBuilder all = new StringBuilder();
+        for (String t : luna2.texts(0)) if (t.startsWith("árbol")) all.append(all.length() > 0 ? " " : "").append(t);
+        check(all.toString().equals(longText), "a long text arrives complete");
+
+        now += 31 * Keys.DAY;
+        for (File f : new Disk(ben.dir, ben.key).file("x").getParentFile().listFiles()) if (f.getName().startsWith("voice-")) f.setLastModified(START);
+        ben.h.daily();
+        ben.restart();
+        pass(300_000);
+        check(ben.h.circle(0, "hola familia").size() == 1 && ben.h.sound(find(ben, voice), 0) == null, "after a month the voice is gone and the words stay");
+        for (Phone p : air) {
+            for (File f : p.dir.listFiles()) {
+                String raw = new String(Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                if (raw.contains("familia") || raw.contains("Luna")) throw new AssertionError("readable file " + f);
+                f.delete();
+            }
+            p.dir.delete();
+        }
+        check(true, "no file on any phone can be read without its key");
+    }
+
+    static Item find(Phone p, Item of) {
+        for (Item i : p.h.circle(of.circle(), "")) if (i.id == of.id) return i;
+        return null;
+    }
+}

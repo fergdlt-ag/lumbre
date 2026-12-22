@@ -23,7 +23,7 @@ public final class CoreTest {
     }
 
     public static void main(String[] a) throws Exception {
-        crypto(); kem(); peers(); notes(); gate(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); gate(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
@@ -55,11 +55,9 @@ public final class CoreTest {
         check(later.open(sealed, now) == null, "tomorrow's key cannot open today's packet");
         check(!k.topic(today).equals(k.topic(today + 1)) && k.topic(today + 1).equals(later.topic(today + 1)), "the topic changes daily, in step");
         check(Packet.fit("👨‍👩‍👧‍👦👨‍👩‍👧‍👦").getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 24, "long names are cut safely");
-        check(friend.guardian == 77 && friend.from(today + 3).guardian == 77, "the QR says who guards the updates");
-        String longest = "a".repeat(30) + ":12345";
+        check(friend.inviter == 77 && friend.from(today + 3).inviter == 77, "the QR says who invites");
+        String longest = "a".repeat(24) + ":12345";
         check(longest.matches(Keys.RELAY) && !("a" + longest).matches(Keys.RELAY) && Keys.create(longest, today, -1).toBytes().length == Qr.MAX, "the longest relay just fits in the QR");
-        String h = "0123456789abcdef".repeat(4);
-        check(Approval.parse(new Approval(12, h).toString()).hash.equals(h) && Approval.parse("lumbre-update 12 " + h + "0") == null && Approval.parse("lumbre-update 0 " + h) == null && Approval.parse(null) == null, "an approval names one version and its exact bytes");
         check(Keys.fromBytes("https://example.com/some/other/qr/code/that/is/long".getBytes()) == null, "a foreign QR is refused");
     }
 
@@ -128,52 +126,6 @@ public final class CoreTest {
             ben.hear(junk, i);
         }
         check(Arrays.equals(ben.crypt(false, ana.me, about, sealed), secret), "junk does not disturb them");
-
-        Note n = note("", 5);
-        n.author = ana.me;
-        n.to = ben.me;
-        n.sealed = ana.crypt(true, ben.me, n.about(), Arrays.copyOf("te quiero ❤".getBytes(java.nio.charset.StandardCharsets.UTF_8), Note.PRIVATE));
-        Note m = Note.unpack(n.pack());
-        check(m.to == ben.me && m.text.isEmpty() && Note.clean(ben.crypt(false, m.author, m.about(), m.sealed)).equals("te quiero ❤"), "a private note crosses other phones sealed");
-    }
-
-    static Note note(String text, long time) {
-        Note n = new Note();
-        n.id = Keys.RANDOM.nextLong(); n.author = 42; n.time = time; n.name = "Luna"; n.text = text;
-        return n;
-    }
-
-    static void notes() {
-        long now = System.currentTimeMillis();
-        Note n = Note.unpack(note("Estoy bien 👨‍👩‍👧\nen casa", now).pack());
-        check(n.text.equals("Estoy bien 👨‍👩‍👧\nen casa") && n.name.equals("Luna"), "a written message survives packing");
-        String big = String.join(" ", Collections.nCopies(200, "árbol"));
-        List<String> cut = Note.split(big, Note.TEXT);
-        check(cut.size() > 3 && String.join(" ", cut).equals(big) && cut.stream().allMatch(x -> x.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= Note.TEXT), "a long text is split and nothing is lost");
-        check(Note.split("x".repeat(600), Note.PRIVATE).size() == 3 && Note.split("  ", 9).isEmpty(), "also without spaces");
-
-        // Ana writes. Ben walks between Ana and Carla, who never meet.
-        Notes ana = new Notes(), ben = new Notes(), carla = new Notes();
-        for (int i = 0; i < 5; i++) ana.add(note("a" + i, now - i * 1000), now);
-        carla.add(note("c", now), now);
-        for (Notes[] pair : new Notes[][]{{ana, ben}, {ben, carla}, {carla, ben}, {ben, ana}})
-            for (Note x : pair[0].missing(pair[1].list(now), now)) pair[1].add(Note.unpack(x.pack()), now);
-        check(ana.all().size() == 6 && carla.all().size() == 6, "messages are carried between phones that never meet");
-        check(ana.missing(carla.list(now), now).isEmpty(), "then nothing more is sent");
-        check(ana.reached(carla.list(now), 7) && !ana.reached(carla.list(now), 7) && ana.all().get(0).reached.contains(7L), "the writer learns who has it");
-        for (int i = 0; i < 400; i++) ana.add(note("n" + i, now - 400 + i), now);
-        check(ana.all().size() == 300 && ben.missing(ana.list(now), now).isEmpty(), "a full list does not cause old messages to be resent");
-        check(!ana.add(note("old", now - 8 * Keys.DAY), now) && !ana.add(note("future", now + Keys.DAY), now), "messages with absurd dates are refused");
-        Notes copy = new Notes();
-        copy.fromBytes(ana.toBytes());
-        check(copy.all().size() == 300 && Arrays.equals(copy.toBytes(), ana.toBytes()), "messages survive a restart");
-        int d = Keys.today();
-        Keys k = Keys.create("a.b:1", d, 77);
-        check(k.beacon(d).equals(Keys.fromBytes(k.toBytes()).beacon(d)) && !k.beacon(d).equals(k.beacon(d + 1)), "the Bluetooth name is shared and changes daily");
-        Packet p = packet(Packet.NOTE, now);
-        p.offline = true;
-        Packet q = Packet.unpack(p.pack());
-        check(q.offline && q.type == Packet.NOTE, "a phone without internet can ask others to pass it on");
     }
 
     static void gate() {
@@ -186,16 +138,12 @@ public final class CoreTest {
     }
 
     static void ear() throws Exception {
-        Ear e = new Ear(1, 0);
+        Ear e = new Ear(null);
         for (int i : new int[]{1, 0, 2, 4, 5}) e.offer(i, new byte[]{(byte) i}); // 3 is lost
         e.over(6);
         String heard = "";
         for (byte[] c; (c = e.take()) != null; ) heard += c[0];
         check(heard.equals("01245"), "speech is put in order and a lost packet is skipped");
-        e.rewind();
-        heard = "";
-        for (byte[] c; (c = e.take()) != null; ) heard += c[0];
-        check(heard.equals("01245"), "a message can be replayed");
     }
 
     static void qr() throws Exception {

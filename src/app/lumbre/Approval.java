@@ -1,15 +1,10 @@
 package app.lumbre;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 /**
- * "I have tried this version, and it is ours." Written by the guardian to each member as a private message.
+ * "I have tried this version, and it is ours." Sent by an admin to each member in a sealed envelope.
  * It names the exact bytes, so nobody who breaks into GitHub, or steals the signing key, can slip in another file.
  */
 final class Approval {
-    private static final Pattern FORM = Pattern.compile("lumbre-update ([1-9][0-9]{0,8}) ([0-9a-f]{64})");
-
     final int version;
     final String hash;
 
@@ -18,14 +13,8 @@ final class Approval {
         this.hash = hash;
     }
 
-    static Approval parse(String text) {
-        Matcher m = FORM.matcher(text == null ? "" : text);
-        return m.matches() ? new Approval(Integer.parseInt(m.group(1)), m.group(2)) : null;
-    }
-
-    @Override
-    public String toString() {
-        return "lumbre-update " + version + " " + hash;
+    boolean same(Approval a) {
+        return a != null && a.version == version && a.hash.equals(hash);
     }
 
     /** The start of a hash, easy to read aloud. */

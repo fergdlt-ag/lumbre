@@ -3,5 +3,5 @@
 set -e
 cd "$(dirname "$0")"
 S=src/app/lumbre; O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
-javac -encoding UTF-8 -d "$O" $S/Packet.java $S/Approval.java $S/Kem.java $S/Peers.java $S/Note.java $S/Notes.java $S/Keys.java $S/Gate.java $S/Ear.java $S/Relay.java $S/Lan.java $S/Qr.java test/core/CoreTest.java
+javac -encoding UTF-8 -d "$O" $(for f in Packet Approval Kem Peers Disk Tribe Note Mail Item Story Voices Hearth Keys Gate Ear Relay Lan Qr; do echo $S/$f.java; done) test/core/*.java
 java -ea -cp "$O" app.lumbre.CoreTest

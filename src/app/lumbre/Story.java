@@ -1,0 +1,141 @@
+package app.lumbre;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/** Everything ever said to us, until we delete it. Kept in one file per month, so old months are never rewritten. */
+final class Story {
+    private static final long MONTH = 30 * Keys.DAY;
+
+    private final Disk disk;
+    private final TreeMap<String, Item> all = new TreeMap<>(); // in order of time
+    private final Map<Long, Item> byId = new HashMap<>();
+    private final Map<String, Item> byVoice = new HashMap<>();
+    private final Set<Long> dirty = new HashSet<>();
+
+    Story(Disk disk) {
+        this.disk = disk;
+        for (String name : disk.names("story-")) {
+            byte[] raw = disk.load(name);
+            for (ByteBuffer b = ByteBuffer.wrap(raw == null ? new byte[0] : raw); b.hasRemaining(); ) {
+                byte[] one = new byte[Note.INSIDE];
+                b.get(one);
+                Item i = Item.unpack(one);
+                boolean fresh = b.get() == 1;
+                int length = b.getShort();
+                Set<Integer> sent = read(b), reached = read(b);
+                if (i == null) continue;
+                i.fresh = fresh;
+                i.length = length;
+                i.sent.addAll(sent);
+                i.reached.addAll(reached);
+                put(i);
+            }
+        }
+    }
+
+    private static Set<Integer> read(ByteBuffer b) {
+        Set<Integer> s = new HashSet<>();
+        for (int n = b.get(); n > 0; n--) s.add(b.getInt());
+        return s;
+    }
+
+    static String place(long time, long id) {
+        return String.format("%016x%016x", time, id);
+    }
+
+    private void put(Item i) {
+        all.put(place(i.time, i.id), i);
+        byId.put(i.id, i);
+        if (i.kind == Item.VOICE) byVoice.put(Voices.name(i.voice), i);
+    }
+
+    boolean add(Item i) {
+        if (byId.containsKey(i.id)) return false;
+        put(i);
+        touch(i);
+        return true;
+    }
+
+    void touch(Item i) {
+        dirty.add(i.time / MONTH);
+    }
+
+    void delete(Item i) {
+        all.remove(place(i.time, i.id));
+        byId.remove(i.id);
+        if (i.kind == Item.VOICE) byVoice.remove(Voices.name(i.voice));
+        touch(i);
+    }
+
+    Item get(long id) {
+        return byId.get(id);
+    }
+
+    Item byVoice(byte[] voice) {
+        return byVoice.get(Voices.name(voice));
+    }
+
+    Collection<Item> since(long time) {
+        return new ArrayList<>(all.tailMap(place(Math.max(0, time), 0)).values());
+    }
+
+    /** Some messages that a person took part in, right after a given place. For giving a history back. */
+    List<Item> with(int person, String after, int most) {
+        List<Item> out = new ArrayList<>();
+        for (Item i : all.tailMap(after, false).values()) {
+            if (out.size() == most) break;
+            if (i.isFor(person)) out.add(i);
+        }
+        return out;
+    }
+
+    List<Item> circle(long circle, String search) {
+        String s = search.trim().toLowerCase();
+        List<Item> out = new ArrayList<>();
+        for (Item i : all.values()) if (i.circle() == circle && (s.isEmpty() || i.text.toLowerCase().contains(s))) out.add(i);
+        return out;
+    }
+
+    /** The last message of every conversation, newest conversation first. */
+    List<Item> circles() {
+        Map<Long, Item> last = new LinkedHashMap<>();
+        for (Item i : all.descendingMap().values()) last.putIfAbsent(i.circle(), i);
+        return new ArrayList<>(last.values());
+    }
+
+    int fresh(Long circle) {
+        int n = 0;
+        for (Item i : all.values()) if (i.fresh && (circle == null || i.circle() == circle)) n++;
+        return n;
+    }
+
+    void save() {
+        for (long month : dirty) {
+            List<Item> in = new ArrayList<>();
+            int size = 0;
+            for (Item i : all.subMap(place(month * MONTH, 0), place((month + 1) * MONTH, 0)).values()) {
+                in.add(i);
+                size += Note.INSIDE + 5 + 4 * (i.sent.size() + i.reached.size());
+            }
+            ByteBuffer b = ByteBuffer.allocate(size);
+            for (Item i : in) {
+                b.put(i.pack()).put((byte) (i.fresh ? 1 : 0)).putShort((short) i.length);
+                for (Set<Integer> s : java.util.Arrays.asList(i.sent, i.reached)) {
+                    b.put((byte) s.size());
+                    for (int p : s) b.putInt(p);
+                }
+            }
+            disk.save("story-" + month, b.array());
+        }
+        dirty.clear();
+    }
+}

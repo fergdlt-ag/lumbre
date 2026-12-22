@@ -83,7 +83,7 @@ final class Peers {
         return p;
     }
 
-    private static long id(byte[] pub) {
+    static long id(byte[] pub) {
         return ByteBuffer.wrap(Kem.sha3(256, pub)).getLong() | 1;
     }
 
@@ -161,7 +161,7 @@ final class Peers {
 
     // ---------------------------------------------------------------- talking in private
 
-    synchronized boolean ready(long id) {
+    synchronized boolean ready(long id) { // both halves are here
         return key(id) != null;
     }
 

@@ -20,12 +20,8 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,23 +30,12 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-
 /**
- * The radio itself. At rest it only waits: it tells you when somebody speaks or writes, and stays silent.
+ * The radio itself: networks, sound and notifications. What is said, and to whom, is decided in Hearth.
+ * At rest it only waits: it tells you when somebody speaks or writes, and stays silent.
  * It plays voices once you choose to listen, and goes back to rest after ten quiet minutes.
  */
-public final class Radio extends Service {
-    static final class Member {
-        long id, seen;
-        int animal;
-        String name;
-
-        boolean awake() {
-            return System.currentTimeMillis() - seen < 30 * 60_000;
-        }
-    }
-
+public final class Radio extends Service implements Hearth.World {
     private static final long BEAT = 4 * 60_000, QUIET = 10 * 60_000, FRESH = 2 * 60_000;
 
     static volatile Radio on;           // the running radio, or null
@@ -60,12 +45,10 @@ public final class Radio extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService sender = worker();  // all network writing
     private final ExecutorService speaker = worker(); // one voice at a time
-    private final Map<Long, Member> members = new LinkedHashMap<>();
-    private final Map<String, Ear> ears = new HashMap<>();
+    private final Map<Long, Ear> ears = new HashMap<>(); // what is being said, by message
     private final Gate gate = new Gate();
     private volatile Keys keys;
-    private final ExecutorService disk = worker();
-    private final Notes notes = new Notes();
+    private Handler work;               // the memory of the tribe, away from the screen
     private volatile Lan lan;
     private volatile Blue blue;
     private volatile Relay relay;
@@ -73,17 +56,16 @@ public final class Radio extends Service {
     private PowerManager.WakeLock wake;
     private WifiManager.MulticastLock nearby;
     private ConnectivityManager.NetworkCallback networks;
-    private final Map<Long, Integer> unread = new HashMap<>();
-    private final Set<Long> greeting = new HashSet<>();
-    private Peers peers;
-    private long me;
     private int beats;
     private volatile long active;       // when somebody last used the channel
     private volatile boolean hush;      // stop the voice that is playing
 
     volatile boolean linked, held, recording, listening;
-    volatile long target;               // whom we are talking to, 0 for everybody
-    volatile Ear speaking, last, air;   // playing now, latest, and coming in now
+    volatile Ear speaking, air;         // playing now, and coming in now
+    volatile Item last;                 // the latest voice
+    volatile Hearth hearth;
+    volatile int entries;               // how often somebody came in, or came back
+    volatile String entered = "";       // the last one
 
     // ---------------------------------------------------------------- life
 
@@ -109,20 +91,20 @@ public final class Radio extends Service {
             return;
         }
         SharedPreferences p = Vault.prefs(this);
-        peers = new Peers(Vault.loadFile(this, "peers"));
-        me = peers.me;
-        remember(p.getString("members", ""));
-        notes.fromBytes(Vault.loadFile(this, "notes"));
-        store();
-
+        android.os.HandlerThread t = new android.os.HandlerThread("hearth");
+        t.start();
+        work = new Handler(t.getLooper());
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumbre:voice");
         wake.setReferenceCounted(false);
         nearby = getApplicationContext().getSystemService(WifiManager.class).createMulticastLock("lumbre");
         nearby.setReferenceCounted(false);
         on = this;
+        hearth = new Hearth(this, Vault.disk(this), keys.inviter, keys.ticket, p.getString("name", ""), p.getInt("animal", 0));
         relay = new Relay(keys.relay, this::topics, x -> hear(x, relay), up -> {
             linked = up;
-            if (up) say(Packet.HELLO);
+            Hearth h = hearth;
+            h.online = up;
+            if (up) h.hello();
             changed();
         });
         networks = new ConnectivityManager.NetworkCallback() {
@@ -154,6 +136,8 @@ public final class Radio extends Service {
         if (on != this) return;
         on = null;
         held = false;
+        hearth.save();
+        work.getLooper().quitSafely();
         getSystemService(AlarmManager.class).cancel(beatIntent());
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
         Relay r = relay;
@@ -162,7 +146,6 @@ public final class Radio extends Service {
             if (lan != null) lan.close();
             if (blue != null) blue.close();
         });
-        disk.shutdown();
         sender.shutdown();
         speaker.shutdownNow();
         nearby.release();
@@ -176,7 +159,7 @@ public final class Radio extends Service {
 
     void stop() {
         Vault.prefs(this).edit().putBoolean("off", true).apply();
-        if (on == this) say(Packet.BYE);
+        if (on == this) hearth.bye();
         stopSelf();
     }
 
@@ -218,7 +201,8 @@ public final class Radio extends Service {
         sender.execute(Keys.today() == topicsDay ? relay::beat : relay::reconnect); // new day, new meeting point
         openBlue();
         watch();
-        if (beats++ % 3 == 0) say(Packet.HELLO);
+        if (beats++ % 3 == 0) work.post(hearth::hello);
+        if (beats % 300 == 1) work.post(hearth::daily);
         if (listening && !recording && SystemClock.elapsedRealtime() - active > QUIET) listen(false);
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 SystemClock.elapsedRealtime() + BEAT, beatIntent());
@@ -268,7 +252,7 @@ public final class Radio extends Service {
             int day = Math.max(Keys.today(), keys.day);
             if (wanted && Build.VERSION.SDK_INT >= 29) try {
                 blue = new Blue(this, keys.beacon(day), day, this::hear, () -> {
-                    say(Packet.HELLO); // a phone came or went: compare messages
+                    hearth.hello(); // a phone came or went: compare messages
                     changed();
                 });
             } catch (IOException | RuntimeException e) {
@@ -303,55 +287,50 @@ public final class Radio extends Service {
 
     // ---------------------------------------------------------------- talking
 
-    /** Talks to everybody (0) or to one person, for as long as the button is held. Talking also opens our ears. */
-    void talk(boolean yes, long to) {
-        if (yes && to != 0 && !peers.ready(to)) return;
+    /** Talks to some people, or to everybody if none is named, for as long as the button is held. It also opens our ears. */
+    void talk(boolean yes, Set<Integer> to) {
+        if (yes && hearth.me == 0) return;
         held = yes;
         if (!yes || recording) return;
         recording = true;
-        target = to;
         listen(true);
         new Thread(() -> {
             while (held) { // again, if the button was pressed anew while the last words were going out
+                Item i = hearth.speak(to);
+                if (i == null) break;
                 byte[] stream = Keys.random(16);
-                int[] seq = {0};
+                int[] n = {0};
                 long limit = SystemClock.elapsedRealtime() + 60_000;
                 try {
-                    Voice.record(() -> held && SystemClock.elapsedRealtime() < limit, chunk -> send(Packet.TALK, chunk, stream, seq[0]++, to));
+                    Voice.record(() -> held && SystemClock.elapsedRealtime() < limit, chunk -> hearth.piece(i, n[0]++, chunk, stream));
                     if (SystemClock.elapsedRealtime() >= limit) held = false;
                 } catch (IOException | RuntimeException e) {
                     android.util.Log.w("lumbre", "microphone", e);
                     held = false;
                 }
-                send(Packet.OVER, null, stream, seq[0], to);
+                hearth.over(i, n[0], stream);
             }
             active = SystemClock.elapsedRealtime();
-            recording = false;
+            recording = held = false;
             changed();
         }, "mic").start();
         changed();
     }
 
-    private void say(int type) {
-        send(type, null, Keys.random(16), 0, 0);
+    // ---------------------------------------------------------------- the air
+
+    @Override
+    public long now() {
+        return System.currentTimeMillis();
     }
 
-    private void send(int type, byte[] audio, byte[] stream, int seq, long to) {
-        SharedPreferences prefs = Vault.prefs(this);
-        Packet p = new Packet();
-        p.type = type;
-        p.time = System.currentTimeMillis();
-        p.member = me;
-        p.animal = prefs.getInt("animal", 0);
-        p.name = prefs.getString("name", "");
-        p.offline = !linked;
-        p.to = to;
-        if (type == Packet.TALK && to != 0) { // sealed for that person, inside the family's own seal
-            byte[] own = peers.crypt(true, to, about(me, stream, seq), audio);
-            p.audio = Arrays.copyOf(own, Packet.CHUNK);
-            p.tag = Arrays.copyOfRange(own, Packet.CHUNK, own.length);
-        } else if (audio != null) p.audio = audio;
-        else if (type == Packet.HELLO) p.audio = notes.list(p.time);
+    @Override
+    public void later(Runnable r, long ms) {
+        work.postDelayed(r, ms);
+    }
+
+    @Override
+    public void send(Packet p, byte[] stream, int seq) {
         Keys k = keys;
         if (p.time / Keys.DAY < k.day) return; // this phone's clock is wrong
         sender.execute(() -> {
@@ -365,94 +344,18 @@ public final class Radio extends Service {
         });
     }
 
-    /** Names one tenth of a second of private speech, for its own key. */
-    private static byte[] about(long from, byte[] stream, int seq) {
-        return ByteBuffer.allocate(29).put((byte) 'v').putLong(from).put(stream).putInt(seq).array();
-    }
-
-    // ---------------------------------------------------------------- hearing
-
-    private synchronized void hear(byte[] sealed, Object from) {
-        if (on != this) return;
-        long now = System.currentTimeMillis();
-        Packet p = keys.open(sealed, now);
-        if (p == null || p.member == me || !gate.fresh(p.stream, p.seq, now)) return;
-        wake.acquire(3000);
-        passOn(sealed, p, from);
-
-        Member m = members.get(p.member);
-        boolean news = m == null || !m.awake() || m.animal != p.animal || !m.name.equals(p.name);
-        boolean reply = p.type == Packet.HELLO && (m == null || now - m.seen > 30_000);
-        if (m == null) members.put(p.member, m = new Member());
-        m.id = p.member;
-        m.animal = p.animal;
-        m.name = p.name;
-        m.seen = p.type == Packet.BYE ? 0 : now;
-        if (reply) say(Packet.HELLO);
-        if (p.type == Packet.HELLO) share(p, now);
-        if (p.type == Packet.HELLO) greet(p.member, peers.ask(p.member));
-        if (p.type == Packet.HELLO) handApproval(p.member, now);
-        if (p.type == Packet.KEY) greet(p.member, peers.hear(p.audio, now));
-        if (p.type == Packet.NOTE) keep(Note.unpack(p.audio), now);
-        if (news || p.type == Packet.BYE) {
-            StringBuilder s = new StringBuilder();
-            for (Member x : members.values()) s.append(x.id).append('|').append(x.animal).append('|').append(x.name).append('\n');
-            Vault.prefs(this).edit().putString("members", s.toString()).apply();
-            changed();
+    private void hear(byte[] sealed, Object from) {
+        Packet p;
+        synchronized (gate) {
+            if (on != this) return;
+            p = keys.open(sealed, now());
+            if (p == null || p.member == hearth.peers.me || !gate.fresh(p.stream, p.seq, now())) return;
+            wake.acquire(3000);
+            passOn(sealed, p, from);
+            // Another phone agrees on today's date, so older keys can go for good.
+            if (p.day == Keys.today() && keys.day < p.day - 1) Vault.save(this, keys = keys.from(p.day - 1));
         }
-
-        // Another phone agrees on today's date, so older keys can go for good.
-        if (p.day == Keys.today() && keys.day < p.day - 1) Vault.save(this, keys = keys.from(p.day - 1));
-
-        if (p.to != 0 && p.to != me) return; // private, for somebody else: we could not open it anyway
-        String id = Arrays.toString(p.stream);
-        Ear ear = ears.get(id);
-        if (p.type == Packet.TALK) {
-            byte[] audio = p.audio;
-            if (p.to == me) {
-                audio = Arrays.copyOf(audio, Packet.CHUNK + Packet.TAG);
-                System.arraycopy(p.tag, 0, audio, Packet.CHUNK, Packet.TAG);
-                audio = peers.crypt(false, p.member, about(p.member, p.stream, p.seq), audio);
-                if (audio == null) return;
-            }
-            active = SystemClock.elapsedRealtime();
-            if (ear == null) {
-                ears.values().removeIf(e -> e.age() > FRESH);
-                if (ears.size() > 15) return;
-                ears.put(id, air = ear = new Ear(p.member, p.to));
-                if (listening) play(id, ear);
-                else {
-                    last = ear;
-                    if (!screen) ring(ear, p.name);
-                }
-                changed();
-            }
-            ear.offer(p.seq, audio);
-        } else if (p.type == Packet.OVER && ear != null) {
-            ear.over(p.seq);
-            changed();
-        }
-    }
-
-    /** Exchanges the keys for private talk. Asks again for a while, since pieces can get lost. */
-    private void greet(long id, List<byte[]> pieces) {
-        for (byte[] x : pieces) send(Packet.KEY, x, Keys.random(16), 0, 0);
-        byte[] news = peers.changes();
-        if (news != null) {
-            disk.execute(() -> Vault.saveFile(this, "peers", news));
-            changed();
-        }
-        if (!peers.ask(id).isEmpty() && greeting.add(id)) main.postDelayed(() -> greetAgain(id, 8), 3000);
-    }
-
-    private synchronized void greetAgain(long id, int left) {
-        List<byte[]> ask = peers.ask(id);
-        if (ask.isEmpty() || left == 0 || on != this) {
-            greeting.remove(id);
-            return;
-        }
-        send(Packet.KEY, ask.get(0), Keys.random(16), 0, 0);
-        main.postDelayed(() -> greetAgain(id, left - 1), 3000);
+        hearth.hear(p);
     }
 
     /** Every phone is a bridge: from the internet to Bluetooth, from Bluetooth to more Bluetooth, and back. */
@@ -467,141 +370,102 @@ public final class Radio extends Service {
         });
     }
 
-    // ---------------------------------------------------------------- writing
+    // ---------------------------------------------------------------- what Hearth tells us
 
-    /** Writes to everybody (0) or to one person. */
-    void write(String text, long to) {
-        long now = System.currentTimeMillis();
-        SharedPreferences prefs = Vault.prefs(this);
-        for (String piece : Note.split(text, to == 0 ? Note.TEXT : Note.PRIVATE)) {
-            Note n = new Note();
-            n.id = Keys.RANDOM.nextLong();
-            n.author = me;
-            n.to = to;
-            n.time = now++;
-            n.animal = prefs.getInt("animal", 0);
-            n.name = prefs.getString("name", "");
-            n.text = piece;
-            if (to != 0) n.sealed = peers.crypt(true, to, n.about(), Arrays.copyOf(piece.getBytes(UTF_8), Note.PRIVATE));
-            if (to != 0 && n.sealed == null) return;
-            notes.add(n, now);
-            send(Packet.NOTE, n.pack(), Keys.random(16), 0, 0);
+    @Override
+    public void arrived(Item i) {
+        if (!i.fresh) return;
+        if (i.kind == Item.TEXT) {
+            if (!screen) announce(i);
+        } else if (now() - i.time < FRESH) ear(i);
+    }
+
+    @Override
+    public void piece(Item i, int n, byte[] audio) {
+        if (i.author == hearth.me || now() - i.time > FRESH + 60_000) return; // an old recording being completed
+        Ear e;
+        synchronized (ears) {
+            e = ears.get(i.id);
         }
-        store();
+        if (e == null) return;
+        active = SystemClock.elapsedRealtime();
+        e.offer(n, audio);
+    }
+
+    @Override
+    public void over(Item i) {
+        synchronized (ears) {
+            Ear e = ears.get(i.id);
+            if (e != null) e.over(i.length);
+        }
+    }
+
+    /** Somebody opens the channel to us. */
+    private void ear(Item i) {
+        Ear e = new Ear(i);
+        synchronized (ears) {
+            ears.values().removeIf(x -> x.age() > FRESH);
+            if (ears.size() > 15) return;
+            ears.put(i.id, e);
+        }
+        air = e;
+        last = i;
+        active = SystemClock.elapsedRealtime();
+        if (listening) play(e);
+        else if (!screen) ring(i);
         changed();
     }
 
-    /** The words of a message, or null if we hold no key for it yet. */
-    String text(Note n) {
-        if (n.to == 0 || !n.text.isEmpty()) return n.text;
-        byte[] open = n.author != me && n.to != me ? null : peers.crypt(false, n.author == me ? n.to : n.author, n.about(), n.sealed);
-        return open == null ? null : (n.text = Note.clean(open));
-    }
-
-    /** A hello tells us what that phone has. Hand over the rest, unless another phone is quicker. */
-    private void share(Packet p, long now) {
-        if (notes.reached(p.audio, p.member)) {
-            store();
-            changed();
+    @Override
+    public void news(int what, Tribe.Person p) {
+        if (what == Hearth.JOINED || what == Hearth.MOVED) {
+            entered = p.name;
+            entries++;
         }
-        List<Note> lacks = notes.missing(p.audio, now);
-        if (!lacks.isEmpty()) main.postDelayed(() -> {
-            for (Note n : lacks) if (n.heard < now) {
-                n.heard = System.currentTimeMillis();
-                send(Packet.NOTE, n.pack(), Keys.random(16), 0, 0);
-            }
-        }, 200 + Keys.RANDOM.nextInt(1500));
-    }
-
-    private void keep(Note n, long now) {
-        if (!notes.add(n, now)) return;
-        store();
-        if (n.author != me && (n.to == 0 || n.to == me)) {
-            unread.merge(n.to == 0 ? 0 : n.author, 1, Integer::sum);
-            if (!screen) announce(n);
-        }
-        if (!answering) { // one hello says "got it" for everything that just arrived
-            answering = true;
-            main.postDelayed(() -> {
-                answering = false;
-                say(Packet.HELLO);
-            }, 500 + Keys.RANDOM.nextInt(1500));
-        }
+        if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply();
+        int text = what == Hearth.JOINED ? R.string.joined : what == Hearth.MOVED ? R.string.moved
+                : what == Hearth.APPROVED ? R.string.up_news : what == Hearth.REPLACED ? R.string.replaced : what == Hearth.EXPELLED ? R.string.expelled : 0;
+        if (text != 0 && !screen) tell(what == Hearth.APPROVED ? 5 : 8, "notes", getString(R.string.app_name), getString(text, p.name), "open");
         changed();
     }
 
-    private volatile boolean answering;
-
-    /** A private message never shows its words outside the app. */
-    private void announce(Note n) {
-        String text = n.to == 0 ? n.text : getString(approval(n) == null ? R.string.private_note : R.string.up_news);
-        getSystemService(NotificationManager.class).notify(2, new Notification.Builder(this, "notes")
-                .setSmallIcon(R.drawable.bear).setContentTitle(n.name).setContentText(text).setAutoCancel(true)
-                .setStyle(new Notification.BigTextStyle().bigText(text))
-                .setContentIntent(screen(3, "notes " + (n.to == 0 ? 0 : n.author))).build());
+    String called(int person) {
+        Tribe.Person p = hearth.tribe.get(person);
+        return p == null || p.name.isEmpty() ? "?" : p.name;
     }
 
-    /** Somebody opened the channel while we rest. The voice waits two minutes for you, in memory. */
-    private void ring(Ear e, String name) {
+    /** Words meant only for some never show outside the app. */
+    private void announce(Item i) {
+        tell(2, "notes", called(i.author), i.family ? i.text : getString(R.string.private_note), "notes " + i.circle());
+    }
+
+    private void tell(int id, String channel, String title, String text, String action) {
+        getSystemService(NotificationManager.class).notify(id, new Notification.Builder(this, channel).setSmallIcon(R.drawable.bear)
+                .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
+                .setContentIntent(screen(10 + id, action)).build());
+    }
+
+    /** Somebody speaks while we rest. */
+    private void ring(Item i) {
         getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "air")
-                .setSmallIcon(R.drawable.bear).setContentTitle(getString(e.to == 0 ? R.string.speaks : R.string.speaks_private, name))
+                .setSmallIcon(R.drawable.bear).setContentTitle(getString(i.family ? R.string.speaks : R.string.speaks_private, called(i.author)))
                 .setContentText(getString(R.string.tap_listen)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(FRESH)
                 .setContentIntent(screen(6, "listen")).addAction(action(getString(R.string.listen), service(4, "listen"))).build());
-    }
-
-    private void store() {
-        disk.execute(() -> {
-            byte[] known = peers.changes();
-            if (Vault.load(this) == null) return;
-            if (known != null) Vault.saveFile(this, "peers", known);
-            Vault.saveFile(this, "notes", notes.toBytes());
-        });
-    }
-
-    /** One conversation: everybody's (0), or the one with a single person. */
-    List<Note> notes(long who) {
-        List<Note> out = new ArrayList<>();
-        for (Note n : notes.all()) if (who == 0 ? n.to == 0 : n.author == who && n.to == me || n.author == me && n.to == who) out.add(n);
-        return out;
-    }
-
-    synchronized int unread(long who) {
-        return unread.getOrDefault(who, 0);
-    }
-
-    synchronized int unread() {
-        int sum = 0;
-        for (int n : unread.values()) sum += n;
-        return sum;
-    }
-
-    synchronized void read(long who) {
-        unread.remove(who);
-    }
-
-    /** Can we speak in private with this person yet? */
-    boolean ready(long who) {
-        return peers.ready(who);
-    }
-
-    String code(long who) {
-        return peers.code(who);
-    }
-
-    boolean mine(Note n) {
-        return n.author == me;
     }
 
     // ---------------------------------------------------------------- listening
 
     /** Opens our ears, and plays what was said in the last two minutes. Or closes them, at once. */
-    synchronized void listen(boolean yes) {
+    void listen(boolean yes) {
         active = SystemClock.elapsedRealtime();
         hush = !yes;
         if (yes) {
             getSystemService(NotificationManager.class).cancel(3);
-            for (Map.Entry<String, Ear> e : ears.entrySet())
-                if (!e.getValue().queued && e.getValue().age() < FRESH) play(e.getKey(), e.getValue());
+            List<Ear> waiting;
+            synchronized (ears) {
+                waiting = new ArrayList<>(ears.values());
+            }
+            for (Ear e : waiting) if (!e.queued && e.age() < FRESH) play(e);
         }
         if (listening != yes) {
             listening = yes;
@@ -617,7 +481,7 @@ public final class Radio extends Service {
     }
 
     /** Queues a voice. If two people speak at once, the second plays right after the first. */
-    private void play(String id, Ear ear) {
+    private void play(Ear ear) {
         ear.queued = true;
         speaker.execute(() -> {
             try {
@@ -633,70 +497,46 @@ public final class Radio extends Service {
                 return;
             } finally {
                 speaking = null;
-                last = ear;
                 active = SystemClock.elapsedRealtime();
-                if (id != null) forget(id);
+                synchronized (ears) {
+                    ears.values().remove(ear);
+                }
                 wake.acquire(1000);
                 changed();
             }
         });
     }
 
-    private synchronized void forget(String id) {
-        ears.remove(id);
+    byte[] invitation(int person) {
+        return keys.invitation(Keys.today(), hearth.peers.me, hearth.ticket(person)).toBytes();
     }
 
-    /** Plays the last message again. It lives in memory only and is never written down. */
-    void replay() {
-        Ear e = last;
-        if (e == null || speaking != null) return;
+    /** Plays a recording from the last month. */
+    void play(Item i) {
+        if (speaking != null || recording) return;
         hush = false;
-        e.rewind();
-        play(null, e);
+        Ear e = new Ear(i);
+        speaker.execute(() -> {
+            for (int n = 0; n < i.length; n++) {
+                byte[] audio = hearth.sound(i, n);
+                if (audio != null) e.offer(n, audio);
+            }
+            e.over(i.length);
+            play(e);
+        });
+    }
+
+    void replay() {
+        if (last != null) play(last);
     }
 
     // ---------------------------------------------------------------- guarding the updates
 
-    /** Is this the phone that lit the fire? */
-    boolean guardian() {
-        return keys.guardian == me;
-    }
-
-    /** An approval counts only if it reached us under the guardian's own private key. */
-    private Approval approval(Note n) {
-        return n.author == keys.guardian && n.to != 0 ? Approval.parse(text(n)) : null;
-    }
-
-    /** The newest approved version, if it is newer than ours. */
-    Approval pending(int installed) {
-        Approval best = null;
-        if (!guardian()) for (Note n : notes(keys.guardian)) {
-            Approval a = approval(n);
-            if (a != null && a.version > (best == null ? installed : best.version)) best = a;
-        }
-        return best;
-    }
-
-    /** Tells the whole family that this exact file is good. */
-    void approve(Approval a) {
-        if (!guardian()) return;
-        Vault.prefs(this).edit().putString("approved", a.toString()).apply();
-        for (Member m : family()) handApproval(m.id, System.currentTimeMillis());
-    }
-
-    /** Members who were away, or joined later, get the approval when they show up. */
-    private void handApproval(long who, long now) {
-        String a = Vault.prefs(this).getString("approved", "");
-        if (a.isEmpty() || !guardian() || !peers.ready(who)) return;
-        for (Note n : notes(who)) if (n.author == me && a.equals(text(n)) && (n.reached.contains(who) || n.time > now - Notes.SHARE)) return;
-        write(a, who);
-    }
-
-    /** Once a day, the guardian's phone looks for changes in the code and reports every one of them. */
+    /** Once a day, the phone of an admin looks for changes in the code and reports every one of them. */
     private void watch() {
         SharedPreferences p = Vault.prefs(this);
         long now = System.currentTimeMillis();
-        if (!guardian() || !linked || Math.abs(now - p.getLong("looked", 0)) < Keys.DAY) return;
+        if (!hearth.admin() || !linked || Math.abs(now - p.getLong("looked", 0)) < Keys.DAY) return;
         p.edit().putLong("looked", now).apply();
         new Thread(() -> {
             try {
@@ -726,43 +566,13 @@ public final class Radio extends Service {
                 .setContentIntent(screen(7, "review")).build());
     }
 
-    // ---------------------------------------------------------------- the family
-
-    synchronized List<Member> family() {
-        return new ArrayList<>(members.values());
-    }
-
-    synchronized Member member(long id) {
-        return members.get(id);
-    }
-
-    byte[] invitation() {
-        return keys.from(Keys.today()).toBytes(); // recordings of earlier days stay closed to a newcomer
-    }
-
-    void renamed() {
-        say(Packet.HELLO);
-        changed();
-    }
-
-    private void remember(String saved) {
-        for (String line : saved.split("\n")) {
-            String[] f = line.split("\\|", 3);
-            if (f.length < 3) continue;
-            Member m = new Member();
-            m.id = Long.parseLong(f[0]);
-            m.animal = Integer.parseInt(f[1]);
-            m.name = f[2];
-            members.put(m.id, m);
-        }
-    }
-
     /** One background thread that quietly ignores work after it has been shut down. */
     private static ExecutorService worker() {
         return new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), new ThreadPoolExecutor.DiscardPolicy());
     }
 
-    private void changed() {
+    @Override
+    public void changed() {
         main.post(() -> {
             Runnable w = watcher;
             if (w != null) w.run();

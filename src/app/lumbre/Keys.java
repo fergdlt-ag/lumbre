@@ -24,24 +24,37 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class Keys {
     static final long DAY = 86_400_000L, SKEW = 5 * 60_000L;
     static final int HEAD = 4 + 16 + 4, SEALED = HEAD + Packet.SIZE + 16;
-    static final String RELAY = "[A-Za-z0-9.-]{1,30}:[0-9]{1,5}";
+    static final String RELAY = "[A-Za-z0-9.-]{1,24}:[0-9]{1,5}";
     static final SecureRandom RANDOM = new SecureRandom();
-    private static final byte[] MAGIC = {'L', 'B', 'R', 3};
+    private static final byte[] MAGIC = {'L', 'B', 'R', 4};
 
     final int day;
-    final long guardian; // the member who lit the fire, and the only one who can approve updates
+    final long inviter;  // the phone of the admin who showed the QR, or our own if we lit the fire
+    final byte[] ticket; // works once and for ten minutes, so an old photo of the QR lets nobody in
     final String relay;
     private final byte[] chain;
 
-    private Keys(int day, byte[] chain, long guardian, String relay) {
-        this.guardian = guardian;
+    private Keys(int day, byte[] chain, long inviter, byte[] ticket, String relay) {
+        this.inviter = inviter;
+        this.ticket = ticket;
         this.day = day;
         this.chain = chain;
         this.relay = relay;
     }
 
-    static Keys create(String relay, int today, long guardian) {
-        return new Keys(today, random(32), guardian, relay);
+    static Keys create(String relay, int today, long me) {
+        return new Keys(today, random(32), me, new byte[6], relay);
+    }
+
+    /** What an admin shows to somebody who joins today: nothing in it opens earlier days. */
+    Keys invitation(int today, long me, byte[] ticket) {
+        Keys k = from(today);
+        return new Keys(k.day, k.chain, me, ticket, relay);
+    }
+
+    /** Does this QR give somebody their identity back? */
+    boolean returning() {
+        return (ticket[0] & 1) == 1;
     }
 
     static int today() {
@@ -58,20 +71,21 @@ final class Keys {
     Keys from(int later) {
         byte[] c = chain;
         for (int d = day; d < later; d++) c = hmac(c, "next".getBytes(UTF_8));
-        return new Keys(Math.max(day, later), c, guardian, relay);
+        return new Keys(Math.max(day, later), c, inviter, ticket, relay);
     }
 
     /** The contents of the QR code, and of the encrypted vault. */
     byte[] toBytes() {
         byte[] r = relay.getBytes(UTF_8);
-        return ByteBuffer.allocate(48 + r.length).put(MAGIC).putInt(day).put(chain).putLong(guardian).put(r).array();
+        return ByteBuffer.allocate(54 + r.length).put(MAGIC).putInt(day).put(chain).putLong(inviter).put(ticket).put(r).array();
     }
 
     static Keys fromBytes(byte[] raw) {
-        if (raw == null || raw.length < 48 || !Arrays.equals(MAGIC, Arrays.copyOf(raw, 4))) return null;
-        String relay = new String(raw, 48, raw.length - 48, UTF_8);
+        if (raw == null || raw.length < 54 || !Arrays.equals(MAGIC, Arrays.copyOf(raw, 4))) return null;
+        String relay = new String(raw, 54, raw.length - 54, UTF_8);
         if (!relay.matches(RELAY)) return null;
-        return new Keys(ByteBuffer.wrap(raw, 4, 4).getInt(), Arrays.copyOfRange(raw, 8, 40), ByteBuffer.wrap(raw, 40, 8).getLong(), relay);
+        return new Keys(ByteBuffer.wrap(raw, 4, 4).getInt(), Arrays.copyOfRange(raw, 8, 40), ByteBuffer.wrap(raw, 40, 8).getLong(),
+                Arrays.copyOfRange(raw, 48, 54), relay);
     }
 
     /** The meeting point on the relay. It changes daily and looks random. */

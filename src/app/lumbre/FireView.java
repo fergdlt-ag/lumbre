@@ -21,7 +21,7 @@ final class FireView extends View {
         String name;
         int unread;
         int animal;
-        boolean awake, speaking;
+        boolean awake, speaking, chosen;
     }
 
     static final int CREAM = 0xFFFFF1D6;
@@ -147,6 +147,13 @@ final class FireView extends View {
                 p.setColor(0x40FFE08A);
                 c.drawCircle(sx, sy, r * (1.45f + .5f * Voice.level), p);
             }
+            if (s.chosen) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(r * .13f);
+                p.setColor(0xFFFFE08A);
+                c.drawCircle(sx, sy, r * 1.2f, p);
+                p.setStyle(Paint.Style.FILL);
+            }
             Animal.draw(c, p, sx, sy, r, s.animal, s.awake, s.speaking ? Voice.level : 0);
             text.setColor(s.awake ? CREAM : 0xB3FFF1D6);
             c.drawText(cut(s.name, u * (n > 6 ? .19f : .27f)), sx, sy + r * 1.02f + text.getTextSize(), text);
@@ -218,7 +225,7 @@ final class FireView extends View {
 
     // ---------------------------------------------------------------- touch
 
-    /** Tap somebody to talk or write to them alone. */
+    /** Tap the ones who should hear you. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int n = seats.size();

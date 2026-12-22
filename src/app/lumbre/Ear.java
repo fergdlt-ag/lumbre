@@ -6,15 +6,15 @@ import java.util.TreeMap;
 final class Ear {
     static final int MAX = 700; // 70 seconds
 
-    final long member, to, born = now();
+    final Item item;
+    final long born = now();
     boolean queued;          // waiting for its turn at the loudspeaker
     private long heard = born;
     private final TreeMap<Integer, byte[]> chunks = new TreeMap<>();
     private int next = -1, end = Integer.MAX_VALUE;
 
-    Ear(long member, long to) {
-        this.member = member;
-        this.to = to;
+    Ear(Item item) {
+        this.item = item;
     }
 
     synchronized void offer(int seq, byte[] audio) {
@@ -35,10 +35,6 @@ final class Ear {
 
     long age() {
         return now() - born;
-    }
-
-    synchronized void rewind() {
-        next = -1;
     }
 
     /** The next tenth of a second of sound, or null when the message has finished. */

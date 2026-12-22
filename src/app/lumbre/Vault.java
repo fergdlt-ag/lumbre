@@ -4,10 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
-import android.util.AtomicFile;
 import android.util.Base64;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
@@ -41,24 +39,20 @@ final class Vault {
         }
     }
 
-    static void saveFile(Context c, String name, byte[] data) {
-        AtomicFile f = new AtomicFile(new File(c.getFilesDir(), name));
-        FileOutputStream out = null;
+    /** Our files. Their key is random, and locked by the one in the secure hardware. */
+    static Disk disk(Context c) {
+        byte[] key;
         try {
-            out = f.startWrite();
-            out.write(lock(data));
-            f.finishWrite(out);
+            byte[] all = Base64.decode(prefs(c).getString("disk", ""), Base64.NO_WRAP);
+            if (all.length > 12) key = unlock(all);
+            else {
+                key = Keys.random(32);
+                prefs(c).edit().putString("disk", Base64.encodeToString(lock(key), Base64.NO_WRAP)).commit();
+            }
         } catch (GeneralSecurityException | java.io.IOException e) {
-            f.failWrite(out); // the previous copy stays
+            throw new IllegalStateException(e);
         }
-    }
-
-    static byte[] loadFile(Context c, String name) {
-        try {
-            return unlock(new AtomicFile(new File(c.getFilesDir(), name)).readFully());
-        } catch (GeneralSecurityException | java.io.IOException | RuntimeException e) {
-            return null; // none yet
-        }
+        return new Disk(new File(c.getFilesDir(), "hearth"), key);
     }
 
     private static byte[] lock(byte[] plain) throws GeneralSecurityException, java.io.IOException {
@@ -75,8 +69,9 @@ final class Vault {
     }
 
     static void clear(Context c) {
-        for (String n : new String[]{"notes", "peers"}) new AtomicFile(new File(c.getFilesDir(), n)).delete();
-        prefs(c).edit().remove("family").remove("members").commit();
+        File[] all = new File(c.getFilesDir(), "hearth").listFiles();
+        if (all != null) for (File f : all) f.delete();
+        prefs(c).edit().clear().commit();
         try {
             KeyStore s = KeyStore.getInstance("AndroidKeyStore");
             s.load(null);
