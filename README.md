@@ -1,14 +1,21 @@
 # Lumbre
 
-A walkie-talkie and message exchange for one family. Everyone sits around the same fire: hold it and speak.
-No accounts, no phone numbers, no ads, no libraries, no cloud. About 3,100 lines of Java.
+A walkie-talkie and message exchange for one family. Everyone sits around the same fire.
+No accounts, no phone numbers, no ads, no libraries, no cloud. About 3,900 lines of Java.
 
 ## Use it
 
 1. Install `Lumbre.apk` on each phone (Android 8 or newer). Pick an animal and a name.
 2. On the first phone, tap **Light a new fire**, then **Invite**.
 3. On the next phone, tap **Join a fire by QR** and scan. One scan connects both.
-4. Hold the fire to talk. Let go when you finish.
+4. Hold the red button to talk. Let go when you finish.
+
+**At rest by default.** Lumbre stays silent and only tells you when somebody speaks or writes. Tap the small loudspeaker
+to listen: you also hear what was said in the last two minutes. After ten quiet minutes it goes back to rest.
+It starts by itself after the phone restarts or the app is updated.
+
+**Private.** Tap somebody's animal to talk or write to that person alone. The rest of the family cannot open it.
+The first time, both phones need to be reachable for a moment to swap keys.
 
 Asleep animals are phones that have not been heard from in 30 minutes.
 **Replay** repeats the last voice message, which is kept in memory only.
@@ -40,17 +47,18 @@ To build again by hand, open **Actions > Build Lumbre > Run workflow**.
 On a computer with a JDK and the Android SDK: `ANDROID_HOME=/path/to/sdk ./build.sh`
 
 The first build creates your signing key: `lumbre.jks` and `lumbre.pass`. Keep both private and safe.
-Android only accepts an update signed with the same key. GitHub publishes an APK only when the secrets
-`KEYSTORE_B64` (the file in base64) and `KEYSTORE_PASS` hold that key. Then updates install over the old version:
-nobody rescans, and messages stay.
+Android only accepts an update signed with the same key. When the secrets `KEYSTORE_B64` (the file in base64)
+and `KEYSTORE_PASS` hold that key, GitHub publishes a normal release, and updates install over the old version:
+nobody rescans, and messages stay. Without them it publishes only a *test* version, signed with a throwaway key.
 
 ## How it is protected
 
 | Part | Choice |
 |---|---|
+| Private conversations | A separate key for every two people, agreed with ML-KEM-1024 (NIST FIPS 203), inside the family encryption. No elliptic curves |
 | Sharing the key | 256 random bits, by QR, in person. It never crosses a network |
 | Encryption | AES-256-GCM, with a new key for every press of the button |
-| Quantum computers | No public-key step to break. AES-256 and HMAC-SHA256 with 256-bit keys are considered quantum resistant |
+| Quantum computers | The family key involves no public-key step at all. AES-256 and HMAC-SHA256 with 256-bit keys are considered quantum resistant |
 | Older conversations | The key moves forward daily, one way, and old ones are erased. Network traffic recorded before yesterday stays closed even to someone who takes a phone today |
 | Replays and tampering | Every packet is authenticated, dated and accepted once |
 | Traffic analysis | All packets have the same size. The codec has a constant rate. The meeting point changes daily |
@@ -62,11 +70,17 @@ What it does **not** protect against:
 - **An unlocked phone.** Whoever holds it can read the last 30 days of messages.
 - **A newcomer reading recent messages.** Someone who joins receives the last 7 days of written messages.
 - **Removing one person.** Everyone shares one key. To remove somebody, light a new fire and rescan.
-- **Pretending inside the family.** A member with a modified app could use another member's name.
+- **Pretending inside the family, in the common channel.** A member with a modified app could use another member's name there. In private conversations this does not work: compare the numbers under *Only the two of you* once, in person.
+- **Who writes to whom.** Family phones carry private messages they cannot open, but they can see whom they are for.
+- **Old private messages, if a phone and its family key are both taken.** Private keys do not change daily.
 - **Someone knowing that you talk.** The relay sees internet addresses and times, never voices or names.
 - **Missed voice.** Voice is live only. If a phone is off or out of range, it does not hear you. Write instead.
 
-This code has not been audited by an outside expert.
+This code has not been audited by an outside expert. ML-KEM is written here from the standard, and every build compares
+it with Java's own version. If it had a flaw, private messages would still be sealed against anyone outside the family.
+
+Two older kinds of cryptography remain around the app, not in it: the connection to the relay uses ordinary TLS, as an extra
+wrapping around packets that are already sealed, and Android itself checks app updates with an RSA-4096 signature.
 
 ## The relay
 
@@ -89,6 +103,6 @@ After changing the code on purpose, refresh the list:
 
 ## Where things are
 
-`Keys` encryption · `Packet` what is sent · `Gate` no repeats · `Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Note` and `Notes` messages · `Ear` ordering ·
+`Keys` family encryption · `Peers` and `Kem` private conversations · `Packet` what is sent · `Gate` no repeats · `Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Note` and `Notes` messages · `Ear` ordering ·
 `Voice` sound · `Radio` background service · `Vault` key storage · `Qr` codes · `ScanView` camera ·
-`FireView` and `Animal` drawing · `MainActivity` screens
+`FireView`, `RoundButton` and `Animal` drawing · `Boot` start · `MainActivity` screens

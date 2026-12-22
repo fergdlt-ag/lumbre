@@ -41,21 +41,21 @@ final class Vault {
         }
     }
 
-    static void saveNotes(Context c, byte[] notes) {
-        AtomicFile f = new AtomicFile(new File(c.getFilesDir(), "notes"));
+    static void saveFile(Context c, String name, byte[] data) {
+        AtomicFile f = new AtomicFile(new File(c.getFilesDir(), name));
         FileOutputStream out = null;
         try {
             out = f.startWrite();
-            out.write(lock(notes));
+            out.write(lock(data));
             f.finishWrite(out);
         } catch (GeneralSecurityException | java.io.IOException e) {
             f.failWrite(out); // the previous copy stays
         }
     }
 
-    static byte[] loadNotes(Context c) {
+    static byte[] loadFile(Context c, String name) {
         try {
-            return unlock(new AtomicFile(new File(c.getFilesDir(), "notes")).readFully());
+            return unlock(new AtomicFile(new File(c.getFilesDir(), name)).readFully());
         } catch (GeneralSecurityException | java.io.IOException | RuntimeException e) {
             return null; // none yet
         }
@@ -75,7 +75,7 @@ final class Vault {
     }
 
     static void clear(Context c) {
-        new AtomicFile(new File(c.getFilesDir(), "notes")).delete();
+        for (String n : new String[]{"notes", "peers"}) new AtomicFile(new File(c.getFilesDir(), n)).delete();
         prefs(c).edit().remove("family").remove("members").commit();
         try {
             KeyStore s = KeyStore.getInstance("AndroidKeyStore");

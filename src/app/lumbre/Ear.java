@@ -6,22 +6,35 @@ import java.util.TreeMap;
 final class Ear {
     static final int MAX = 700; // 70 seconds
 
-    final long member;
+    final long member, to, born = now();
+    boolean queued;          // waiting for its turn at the loudspeaker
+    private long heard = born;
     private final TreeMap<Integer, byte[]> chunks = new TreeMap<>();
     private int next = -1, end = Integer.MAX_VALUE;
 
-    Ear(long member) {
+    Ear(long member, long to) {
         this.member = member;
+        this.to = to;
     }
 
     synchronized void offer(int seq, byte[] audio) {
         if (seq < MAX) chunks.put(seq, audio);
+        heard = now();
         notifyAll();
     }
 
     synchronized void over(int seq) {
         end = seq;
         notifyAll();
+    }
+
+    /** Is somebody speaking into it at this moment? */
+    synchronized boolean live() {
+        return end == Integer.MAX_VALUE && now() - heard < 3000;
+    }
+
+    long age() {
+        return now() - born;
     }
 
     synchronized void rewind() {

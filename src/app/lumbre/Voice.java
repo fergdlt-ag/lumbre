@@ -87,7 +87,7 @@ final class Voice {
     }
 
     /** Plays one message, then a soft two-note "over". Waits whenever pause says so. */
-    static void play(Ear ear, BooleanSupplier pause) throws IOException, InterruptedException {
+    static void play(Ear ear, BooleanSupplier pause, BooleanSupplier stop) throws IOException, InterruptedException {
         int out = AudioFormat.CHANNEL_OUT_MONO, pcm16 = AudioFormat.ENCODING_PCM_16BIT;
         int size = Math.max(PCM * 10, 2 * AudioTrack.getMinBufferSize(RATE, out, pcm16));
         AudioTrack speaker = new AudioTrack.Builder()
@@ -104,6 +104,7 @@ final class Voice {
             long time = 0;
             for (byte[] chunk; (chunk = ear.take()) != null; ) {
                 while (pause.getAsBoolean()) Thread.sleep(50);
+                if (stop.getAsBoolean()) break;
                 for (int f = 0; f < Packet.CHUNK; f += FRAME) {
                     if ((chunk[f] >> 3 & 15) != 8) continue; // not a 23.85 kbit/s speech frame
                     int i = codec.dequeueInputBuffer(200_000);

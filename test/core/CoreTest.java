@@ -23,7 +23,7 @@ public final class CoreTest {
     }
 
     public static void main(String[] a) throws Exception {
-        crypto(); notes(); gate(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); notes(); gate(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
@@ -58,6 +58,80 @@ public final class CoreTest {
         check(Keys.fromBytes("https://example.com/some/other/qr/code/that/is/long".getBytes()) == null, "a foreign QR is refused");
     }
 
+    /** Compares our ML-KEM with Java's own, in both directions. Needs Java 24 or newer. */
+    static void kem() throws Exception {
+        java.security.KeyPairGenerator g;
+        try {
+            g = java.security.KeyPairGenerator.getInstance("ML-KEM-1024");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            if (System.getenv("CI") != null) throw e; // on GitHub this comparison is not optional
+            System.out.println("  --  this Java has no ML-KEM to compare with (Java 24 does)");
+            return;
+        }
+        java.security.KeyPair pair = g.generateKeyPair();
+        byte[] x509 = pair.getPublic().getEncoded();
+        int head = x509.length - Kem.PUBLIC;
+        javax.crypto.KEM theirs = javax.crypto.KEM.getInstance("ML-KEM");
+        boolean same = true;
+        for (int i = 0; i < 50; i++) {
+            byte[] seed = Keys.random(Kem.SEED), ours = x509.clone();
+            System.arraycopy(Kem.publicKey(seed), 0, ours, head, Kem.PUBLIC);
+            java.security.PublicKey pub = java.security.KeyFactory.getInstance("ML-KEM").generatePublic(new java.security.spec.X509EncodedKeySpec(ours));
+            javax.crypto.KEM.Encapsulated e = theirs.newEncapsulator(pub).encapsulate();
+            same &= Arrays.equals(e.key().getEncoded(), Kem.unwrap(seed, e.encapsulation()));
+            byte[][] w = Kem.wrap(Arrays.copyOfRange(x509, head, x509.length), Keys.random(32));
+            same &= Arrays.equals(theirs.newDecapsulator(pair.getPrivate()).decapsulate(w[1]).getEncoded(), w[0]);
+        }
+        check(same, "our ML-KEM-1024 agrees with Java's own, both ways, 50 times");
+    }
+
+    /** Everybody hears everything, as on the air, except the share of pieces that get lost. */
+    static void meet(double loss, Peers... all) {
+        Random luck = new Random(7);
+        long now = 0;
+        for (int round = 0; round < 40; round++) {
+            Deque<byte[]> air = new ArrayDeque<>();
+            for (Peers a : all) for (Peers b : all) air.addAll(a.ask(b.me));
+            while (!air.isEmpty()) {
+                byte[] x = air.poll();
+                now += 20;
+                for (Peers p : all) if (luck.nextDouble() >= loss) air.addAll(p.hear(x, now));
+            }
+            now += 3000;
+        }
+    }
+
+    static void peers() {
+        Peers ana = new Peers(null), ben = new Peers(null), eva = new Peers(null);
+        meet(.3, ana, ben, eva);
+        check(ana.ready(ben.me) && ben.ready(ana.me) && eva.ready(ana.me) && ben.ready(eva.me), "three people agree on their keys while 30% of the pieces get lost");
+        byte[] about = {1, 2, 3}, secret = "solo para ti".getBytes(), sealed = ana.crypt(true, ben.me, about, secret);
+        check(Arrays.equals(ben.crypt(false, ana.me, about, sealed), secret), "the right person opens a private message");
+        check(eva.crypt(false, ana.me, about, sealed) == null && eva.crypt(false, ben.me, about, sealed) == null, "another member of the family cannot");
+        check(ben.crypt(false, ana.me, about, eva.crypt(true, ben.me, about, secret)) == null, "nor write in somebody else's name");
+        check(ben.crypt(false, ana.me, new byte[]{1, 2, 4}, sealed) == null, "nor move it to another place");
+        check(ana.code(ben.me).equals(ben.code(ana.me)) && !ana.code(ben.me).equals(ana.code(eva.me)), "both see the same numbers to compare");
+        Peers again = new Peers(ana.changes());
+        check(again.me == ana.me && Arrays.equals(again.crypt(false, ben.me, about, sealed), secret), "private keys survive a restart");
+        check(ana.changes() == null, "and are saved only when something changes");
+        byte[] junk = Keys.random(Packet.CHUNK);
+        for (int i = 0; i < 2000; i++) {
+            Keys.RANDOM.nextBytes(junk);
+            junk[0] = (byte) (i % 5);
+            junk[1] = (byte) (i % 8);
+            for (int k = 10; k < 18; k++) junk[k] = 0;
+            ben.hear(junk, i);
+        }
+        check(Arrays.equals(ben.crypt(false, ana.me, about, sealed), secret), "junk does not disturb them");
+
+        Note n = note("", 5);
+        n.author = ana.me;
+        n.to = ben.me;
+        n.sealed = ana.crypt(true, ben.me, n.about(), Arrays.copyOf("te quiero ❤".getBytes(java.nio.charset.StandardCharsets.UTF_8), Note.PRIVATE));
+        Note m = Note.unpack(n.pack());
+        check(m.to == ben.me && m.text.isEmpty() && Note.clean(ben.crypt(false, m.author, m.about(), m.sealed)).equals("te quiero ❤"), "a private note crosses other phones sealed");
+    }
+
     static Note note(String text, long time) {
         Note n = new Note();
         n.id = Keys.RANDOM.nextLong(); n.author = 42; n.time = time; n.name = "Luna"; n.text = text;
@@ -69,9 +143,9 @@ public final class CoreTest {
         Note n = Note.unpack(note("Estoy bien 👨‍👩‍👧\nen casa", now).pack());
         check(n.text.equals("Estoy bien 👨‍👩‍👧\nen casa") && n.name.equals("Luna"), "a written message survives packing");
         String big = String.join(" ", Collections.nCopies(200, "árbol"));
-        List<String> cut = Note.split(big);
+        List<String> cut = Note.split(big, Note.TEXT);
         check(cut.size() > 3 && String.join(" ", cut).equals(big) && cut.stream().allMatch(x -> x.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= Note.TEXT), "a long text is split and nothing is lost");
-        check(Note.split("x".repeat(600)).size() == 3 && Note.split("  ").isEmpty(), "also without spaces");
+        check(Note.split("x".repeat(600), Note.PRIVATE).size() == 3 && Note.split("  ", 9).isEmpty(), "also without spaces");
 
         // Ana writes. Ben walks between Ana and Carla, who never meet.
         Notes ana = new Notes(), ben = new Notes(), carla = new Notes();
@@ -107,7 +181,7 @@ public final class CoreTest {
     }
 
     static void ear() throws Exception {
-        Ear e = new Ear(1);
+        Ear e = new Ear(1, 0);
         for (int i : new int[]{1, 0, 2, 4, 5}) e.offer(i, new byte[]{(byte) i}); // 3 is lost
         e.over(6);
         String heard = "";

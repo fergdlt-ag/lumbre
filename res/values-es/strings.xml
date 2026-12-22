@@ -12,7 +12,7 @@
     <string name="own_relay">Usar mi propio servidor</string>
     <string name="relay_help">Cualquier servidor MQTT con TLS. Elígelo antes de encender la lumbre: el QR lo lleva a todos.</string>
     <string name="relay_bad">Escríbelo como host:puerto, hasta 38 letras</string>
-    <string name="hold">Mantén el fuego y habla</string>
+    <string name="hold">Mantén pulsado para hablar</string>
     <string name="talking">Estás hablando</string>
     <string name="release">Suelta al terminar</string>
     <string name="speaks">%1$s está hablando</string>
@@ -22,7 +22,7 @@
     <string name="alone">Tu lumbre está encendida</string>
     <string name="alone_help">Toca Invitar y enseña el QR a tu familia</string>
     <string name="off">La lumbre está apagada</string>
-    <string name="off_help">Cierra y abre la app para encenderla</string>
+    <string name="off_help">Toca el altavoz para encenderla</string>
     <string name="invite">Invitar</string>
     <string name="replay">Repetir</string>
     <string name="more">Más</string>
@@ -30,7 +30,7 @@
     <string name="sleep_ok">Escuchar con el móvil dormido</string>
     <string name="battery_help">Android puede silenciar la radio cuando el móvil duerme. ¿Permitir que Lumbre siga escuchando?</string>
     <string name="later">Ahora no</string>
-    <string name="stop">Dejar de escuchar</string>
+    <string name="stop">Apagar</string>
     <string name="leave">Salir de esta lumbre</string>
     <string name="leave_sure">Este móvil olvidará la clave de la familia. Para volver, escanea el QR de alguien de la familia.</string>
     <string name="invite_title">Ven a la lumbre</string>
@@ -39,7 +39,7 @@
     <string name="done">Listo</string>
     <string name="scan_help">En el otro móvil, abre Lumbre y toca Invitar. Después apunta aquí a su QR.</string>
     <string name="need_mic">Lumbre necesita el micrófono para que tu familia te oiga</string>
-    <string name="listening">Escuchando a tu familia</string>
+    <string name="listening">Escuchando</string>
     <string name="messages">Mensajes</string>
     <string name="write">Escribe un mensaje</string>
     <string name="send">Enviar</string>
@@ -57,4 +57,20 @@
     <string name="blue_only">Sin internet. Móviles unidos por Bluetooth: %1$d</string>
     <string name="blue_linked">Conectado. Móviles unidos por Bluetooth: %1$d</string>
     <string name="blue_looking">Sin internet. Buscando móviles por Bluetooth</string>
+    <string name="resting">En reposo</string>
+    <string name="resting_help">Te aviso si alguien habla o escribe</string>
+    <string name="listen">Escuchar</string>
+    <string name="rest">Dejar de escuchar</string>
+    <string name="tap_speaker">Toca el altavoz para oírlo</string>
+    <string name="tap_listen">Toca para escuchar</string>
+    <string name="speaks_private">%1$s te habla en privado</string>
+    <string name="private_note">Mensaje privado</string>
+    <string name="everybody">Todos</string>
+    <string name="only_two">Solo vosotros dos. Comprobar</string>
+    <string name="compare">Comparad estos números en persona con el otro móvil. Si coinciden, nadie más puede leer esta conversación.</string>
+    <string name="not_ready">Vuestros móviles aún no han intercambiado claves. Abrid Lumbre en los dos un momento.</string>
+    <string name="no_private">Esta conversación solo la podéis leer vosotros dos. El resto de la familia no puede.</string>
+    <string name="sealed">Sellado. Las claves aún están en camino</string>
+    <string name="ch_on">Lumbre está encendida</string>
+    <string name="ch_air">Alguien habla</string>
 </resources>

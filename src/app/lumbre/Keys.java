@@ -15,6 +15,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 /**
  * All the cryptography. One random 256-bit secret travels by QR code, never over a network.
  * Only HMAC-SHA256 and AES-256-GCM are used: there is no public-key step for a quantum computer to break.
+ * Private conversations add a second layer on top: see Peers.
  *
  *   chain(day + 1) = HMAC(chain(day), "next")      one way: today's secret cannot reveal yesterday's
  *   stream key     = HMAC(HMAC(chain, "talk"), stream id)   fresh for every press of the button
@@ -25,7 +26,7 @@ final class Keys {
     static final int HEAD = 4 + 16 + 4, SEALED = HEAD + Packet.SIZE + 16;
     static final String RELAY = "[A-Za-z0-9.-]{1,38}:[0-9]{1,5}";
     static final SecureRandom RANDOM = new SecureRandom();
-    private static final byte[] MAGIC = {'L', 'B', 'R', 1};
+    private static final byte[] MAGIC = {'L', 'B', 'R', 2};
 
     final int day;
     final String relay;
@@ -126,7 +127,7 @@ final class Keys {
         return c;
     }
 
-    private static byte[] hmac(byte[] key, byte[] data) {
+    static byte[] hmac(byte[] key, byte[] data) {
         try {
             Mac m = Mac.getInstance("HmacSHA256");
             m.init(new SecretKeySpec(key, "HmacSHA256"));
