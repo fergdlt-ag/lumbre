@@ -189,6 +189,17 @@ public final class CoreTest {
         b.mute = true;
         r2.beat(); Thread.sleep(100); b.mute = false; r2.beat();
         check(up.tryAcquire(5, TimeUnit.SECONDS), "an unanswered pulse starts a new line");
+        r2.follow("m/film", true);
+        Thread.sleep(200);
+        Packet big = packet(Packet.PIECE, System.currentTimeMillis());
+        big.audio = Keys.random(Packet.BIG);
+        r1.send("m/film", k.seal(big, Keys.random(16), 0));
+        byte[] film = ben.poll(3, TimeUnit.SECONDS);
+        check(film != null && Arrays.equals(k.open(film, System.currentTimeMillis()).audio, big.audio), "a large piece crosses on its own topic");
+        r2.follow("m/film", false);
+        Thread.sleep(200);
+        r1.send("m/film", k.seal(big, Keys.random(16), 1));
+        check(ben.poll(500, TimeUnit.MILLISECONDS) == null && up.availablePermits() == 0, "and only while somebody wants it");
         int calls = b.calls;
         r2.network(false);
         r2.beat(); r2.hurry(); Thread.sleep(2500); r2.beat();
@@ -248,6 +259,7 @@ public final class CoreTest {
                         while (v.available() > 0) { subs.get(s).add(v.readUTF()); if (v.read() != 0) throw new IOException("qos"); n++; }
                         int[] ack = new int[3 + n]; ack[0] = 2 + n; ack[2] = id;
                         reply(s, 0x90, ack);
+                    } else if (type == 0xA2) { v.readShort(); subs.get(s).remove(v.readUTF()); reply(s, 0xB0, 0, 3);
                     } else if (type == 0xC0) { if (!mute) reply(s, 0xD0, 0); }
                     else if (type == 0x30) {
                         String t = v.readUTF();

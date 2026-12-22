@@ -1,7 +1,7 @@
 # Lumbre
 
 A walkie-talkie and message exchange for one family. Everyone sits around the same fire.
-No accounts, no phone numbers, no ads, no libraries, no cloud. About 5,800 lines of Java.
+No accounts, no phone numbers, no ads, no libraries, no cloud. About 7,000 lines of Java.
 
 ## Use it
 
@@ -16,7 +16,11 @@ to listen: you also hear what was said in the last two minutes. After ten quiet 
 **Everybody, or only some.** Tap one or more animals, and only they will hear or read you. Tap nobody, and it is for the whole family.
 Every message is born with its list of people, and that list never changes: whoever joins later does not see it.
 
-**Memory.** Voice is kept for a month, words until each one deletes them. Everything lives only on the phones of the people it was for.
+**Photos and videos.** Tap the camera for a photo, hold it for a video of up to a minute, or choose one from the gallery
+(videos up to 30 MB). You see it, and whom it is for, before it goes. Photos arrive by themselves; videos only over Wi-Fi, or when you tap them.
+The place where they were taken, which phones like to write inside, is removed.
+
+**Memory.** Voice and videos are kept for a month, words and photos until each one deletes them. Everything lives only on the phones of the people it was for.
 A phone that was off gets what it missed later, from any relative who has it.
 
 **Light on the battery.** Without coverage, the phone does not try: it waits for Android to say that there is a network.
@@ -55,10 +59,11 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 | Every message | Sealed separately for each person on its list, with a key that only those two phones know |
 | Those keys | Agreed with ML-KEM-1024 (NIST FIPS 203), the strongest standard against quantum computers. No elliptic curves |
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
+| Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
 | Around it all | A family key, shared by QR, that moves forward every day and cannot be turned back. AES-256-GCM |
 | The QR | Works once and for ten minutes. An old photo of it lets nobody in |
 | Who is who | Only admins decide, and every phone checks it for itself |
-| Traffic analysis | All packets have the same size. The voice codec has a constant rate. The meeting point changes daily |
+| Traffic analysis | All packets have the same size, except pieces of photos and videos. The voice codec has a constant rate. The meeting point changes daily |
 | On the phone | Files are sealed with a key locked by Android Keystore. Backups are off |
 
 What it does **not** protect against:
@@ -110,7 +115,7 @@ After changing the code on purpose, refresh the list:
 
 ## Where things are
 
-`Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings · `Note` and `Mail` envelopes ·
+`Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
-`Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes ·
+`Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
 `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start

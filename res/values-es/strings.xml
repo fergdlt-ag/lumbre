@@ -107,7 +107,7 @@
     <string name="voice_coming">Voz en camino…</string>
     <string name="delete">Borrar</string>
     <string name="delete_sure">¿Borrarlo de este móvil? Los demás conservan el suyo.</string>
-    <string name="memory_help">Lo que se dice aquí se guarda en los móviles de las personas a las que va dirigido, y en ningún otro sitio.\n\nLa voz se guarda un mes. El texto, hasta que cada uno lo borre.</string>
+    <string name="memory_help">Lo que se dice aquí se guarda en los móviles de las personas a las que va dirigido, y en ningún otro sitio.\n\nLa voz y los vídeos se guardan un mes. El texto y las fotos, hasta que cada uno los borre.</string>
     <string name="family">Familia</string>
     <string name="check">Comprobar la conexión</string>
     <string name="new_phone">Nuevo móvil</string>
@@ -135,4 +135,20 @@
     <string name="locked_out">No ha abierto nadie</string>
     <string name="locked_help">Pide otro QR y escanéalo otra vez, con el otro móvil cerca</string>
     <string name="wrong_clock">Un móvil lleva mal la hora. Activad la hora automática</string>
+    <string name="camera">Cámara</string>
+    <string name="camera_help">Toca para una foto, mantén para un vídeo</string>
+    <string name="gallery">Galería</string>
+    <string name="flip">Girar</string>
+    <string name="photo">Foto</string>
+    <string name="video">Vídeo</string>
+    <string name="photo_coming">Foto en camino…</string>
+    <string name="film_tap">Vídeo, %1$s. Toca para traerlo</string>
+    <string name="film_gone">Vídeo de hace más de un mes</string>
+    <string name="too_big">Ese vídeo pesa demasiado: 30 MB como mucho. Recórtalo o grábalo desde aquí, donde un minuto ocupa unos 9 MB.</string>
+    <string name="bad_film">No se puede abrir en este móvil</string>
+    <string name="no_room">No cabe en este móvil</string>
+    <string name="discard">Descartar</string>
+    <string name="save">Guardar</string>
+    <string name="saved">Guardado en tu galería</string>
+    <string name="save_old">Para guardar hace falta Android 10 o posterior</string>
 </resources>

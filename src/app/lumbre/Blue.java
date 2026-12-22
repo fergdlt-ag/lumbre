@@ -40,7 +40,7 @@ import java.util.function.BiConsumer;
 final class Blue {
     private static final int MOST = 6; // links per phone; the radio cannot hold many more
 
-    /** An open channel to one other phone. Packets all have the same size, so they need no markers. */
+    /** An open channel to one other phone. One byte before each packet tells the two sizes apart. */
     private final class Link {
         final BluetoothSocket socket;
         final BlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(256);
@@ -50,7 +50,12 @@ final class Blue {
             links.add(this);
             Thread writer = new Thread(() -> {
                 try {
-                    while (true) socket.getOutputStream().write(queue.take());
+                    while (true) {
+                        byte[] packet = queue.take(), framed = new byte[packet.length + 1];
+                        framed[0] = (byte) (packet.length == Keys.SEALED ? 1 : 2);
+                        System.arraycopy(packet, 0, framed, 1, packet.length);
+                        socket.getOutputStream().write(framed);
+                    }
                 } catch (IOException | InterruptedException e) {
                     shut(socket);
                 }
@@ -60,7 +65,9 @@ final class Blue {
                 try {
                     DataInputStream in = new DataInputStream(socket.getInputStream());
                     while (true) {
-                        byte[] packet = new byte[Keys.SEALED];
+                        int kind = in.readUnsignedByte();
+                        if (kind != 1 && kind != 2) throw new IOException("lost our place");
+                        byte[] packet = new byte[kind == 1 ? Keys.SEALED : Keys.SEALED_BIG];
                         in.readFully(packet);
                         inbox.accept(packet, this);
                     }

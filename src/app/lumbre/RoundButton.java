@@ -9,17 +9,21 @@ import android.view.MotionEvent;
 import android.view.View;
 import java.util.function.Consumer;
 
-/** The two controls of the radio: a small loudspeaker to listen, and a big red microphone to talk while held. */
+/** The controls: a small loudspeaker to listen, a big red microphone to talk while held, and a small camera. */
 final class RoundButton extends View {
     boolean on;
     Consumer<Boolean> onChange = b -> { };
 
+    static final int EARS = 0, TALK = 1, CAMERA = 2;
+
+    private final int kind;
     private final boolean talk;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    RoundButton(Context c, boolean talk) {
+    RoundButton(Context c, int kind) {
         super(c);
-        this.talk = talk;
+        this.kind = kind;
+        talk = kind == TALK;
         setClickable(true);
         setFocusable(true);
     }
@@ -56,6 +60,11 @@ final class RoundButton extends View {
             c.drawArc(-.32f, -.36f, .32f, .28f, 0, 180, false, p);
             c.drawLine(0, .28f, 0, .46f, p);
             c.drawLine(-.17f, .46f, .17f, .46f, p);
+        } else if (kind == CAMERA) {
+            c.drawRect(-.46f, -.24f, .46f, .34f, p);
+            c.drawRect(-.18f, -.38f, .18f, -.2f, p);
+            p.setColor(0xFF35586A);
+            c.drawCircle(0, .05f, .2f, p);
         } else { // loudspeaker
             s.moveTo(-.48f, -.16f);
             s.lineTo(-.26f, -.16f);

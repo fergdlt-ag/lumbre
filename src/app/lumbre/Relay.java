@@ -115,7 +115,7 @@ final class Relay {
             in.readFully(data);
             heard = System.nanoTime();
             if (type >> 4 == 2 && (size != 2 || data[1] != 0)) throw new IOException("refused");
-            if (type >> 4 == 9) { // subscribed: we are on the air
+            if (type >> 4 == 9 && out == null) { // subscribed: we are on the air
                 socket.setSoTimeout(0);
                 naps = 0;
                 out = o;
@@ -127,6 +127,17 @@ final class Relay {
                 inbox.accept(java.util.Arrays.copyOfRange(data, skip, size));
             }
         }
+    }
+
+    /** Listens on one more topic, or stops. After a new connection, "topics" has to name it. */
+    void follow(String topic, boolean yes) {
+        DataOutputStream o = out;
+        if (o == null) return;
+        byte[] t = topic.getBytes(UTF_8), body = new byte[4 + t.length + (yes ? 1 : 0)];
+        body[1] = 2;
+        body[3] = (byte) t.length;
+        System.arraycopy(t, 0, body, 4, t.length);
+        write(o, yes ? 0x82 : 0xA2, body);
     }
 
     void send(String topic, byte[] packet) {

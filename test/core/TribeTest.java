@@ -60,11 +60,18 @@ final class TribeTest {
             said.merge(p.type, 1, Integer::sum);
             if (!on) return;
             byte[] raw = p.pack();
-            for (Phone o : air) if (o != this && o.on && (can == null || can.contains(o.label)) && (o.can == null || o.can.contains(label)) && luck.nextDouble() >= loss) {
+            for (Phone o : air) if (o != this && o.on && (!p.big() || o.follows.contains(Voices.name(p.voice))) && (can == null || can.contains(o.label)) && (o.can == null || o.can.contains(label)) && luck.nextDouble() >= loss) {
                 packets++;
                 plans.add(new Object[]{now + 20 + luck.nextInt(60), count++, (Runnable) () -> { if (o.on) o.h.hear(Packet.unpack(raw)); }});
             }
         }
+
+        boolean free = true;
+        final Set<String> follows = new HashSet<>();
+
+        public boolean roomy() { return free; }
+
+        public void follow(byte[] m, boolean yes) { if (yes) follows.add(Voices.name(m)); else follows.remove(Voices.name(m)); }
 
         public void changed() { }
 
@@ -300,6 +307,40 @@ final class TribeTest {
         for (String t : luna2.texts(0)) if (t.startsWith("árbol")) all.append(all.length() > 0 ? " " : "").append(t);
         check(all.toString().equals(longText), "a long text arrives complete");
 
+        ana2.h.appoint(ben.number(), true); // a new decision of an admin also mends Eva's doctored list
+        ben.h.appoint(eva.number(), false);
+        pass(300_000);
+        // Photos and videos.
+        byte[] photo = Keys.random(250_000), film = Keys.random(3_000_000);
+        luna2.free = false;
+        Item p1 = ben.h.share(Item.PHOTO, new java.io.ByteArrayInputStream(photo), photo.length, 1600, 1200, to());
+        Item v1 = ben.h.share(Item.VIDEO, new java.io.ByteArrayInputStream(film), film.length, 640, 480, to(luna2));
+        long t = now;
+        while (!same(luna2, p1, photo) && now - t < 600_000) pass(1000);
+        check(same(luna2, p1, photo), "a photo arrives by itself, whole, in " + (now - t) / 1000 + " s while one piece in five is lost");
+        pass(300_000);
+        check(same(ana2, p1, photo) && !same(luna2, v1, film) && luna2.h.progress(find(luna2, v1)) == 0 && luna2.h.missing() == 0, "a video waits while the connection costs money");
+        check(find(ana2, v1) == null && !new File(ana2.dir, "media-" + Voices.name(v1.voice)).exists(), "and whoever is not on the list gets not one piece");
+        luna2.h.wish(find(luna2, v1));
+        t = now;
+        while (!same(luna2, v1, film) && now - t < 900_000) pass(1000);
+        check(same(luna2, v1, film), "one tap brings it, 3 MB in " + (now - t) / 1000 + " s");
+        byte[] some = new byte[5000];
+        check(luna2.h.read(find(luna2, v1), 1_234_567, some, 0, 5000) == 5000 && Arrays.equals(some, Arrays.copyOfRange(film, 1_234_567, 1_239_567))
+                && luna2.h.read(find(luna2, v1), film.length, some, 0, 10) == -1, "a player can jump to any point");
+        eva.on = false;
+        Item p2 = ben.h.share(Item.PHOTO, new java.io.ByteArrayInputStream(photo), photo.length, 1600, 1200, to());
+        pass(120_000);
+        ben.on = false;
+        eva.on = true;
+        pass(600_000);
+        check(same(eva, p2, photo), "if the author is away, somebody else on the list lends the photo");
+        ana2.said.clear(); luna2.said.clear(); eva.said.clear();
+        pass(600_000);
+        check(ana2.said.getOrDefault(Packet.PIECE, 0) + luna2.said.getOrDefault(Packet.PIECE, 0) + eva.said.getOrDefault(Packet.PIECE, 0) == 0, "and afterwards nobody sends anything more");
+        ben.on = true;
+        pass(60_000);
+
         // Mum speaks and vanishes. Luna caught only part of it, and nobody else has the rest.
         ben.on = eva.on = dani.on = false;
         Item half = speak(ana2, to(), 60);
@@ -342,6 +383,13 @@ final class TribeTest {
             p.dir.delete();
         }
         check(true, "no file on any phone can be read without its key");
+    }
+
+    static boolean same(Phone p, Item of, byte[] data) {
+        Item i = find(p, of);
+        if (i == null || !i.whole) return false;
+        byte[] all = new byte[data.length];
+        return p.h.read(i, 0, all, 0, all.length) == all.length && Arrays.equals(all, data);
     }
 
     static Item find(Phone p, Item of) {

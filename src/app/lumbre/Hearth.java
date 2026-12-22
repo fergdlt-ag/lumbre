@@ -42,6 +42,12 @@ final class Hearth {
         void over(Item i);
 
         void news(int what, Tribe.Person p);
+
+        /** Is there a connection that costs nothing, good enough for a video? */
+        boolean roomy();
+
+        /** Starts or stops listening where the pieces of this photo or video pass. */
+        void follow(byte[] media, boolean yes);
     }
 
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6; // news
@@ -54,7 +60,7 @@ final class Hearth {
 
     final Peers peers;
     final Tribe tribe = new Tribe();
-    final Voices voices;
+    final Voices voices, media;
     private final Story story;
     private final Mail mail;
     private final World world;
@@ -94,7 +100,8 @@ final class Hearth {
         this.name = name;
         this.animal = animal;
         peers = new Peers(disk.load("peers"));
-        voices = new Voices(disk);
+        voices = new Voices(disk, "voice-", Packet.CHUNK, Ear.MAX);
+        media = new Voices(disk, "media-", Packet.BIG, Item.MOST / Packet.BIG + 1);
         story = new Story(disk);
         mail = new Mail(peers.me);
         mail.fromBytes(disk.load("mail"));
@@ -514,6 +521,7 @@ final class Hearth {
                 compare(p, now);
                 settle(p.member);
                 fetch();
+                pull();
                 break;
             case Packet.KEY:
                 greet(p.member, peers.hear(p.audio, now));
@@ -542,7 +550,11 @@ final class Hearth {
                 }
                 break;
             case Packet.WANT:
-                serve(p, now);
+                if (p.tag[8] == 1) lend(p, who);
+                else serve(p, now);
+                break;
+            case Packet.PIECE:
+                receive(p, now);
                 break;
             default:
         }
@@ -683,7 +695,7 @@ final class Hearth {
             hello();
         } else if (closed) return true;
         else if (from == null || me == 0) return false; // not until an admin says who that is
-        else if (kind == Item.TEXT || kind == Item.VOICE) take(Item.unpack(raw), from);
+        else if (kind == Item.TEXT || kind == Item.VOICE || kind == Item.PHOTO || kind == Item.VIDEO) take(Item.unpack(raw), from);
         else if (kind == OFFER && !sources.containsKey(n.from)) {
             sources.put(n.from, Story.place(0, 0));
             dirtyTribe = true;
@@ -754,13 +766,14 @@ final class Hearth {
             for (int n = c.have.nextSetBit(0); n >= 0; n = c.have.nextSetBit(n + 1)) say(i, n);
             finished(i.voice);
         }
+        if (i.media()) pull();
         world.changed();
     }
 
     // ---------------------------------------------------------------- recordings
 
     private void listen(Packet p, long now) {
-        byte[] sealed = Arrays.copyOf(p.audio, Voices.PIECE);
+        byte[] sealed = Arrays.copyOf(p.audio, Packet.CHUNK + Packet.TAG);
         System.arraycopy(p.tag, 0, sealed, Packet.CHUNK, Packet.TAG);
         Item i = story.byVoice(p.voice);
         if (i != null && crypt(false, i.key, p.n, sealed) == null) return; // not genuine
@@ -852,10 +865,11 @@ final class Hearth {
 
     /** How many messages we know of and could not get. Nothing while we are still busy getting them. */
     synchronized int missing() {
-        if (me == 0 || closed || fetching != null || !asking.isEmpty()) return 0;
+        if (me == 0 || closed || fetching != null || pulling != null || !asking.isEmpty()) return 0;
         int n = 0;
         long now = world.now();
-        for (Item i : story.since(now - Voices.KEEP)) if (missing(i)) n++;
+        for (Item i : story.since(now - Voices.KEEP)) if (i.kind == Item.VOICE && missing(i)) n++;
+        for (Item i : story.partial()) if (missing(i)) n++;
         for (long device : sources.keySet()) if (tries.containsKey(device)) n++; // a history that stopped half way
         for (Note e : mail.all()) // sealed envelopes whose key never came
             if (e.to == peers.me && !e.opened && now - e.time > LATE && tribe.byDevice(e.from) != null) n++;
@@ -864,6 +878,7 @@ final class Hearth {
 
     synchronized boolean missing(Item i) {
         long age = world.now() - i.time;
+        if (i.media()) return !i.whole && pulling != i && age > LATE && (i.kind == Item.PHOTO || age < Voices.KEEP && wished.contains(i.id));
         return i.kind == Item.VOICE && !i.whole && fetching == null && age > LATE && age < Voices.KEEP;
     }
 
@@ -872,8 +887,208 @@ final class Hearth {
         tries.clear();
         hello();
         fetch();
+        pull();
         for (long device : new ArrayList<>(sources.keySet())) askHistory(device, 6);
         world.changed();
+    }
+
+    // ---------------------------------------------------------------- photos and videos
+
+    // Nobody is sent a photo without asking. The message says that it exists, and each phone fetches it from somebody
+    // on the list: the author first, then the others. Photos come by themselves, videos only over a free connection or if tapped.
+    private static final int LOAN = 48; // pieces per request, 55 KB
+
+    private final Set<Long> wished = new HashSet<>();
+    private Item pulling;
+    private List<Long> lenders;
+    private int silences, came, round;
+    private long lastCame;
+
+    /** Seals a photo or a video, keeps it, and tells the others that it is here. Null if there is no room for it. */
+    Item share(int kind, java.io.InputStream in, int size, int wide, int high, Set<Integer> to) throws java.io.IOException {
+        Item i;
+        synchronized (this) {
+            if (me == 0 || closed || size < 1 || size > Item.MOST) return null;
+            i = item(kind, to);
+        }
+        i.voice = Keys.random(16);
+        i.key = Keys.random(32);
+        i.size = size;
+        i.wide = wide;
+        i.high = high;
+        for (int n = 0; n < i.pieces(); n++) {
+            byte[] piece = new byte[Packet.BIG];
+            int want = Math.min(Packet.BIG, size - n * Packet.BIG);
+            for (int at = 0, r; at < want; at += r) if ((r = in.read(piece, at, want - at)) < 0) throw new java.io.EOFException();
+            byte[] sealed = crypt(true, i.key, n, piece);
+            synchronized (this) {
+                if (!media.put(i.voice, n, sealed, world.now())) {
+                    media.delete(i.voice);
+                    return null;
+                }
+            }
+        }
+        synchronized (this) {
+            media.end(i.voice, i.pieces());
+            i.whole = true;
+            story.add(i);
+            deliver(i);
+            keep();
+        }
+        world.changed();
+        return i;
+    }
+
+    /** Part of a photo or video, opened. For players, which jump about. Returns how many bytes, or -1 at the end. */
+    int read(Item i, long at, byte[] into, int offset, int size) {
+        int done = 0;
+        while (size > 0 && at < i.size) {
+            int n = (int) (at / Packet.BIG), from = (int) (at % Packet.BIG);
+            byte[] sealed;
+            synchronized (this) {
+                sealed = media.get(i.voice, n);
+            }
+            byte[] piece = sealed == null ? null : crypt(false, i.key, n, sealed);
+            if (piece == null) break;
+            int k = Math.min(size, Math.min(Packet.BIG - from, (int) (i.size - at)));
+            System.arraycopy(piece, from, into, offset, k);
+            done += k;
+            offset += k;
+            size -= k;
+            at += k;
+        }
+        return done == 0 && size > 0 ? -1 : done;
+    }
+
+    /** How much of it is here, in percent. */
+    synchronized int progress(Item i) {
+        return i.whole ? 100 : media.clip(i.voice).have.cardinality() * 100 / i.pieces();
+    }
+
+    /** "Yes, bring me that video, whatever it costs." */
+    synchronized void wish(Item i) {
+        wished.add(i.id);
+        tries.remove(i.id);
+        pull();
+        world.changed();
+    }
+
+    private void pull() {
+        if (pulling != null || closed || me == 0) return;
+        long now = world.now();
+        for (Item i : story.partial()) {
+            boolean video = i.kind == Item.VIDEO;
+            if (video && now - i.time > Voices.KEEP || video && !wished.contains(i.id) && !world.roomy() || !due(i.id)) continue;
+            lenders = new ArrayList<>();
+            for (int id : i.list) {
+                Tribe.Person p = tribe.get(id);
+                if (id == me || p == null || p.gone || !p.awake(now)) continue;
+                lenders.add(id == i.author ? 0 : lenders.size(), p.device);
+            }
+            if (lenders.isEmpty()) continue;
+            pulling = i;
+            silences = 0;
+            world.follow(i.voice, true);
+            borrow();
+            return;
+        }
+    }
+
+    private void borrow() {
+        Item i = pulling;
+        Voices.Clip c = media.clip(i.voice);
+        media.end(i.voice, i.pieces());
+        if (c.whole()) {
+            i.whole = true;
+            story.touch(i);
+            tries.remove(i.id);
+            wished.remove(i.id);
+            stop();
+            return;
+        }
+        if (silences >= 3 * lenders.size()) { // everybody was asked three times
+            failed(i.id);
+            stop();
+            return;
+        }
+        int base = c.have.nextClearBit(0);
+        Packet p = packet(Packet.WANT);
+        p.voice = i.voice;
+        p.n = base;
+        ByteBuffer.wrap(p.tag).putLong(lenders.get(silences % lenders.size())).put((byte) 1);
+        byte[] map = c.have.get(base, base + 8 * Packet.CHUNK).toByteArray();
+        System.arraycopy(map, 0, p.audio, 0, map.length);
+        came = 0;
+        lastCame = world.now();
+        world.send(p, Keys.random(16), 0);
+        watch(++round);
+    }
+
+    /** Asks again as soon as the pieces stop coming: soon if some came, later if nobody answered. */
+    private void watch(int mine) {
+        world.later(() -> {
+            synchronized (this) {
+                if (round != mine || pulling == null) return;
+                long quiet = world.now() - lastCame;
+                if (came > 0 && quiet > 600) {
+                    silences = 0;
+                    borrow();
+                } else if (came == 0 && quiet > 3000) {
+                    silences++; // somebody else, next time
+                    borrow();
+                } else watch(mine);
+            }
+        }, 400);
+    }
+
+    private void stop() {
+        world.follow(pulling.voice, false);
+        pulling = null;
+        round++;
+        keep();
+        world.changed();
+        world.later(() -> {
+            synchronized (this) {
+                pull();
+            }
+        }, 50);
+    }
+
+    /** Somebody asks us for pieces. Only people on the list get them. */
+    private void lend(Packet p, Tribe.Person who) {
+        if (who == null || closed || ByteBuffer.wrap(p.tag).getLong() != peers.me) return;
+        Item i = story.byVoice(p.voice);
+        if (i == null || !i.media() || !i.isFor(who.id)) return;
+        java.util.BitSet has = java.util.BitSet.valueOf(p.audio);
+        Voices.Clip c = media.clip(i.voice);
+        byte[] stream = Keys.random(16);
+        int sent = 0;
+        for (int n = c.have.nextSetBit(Math.max(0, p.n)); n >= 0 && sent < LOAN && n < p.n + 8 * Packet.CHUNK; n = c.have.nextSetBit(n + 1)) {
+            if (has.get(n - p.n)) continue;
+            byte[] sealed = media.get(i.voice, n);
+            if (sealed == null) continue;
+            Packet out = packet(Packet.PIECE);
+            out.voice = i.voice;
+            out.n = n;
+            out.audio = Arrays.copyOf(sealed, Packet.BIG);
+            out.tag = Arrays.copyOfRange(sealed, Packet.BIG, sealed.length);
+            out.near = p.offline || !online;
+            world.send(out, stream, sent++);
+        }
+    }
+
+    private void receive(Packet p, long now) {
+        Item i = p.big() ? story.byVoice(p.voice) : null;
+        if (i == null || !i.media() || i.whole || p.n < 0 || p.n >= i.pieces()) return;
+        byte[] sealed = Arrays.copyOf(p.audio, Packet.BIG + Packet.TAG);
+        System.arraycopy(p.tag, 0, sealed, Packet.BIG, Packet.TAG);
+        if (crypt(false, i.key, p.n, sealed) == null || !media.put(i.voice, p.n, sealed, now) || pulling != i) return;
+        came++;
+        lastCame = now;
+        silences = 0;
+        int left = i.pieces() - media.clip(i.voice).have.cardinality();
+        if (came >= LOAN || left == 0) borrow();
+        if (left % 64 == 0) world.changed();
     }
 
     private void serve(Packet p, long now) {
@@ -980,6 +1195,7 @@ final class Hearth {
         story.delete(i);
         tries.remove(i.id);
         if (i.kind == Item.VOICE) voices.delete(i.voice);
+        if (i.media()) media.delete(i.voice);
         keep();
         world.changed();
     }
@@ -1000,7 +1216,9 @@ final class Hearth {
     }
 
     synchronized void daily() {
+        long old = world.now() - Voices.KEEP;
         voices.forgetOld(world.now());
+        for (Item i : story.since(old - 10 * Keys.DAY)) if (i.kind == Item.VIDEO && i.time < old) media.delete(i.voice);
     }
 
     static Set<Integer> nobody() {

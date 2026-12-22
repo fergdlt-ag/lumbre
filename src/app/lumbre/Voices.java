@@ -9,12 +9,14 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Recordings, kept for a month in pieces of a tenth of a second. They stay sealed as they came through the air:
- * the key is in the message, so a phone can keep a recording for others without being able to play it.
+ * Recordings, photos and videos, in pieces. They stay sealed as they came through the air: the key is in the message,
+ * so a phone can keep a recording for others without being able to play it.
  */
 final class Voices {
-    static final long KEEP = 30 * Keys.DAY;
-    static final int PIECE = Packet.CHUNK + Packet.TAG;
+    static final long KEEP = 30 * Keys.DAY; // voices and videos stay for a month; photos until somebody deletes them
+
+    private final String prefix;
+    private final int piece, most;
 
     static final class Clip {
         final BitSet have = new BitSet();
@@ -29,12 +31,19 @@ final class Voices {
     private final Disk disk;
     private final Map<String, Clip> clips = new HashMap<>();
 
-    Voices(Disk disk) {
+    Voices(Disk disk, String prefix, int piece, int most) {
         this.disk = disk;
+        this.prefix = prefix;
+        this.piece = piece + Packet.TAG;
+        this.most = most;
+    }
+
+    private File file(byte[] voice) {
+        return disk.file(prefix + name(voice));
     }
 
     static String name(byte[] voice) {
-        StringBuilder s = new StringBuilder("voice-");
+        StringBuilder s = new StringBuilder();
         for (byte b : voice) s.append(String.format("%02x", b));
         return s.toString();
     }
@@ -44,10 +53,10 @@ final class Voices {
         Clip c = clips.get(name);
         if (c != null) return c;
         clips.put(name, c = new Clip());
-        if (disk.file(name).exists()) try (RandomAccessFile f = new RandomAccessFile(disk.file(name), "r")) {
+        if (file(voice).exists()) try (RandomAccessFile f = new RandomAccessFile(file(voice), "r")) {
             c.end = f.readInt() - 1;
-            byte[] one = new byte[PIECE], none = new byte[PIECE];
-            for (int i = 0; f.getFilePointer() + PIECE <= f.length(); i++) {
+            byte[] one = new byte[piece], none = new byte[piece];
+            for (int i = 0; f.getFilePointer() + piece <= f.length(); i++) {
                 f.readFully(one);
                 if (!Arrays.equals(one, none)) c.have.set(i);
             }
@@ -58,24 +67,24 @@ final class Voices {
     }
 
     boolean put(byte[] voice, int n, byte[] sealed, long now) {
-        if (n < 0 || n >= Ear.MAX) return false;
+        if (n < 0 || n >= most) return false;
         Clip c = clip(voice);
         c.heard = now;
         if (c.have.get(n)) return false;
-        if (!write(voice, 4 + (long) n * PIECE, sealed)) return false;
+        if (!write(voice, 4 + (long) n * piece, sealed)) return false;
         c.have.set(n);
         return true;
     }
 
     void end(byte[] voice, int n) {
         Clip c = clip(voice);
-        if (n < 0 || n > Ear.MAX || c.end == n) return;
+        if (n < 0 || n > most || c.end == n) return;
         c.end = n;
         write(voice, 0, new byte[]{0, 0, (byte) (n + 1 >> 8), (byte) (n + 1)});
     }
 
     private boolean write(byte[] voice, long at, byte[] data) {
-        try (RandomAccessFile f = new RandomAccessFile(disk.file(name(voice)), "rw")) {
+        try (RandomAccessFile f = new RandomAccessFile(file(voice), "rw")) {
             f.seek(at);
             f.write(data);
             return true;
@@ -86,9 +95,9 @@ final class Voices {
 
     byte[] get(byte[] voice, int n) {
         if (!clip(voice).have.get(n)) return null;
-        try (RandomAccessFile f = new RandomAccessFile(disk.file(name(voice)), "r")) {
-            f.seek(4 + (long) n * PIECE);
-            byte[] b = new byte[PIECE];
+        try (RandomAccessFile f = new RandomAccessFile(file(voice), "r")) {
+            f.seek(4 + (long) n * piece);
+            byte[] b = new byte[piece];
             f.readFully(b);
             return b;
         } catch (IOException e) {
@@ -98,14 +107,14 @@ final class Voices {
 
     void delete(byte[] voice) {
         clips.remove(name(voice));
-        disk.file(name(voice)).delete();
+        file(voice).delete();
     }
 
     void forgetOld(long now) {
-        for (String n : disk.names("voice-")) {
+        for (String n : disk.names(prefix)) {
             File f = disk.file(n);
             if (f.lastModified() < now - KEEP) {
-                clips.remove(n);
+                clips.remove(n.substring(prefix.length()));
                 f.delete();
             }
         }

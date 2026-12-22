@@ -20,6 +20,7 @@ final class Story {
     private final Map<Long, Item> byId = new HashMap<>();
     private final Map<String, Item> byVoice = new HashMap<>();
     private final Set<Long> dirty = new HashSet<>();
+    private final Set<Item> partial = new HashSet<>(); // photos and videos that are not here yet
     private final Set<Item> news = new HashSet<>(); // not looked at yet
 
     Story(Disk disk) {
@@ -58,7 +59,8 @@ final class Story {
         all.put(place(i.time, i.id), i);
         byId.put(i.id, i);
         if (i.fresh) news.add(i);
-        if (i.kind == Item.VOICE) byVoice.put(Voices.name(i.voice), i);
+        if (i.media() && !i.whole) partial.add(i);
+        if (i.kind != Item.TEXT) byVoice.put(Voices.name(i.voice), i);
     }
 
     boolean add(Item i) {
@@ -71,13 +73,15 @@ final class Story {
     void touch(Item i) {
         dirty.add(i.time / MONTH);
         if (!i.fresh) news.remove(i);
+        if (i.whole) partial.remove(i);
     }
 
     void delete(Item i) {
         all.remove(place(i.time, i.id));
         byId.remove(i.id);
         news.remove(i);
-        if (i.kind == Item.VOICE) byVoice.remove(Voices.name(i.voice));
+        partial.remove(i);
+        if (i.kind != Item.TEXT) byVoice.remove(Voices.name(i.voice));
         touch(i);
     }
 
@@ -115,6 +119,13 @@ final class Story {
         Map<Long, Item> last = new LinkedHashMap<>();
         for (Item i : all.descendingMap().values()) last.putIfAbsent(i.circle(), i);
         return new ArrayList<>(last.values());
+    }
+
+    /** Photos and videos that we do not have yet, newest first. */
+    List<Item> partial() {
+        List<Item> out = new ArrayList<>(partial);
+        out.sort((a, b) -> Long.compare(b.time, a.time));
+        return out;
     }
 
     /** When the latest message was said, as far as we know. */

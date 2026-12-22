@@ -58,7 +58,9 @@ public final class MainActivity extends Activity {
     private long circle;                    // the open conversation
     private String search = "";
     private int shown;
-    private boolean inviting, naming;
+    private boolean inviting, naming, viewing;
+    private CameraView camera;
+    private android.media.MediaPlayer player;
     private int animal, entries;
     private String relay = RELAY;
 
@@ -67,9 +69,21 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         prefs = Vault.prefs(this);
         animal = prefs.getInt("animal", 0);
+        if (b == null) film().delete();
+        if (b != null && b.getIntArray("chosen") != null) for (int p : b.getIntArray("chosen")) chosen.add(p);
         if (Vault.load(this) == null) welcome();
         else home();
         if (b == null) obey(getIntent());
+    }
+
+    /** If Android closes us while the gallery is open, a photo for one person must not end up with everybody. */
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        int[] all = new int[chosen.size()];
+        int n = 0;
+        for (int p : chosen) all[n++] = p;
+        b.putIntArray("chosen", all);
     }
 
     /** Follows the notification that was tapped. */
@@ -108,6 +122,7 @@ public final class MainActivity extends Activity {
             Radio.on.visible(false);
         }
         if (scan != null) welcome();
+        if (camera != null || player != null) messages(chosen); // let go of the camera and the sound
         super.onPause();
     }
 
@@ -116,6 +131,10 @@ public final class MainActivity extends Activity {
     public void onBackPressed() {
         if (scan != null) welcome();
         else if (naming) welcome();
+        else if (viewing) {
+            film().delete();
+            messages(chosen);
+        }
         else if (inviting || chat != null) home();
         else super.onBackPressed();
     }
@@ -124,6 +143,11 @@ public final class MainActivity extends Activity {
 
     private void leaveAll() {
         closeScan();
+        if (camera != null) camera.close();
+        camera = null;
+        if (player != null) player.release();
+        player = null;
+        viewing = false;
         leaveInvite();
         fire = null;
         chat = null;
@@ -284,12 +308,12 @@ public final class MainActivity extends Activity {
 
     /** The bottom of the screen: a small loudspeaker to listen, a big red button to talk. */
     private LinearLayout controls() {
-        speaker = new RoundButton(this, false);
+        speaker = new RoundButton(this, RoundButton.EARS);
         speaker.onChange = yes -> {
             if (Radio.on == null) Radio.start(this);
             else Radio.on.listen(yes);
         };
-        mic = new RoundButton(this, true);
+        mic = new RoundButton(this, RoundButton.TALK);
         mic.onChange = hold -> {
             if (Radio.on == null) return;
             if (hold && !allowed(Manifest.permission.RECORD_AUDIO)) {
@@ -305,7 +329,12 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, dp(128), 1);
         bar.addView(left, side);
         bar.addView(mic, new LinearLayout.LayoutParams(dp(128), dp(128)));
-        bar.addView(new View(this), side); // keeps the red button in the middle
+        RoundButton shoot = new RoundButton(this, RoundButton.CAMERA);
+        shoot.show(false, getString(R.string.camera));
+        shoot.onChange = x -> camera();
+        FrameLayout right = new FrameLayout(this);
+        right.addView(shoot, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
+        bar.addView(right, side);
         return bar;
     }
 
@@ -777,6 +806,281 @@ public final class MainActivity extends Activity {
         refresh();
     }
 
+    // ---------------------------------------------------------------- 6. photos and videos
+
+    private String recipients() {
+        return getString(R.string.only_for, chosen.isEmpty() ? getString(R.string.everybody) : names(chosen));
+    }
+
+    /** Tap for a photo, hold for a video. Nothing is sent before the person has seen it. */
+    private void camera() {
+        if (Radio.on == null || Radio.on.hearth.me == 0) return;
+        if (!allowed(Manifest.permission.CAMERA) || !allowed(Manifest.permission.RECORD_AUDIO)) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 5);
+            return;
+        }
+        Set<Integer> to = new TreeSet<>(chosen);
+        leaveAll();
+        chosen.addAll(to);
+        viewing = true;
+        camera = new CameraView(this);
+        CameraView cam = camera;
+        java.io.File film = film();
+        TextView hint = words(R.string.camera_help, 16, false);
+        hint.setText(recipients() + "\n" + getString(R.string.camera_help));
+        RoundButton shutter = new RoundButton(this, RoundButton.CAMERA);
+        shutter.show(false, getString(R.string.camera));
+        shutter.onChange = x -> cam.photo(this::reviewPhoto); // for screen readers
+        Runnable finish = () -> {
+            shutter.show(false, getString(R.string.camera));
+            if (cam.done()) reviewFilm(film);
+        };
+        cam.onFull = finish;
+        android.os.Handler wait = new android.os.Handler(android.os.Looper.getMainLooper());
+        boolean[] filming = {false};
+        Runnable start = () -> {
+            filming[0] = cam.record(film);
+            shutter.show(filming[0], getString(R.string.camera));
+        };
+        shutter.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_DOWN) wait.postDelayed(start, 350);
+            else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                wait.removeCallbacks(start);
+                if (filming[0]) finish.run();
+                else if (a == android.view.MotionEvent.ACTION_UP) cam.photo(this::reviewPhoto);
+                filming[0] = false;
+            }
+            return true;
+        });
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, dp(52), 1);
+        bar.addView(quiet(R.string.gallery, v -> gallery()), side);
+        bar.addView(shutter, new LinearLayout.LayoutParams(dp(110), dp(110)));
+        bar.addView(quiet(R.string.flip, v -> cam.flip()), side);
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.VERTICAL);
+        foot.setPadding(dp(12), dp(12), dp(12), dp(12));
+        foot.setBackgroundColor(0xB317405A);
+        foot.addView(hint);
+        foot.addView(bar);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF000000);
+        root.addView(cam, new FrameLayout.LayoutParams(FILL, FILL));
+        root.addView(foot, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
+        show(root, foot);
+    }
+
+    /** A video on its way in. The only file that is ever open, and only for a moment. */
+    private java.io.File film() {
+        return new java.io.File(getCacheDir(), "film.mp4");
+    }
+
+    private void gallery() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        startActivityForResult(i, 1);
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        if (code != 1 || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri u = data.getData();
+        String kind = String.valueOf(getContentResolver().getType(u));
+        away(() -> {
+            if (!kind.startsWith("video/")) {
+                Bitmap b = Pictures.fromGallery(this, u);
+                return () -> reviewPhoto(b);
+            }
+            java.io.File film = film();
+            try {
+                Pictures.clean(this, u, film);
+            } catch (java.io.IOException e) {
+                film.delete();
+                return () -> tell("too big".equals(e.getMessage()) ? R.string.too_big : R.string.bad_film);
+            }
+            return () -> reviewFilm(film);
+        });
+    }
+
+    private void reviewPhoto(Bitmap b) {
+        if (b == null) return;
+        check(b, () -> away(() -> {
+            byte[] jpeg = Pictures.jpeg(b);
+            return share(Item.PHOTO, new java.io.ByteArrayInputStream(jpeg), jpeg.length, b.getWidth(), b.getHeight());
+        }), () -> { });
+    }
+
+    private void reviewFilm(java.io.File film) {
+        away(() -> {
+            Object[] d = Pictures.describe(film.getPath());
+            if (d == null || film.length() > Item.MOST) {
+                film.delete();
+                return () -> tell(d == null ? R.string.bad_film : R.string.too_big);
+            }
+            return () -> check((Bitmap) d[2], () -> away(() -> {
+                try (java.io.InputStream in = new java.io.BufferedInputStream(new java.io.FileInputStream(film), 1 << 16)) {
+                    return share(Item.VIDEO, in, (int) film.length(), (Integer) d[0], (Integer) d[1]);
+                } finally {
+                    film.delete(); // the open copy was only passing through
+                }
+            }), film::delete);
+        });
+    }
+
+    private Runnable share(int kind, java.io.InputStream in, int size, int wide, int high) throws java.io.IOException {
+        Radio r = Radio.on;
+        Item i = r == null ? null : r.hearth.share(kind, in, size, wide, high, new TreeSet<>(sending));
+        return i == null ? () -> tell(R.string.no_room) : null;
+    }
+
+    private Set<Integer> sending = new TreeSet<>(); // fixed when the person taps "send"
+
+    /** What it looks like and whom it is for, before it goes. */
+    private void check(Bitmap b, Runnable send, Runnable drop) {
+        Set<Integer> to = new TreeSet<>(chosen);
+        leaveAll();
+        viewing = true;
+        LinearLayout foot = new LinearLayout(this);
+        foot.setPadding(dp(12), dp(12), dp(12), dp(12));
+        foot.setOrientation(LinearLayout.VERTICAL);
+        TextView who = words(R.string.everybody, 20, true);
+        who.setText(recipients());
+        foot.addView(who);
+        foot.addView(button(R.string.send, true, v -> {
+            sending = to;
+            messages(to);
+            send.run();
+        }), wide(8));
+        foot.addView(button(R.string.discard, false, v -> {
+            drop.run();
+            messages(to);
+        }), wide(8));
+        full(b, foot);
+    }
+
+    private void full(Bitmap b, LinearLayout foot) {
+        ImageView v = new ImageView(this);
+        v.setImageBitmap(b);
+        v.setAdjustViewBounds(true);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(DEEP);
+        root.addView(v, new LinearLayout.LayoutParams(FILL, 0, 1));
+        root.addView(foot);
+        show(root, root);
+    }
+
+    /** One photo or video, as large as the screen. */
+    private void view(Item i) {
+        Radio r = Radio.on;
+        if (r == null) return;
+        Set<Integer> to = new TreeSet<>(chosen);
+        away(() -> {
+            Bitmap b = Pictures.show(r.hearth, i, 1600);
+            return () -> {
+                if (b == null) {
+                    tell(R.string.bad_film);
+                    return;
+                }
+                leaveAll();
+                viewing = true;
+                LinearLayout foot = new LinearLayout(this);
+                foot.setPadding(dp(12), dp(12), dp(12), dp(12));
+                LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, WRAP, 1);
+                half.setMargins(dp(4), 0, dp(4), 0);
+                foot.addView(button(R.string.save, false, v -> away(() -> {
+                    if (Build.VERSION.SDK_INT < 29) return () -> tell(R.string.save_old);
+                    Pictures.save(this, r.hearth, i);
+                    return () -> toast(R.string.saved);
+                })), half);
+                foot.addView(button(R.string.done, true, v -> messages(to)), half);
+                if (i.kind == Item.PHOTO) full(b, foot);
+                else play(r.hearth, i, b, foot);
+            };
+        });
+    }
+
+    private void play(Hearth h, Item i, Bitmap b, LinearLayout foot) {
+        android.view.SurfaceView v = new android.view.SurfaceView(this);
+        FrameLayout stage = new FrameLayout(this);
+        int wide = getResources().getDisplayMetrics().widthPixels, high = Math.min(wide * b.getHeight() / b.getWidth(), getResources().getDisplayMetrics().heightPixels * 7 / 10);
+        stage.addView(v, new FrameLayout.LayoutParams(high * b.getWidth() / b.getHeight(), high, Gravity.CENTER));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(DEEP);
+        root.addView(stage, new LinearLayout.LayoutParams(FILL, 0, 1));
+        root.addView(foot);
+        show(root, root);
+        android.media.MediaPlayer p = player = new android.media.MediaPlayer();
+        stage.setOnClickListener(x -> {
+            if (player != p) return;
+            if (p.isPlaying()) p.pause();
+            else p.start();
+        });
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(android.view.SurfaceHolder holder) {
+                if (player != p) return;
+                try {
+                    p.setDisplay(holder);
+                    p.setDataSource(Pictures.source(h, i));
+                    p.setOnPreparedListener(x -> p.start());
+                    p.prepareAsync();
+                } catch (RuntimeException e) {
+                    toast(R.string.bad_film);
+                }
+            }
+
+            @Override
+            public void surfaceChanged(android.view.SurfaceHolder holder, int f, int w, int hh) { }
+
+            @Override
+            public void surfaceDestroyed(android.view.SurfaceHolder holder) { }
+        });
+    }
+
+    private static String weight(int bytes) {
+        return Math.max(1, Math.round(bytes / 1048576f)) + " MB";
+    }
+
+    /** The picture inside a bubble, or a line that says how it is doing. */
+    private void picture(LinearLayout bubble, TextView text, Hearth h, Item i) {
+        if (i.kind == Item.VIDEO && i.time < System.currentTimeMillis() - Voices.KEEP) {
+            text.setText(R.string.film_gone);
+            return;
+        }
+        if (!i.whole) {
+            int here = h.progress(i);
+            text.setText((h.missing(i) ? "\u26a0  " : "") + (here > 0 ? getString(i.kind == Item.PHOTO ? R.string.photo : R.string.video) + "  " + here + " %"
+                    : i.kind == Item.PHOTO ? getString(R.string.photo_coming) : getString(R.string.film_tap, weight(i.size))));
+            bubble.setOnClickListener(v -> {
+                if (h.missing(i)) missing();
+                else if (i.kind == Item.VIDEO) h.wish(i);
+            });
+            return;
+        }
+        ImageView v = new ImageView(this);
+        int wide = dp(220), high = i.wide > 0 ? Math.min(dp(300), wide * i.high / i.wide) : wide;
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        v.setContentDescription(getString(i.kind == Item.PHOTO ? R.string.photo : R.string.video));
+        bubble.addView(v, 0, new LinearLayout.LayoutParams(wide, high));
+        text.setText(i.kind == Item.VIDEO ? "\u25b6  " + getString(R.string.video) : "");
+        if (i.kind == Item.PHOTO) text.setVisibility(View.GONE);
+        bubble.setOnClickListener(x -> view(i));
+        Bitmap ready = Pictures.SMALL.get(i.id);
+        if (ready != null) v.setImageBitmap(ready);
+        else painter.execute(() -> {
+            Bitmap b = Pictures.show(h, i, 480);
+            if (b == null) return;
+            Pictures.SMALL.put(i.id, b);
+            runOnUiThread(() -> v.setImageBitmap(b));
+        });
+    }
+
+    private final java.util.concurrent.ExecutorService painter = java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private boolean post(String text) {
         return Radio.on != null && Radio.on.hearth.write(text, new TreeSet<>(chosen));
     }
@@ -791,7 +1095,7 @@ public final class MainActivity extends Activity {
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.reached.size()).append(' ').append(i.length).append(h.missing(i));
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.reached.size()).append(' ').append(i.length).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -816,7 +1120,7 @@ public final class MainActivity extends Activity {
                     : has.isEmpty() ? getString(R.string.waiting) : getString(R.string.reached, names(has)));
         }
         TextView text = new TextView(this), small = new TextView(this);
-        text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
+        if (!i.media()) text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
                 : h.missing(i) ? "\u26a0  " + getString(R.string.voice_missing) : i.length == 0 ? getString(R.string.voice_coming) : "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60));
         text.setTextSize(18);
         text.setTextColor(mine ? INK : FireView.CREAM);
@@ -829,6 +1133,7 @@ public final class MainActivity extends Activity {
         bubble.setBackground(round(mine ? 0xFFFFD08A : 0xFF2F5A6E, 18));
         bubble.addView(text);
         bubble.addView(small);
+        if (i.media()) picture(bubble, text, h, i);
         if (i.kind == Item.VOICE) bubble.setOnClickListener(v -> {
             if (h.missing(i)) missing();
             if (i.length > 0) r.play(i); // what there is of it
@@ -917,6 +1222,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] granted) {
         if (code == 2 && allowed(Manifest.permission.CAMERA)) scanner();
+        else if (code == 5 && allowed(Manifest.permission.CAMERA) && allowed(Manifest.permission.RECORD_AUDIO)) camera();
         else if (code == 4) {
             boolean all = granted.length > 0;
             for (int g : granted) all &= g == PackageManager.PERMISSION_GRANTED;

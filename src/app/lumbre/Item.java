@@ -8,20 +8,21 @@ import java.util.TreeSet;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * One message, written or spoken. It is born with the list of the people it is for, and that list never changes:
+ * One message: words, voice, a photo or a video. It is born with the list of the people it is for, and that list never changes:
  * whoever joins later does not see it, and there is no way to show it to them.
  */
 final class Item {
-    static final int TEXT = 1, VOICE = 2;
+    static final int TEXT = 1, VOICE = 2, PHOTO = 9, VIDEO = 10; // the numbers between are taken, see Hearth
     private static final int HEAD = 1 + 8 + 4 + 8 + 1 + 1;
-    static final int PEOPLE = 24;
+    static final int PEOPLE = 24, MOST = 30 << 20; // 30 MB
 
     int kind, author;
     long id, time;
     boolean family;         // it was for everybody in the tribe at that moment
     int[] list = {};        // everybody it is for, the author too, in order
     String text = "";
-    byte[] voice, key;      // spoken: which recording, and the key that opens it
+    byte[] voice, key;      // which recording, photo or video, and the key that opens it
+    int size, wide, high;   // of a photo or a video
 
     // Only on this phone:
     boolean fresh;                                 // not looked at yet
@@ -29,6 +30,14 @@ final class Item {
     int length;                                    // of a recording, in tenths of a second
     final Set<Integer> sent = new TreeSet<>();     // people we have sealed an envelope for
     final Set<Integer> reached = new TreeSet<>();  // people who have it
+
+    boolean media() {
+        return kind == PHOTO || kind == VIDEO;
+    }
+
+    int pieces() {
+        return (size + Packet.BIG - 1) / Packet.BIG;
+    }
 
     boolean isFor(int person) {
         return Arrays.binarySearch(list, person) >= 0;
@@ -54,8 +63,9 @@ final class Item {
         ByteBuffer b = ByteBuffer.allocate(Note.INSIDE).put((byte) kind).putLong(id).putInt(author).putLong(time)
                 .put((byte) (family ? 1 : 0)).put((byte) list.length);
         for (int p : list) b.putInt(p);
-        if (kind == VOICE) b.put(voice).put(key);
-        else b.put(text.getBytes(UTF_8));
+        if (kind != TEXT) b.put(voice).put(key);
+        if (media()) b.putInt(size).putShort((short) wide).putShort((short) high);
+        if (kind == TEXT) b.put(text.getBytes(UTF_8));
         return b.array();
     }
 
@@ -69,17 +79,23 @@ final class Item {
         i.time = b.getLong();
         i.family = b.get() == 1;
         int n = b.get();
-        if (i.kind != TEXT && i.kind != VOICE || n < 1 || n > PEOPLE) return null;
+        if (i.kind != TEXT && i.kind != VOICE && !i.media() || n < 1 || n > PEOPLE) return null;
         i.list = new int[n];
         for (int k = 0; k < n; k++) {
             i.list[k] = b.getInt();
             if (k > 0 && i.list[k] <= i.list[k - 1]) return null;
         }
         if (!i.isFor(i.author)) return null;
-        if (i.kind == VOICE) {
+        if (i.kind != TEXT) {
             i.voice = new byte[16];
             i.key = new byte[32];
             b.get(i.voice).get(i.key);
+            if (i.media()) {
+                i.size = b.getInt();
+                i.wide = b.getShort();
+                i.high = b.getShort();
+                if (i.size < 1 || i.size > MOST) return null;
+            }
         } else {
             byte[] t = new byte[b.remaining()];
             b.get(t);

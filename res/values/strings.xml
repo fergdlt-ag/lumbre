@@ -108,7 +108,7 @@
     <string name="voice_coming">Voice on its way…</string>
     <string name="delete">Delete</string>
     <string name="delete_sure">Delete it from this phone? The others keep theirs.</string>
-    <string name="memory_help">What is said here is kept on the phones of the people it is for, and nowhere else.\n\nVoice is kept for a month. Words, until each one deletes them.</string>
+    <string name="memory_help">What is said here is kept on the phones of the people it is for, and nowhere else.\n\nVoice and videos are kept for a month. Words and photos, until each one deletes them.</string>
     <string name="family">Family</string>
     <string name="check">Check the connection</string>
     <string name="new_phone">New phone</string>
@@ -136,4 +136,20 @@
     <string name="locked_out">Nobody opened</string>
     <string name="locked_help">Ask for a new QR and scan it again, with the other phone near</string>
     <string name="wrong_clock">A clock is wrong. Set automatic time on every phone</string>
+    <string name="camera">Camera</string>
+    <string name="camera_help">Tap for a photo, hold for a video</string>
+    <string name="gallery">Gallery</string>
+    <string name="flip">Turn around</string>
+    <string name="photo">Photo</string>
+    <string name="video">Video</string>
+    <string name="photo_coming">Photo on its way…</string>
+    <string name="film_tap">Video, %1$s. Tap to bring it</string>
+    <string name="film_gone">Video from more than a month ago</string>
+    <string name="too_big">That video is too heavy: 30 MB at most. Cut it, or record it here, where a minute takes about 9 MB.</string>
+    <string name="bad_film">It cannot be opened on this phone</string>
+    <string name="no_room">There is no room for it on this phone</string>
+    <string name="discard">Discard</string>
+    <string name="save">Save</string>
+    <string name="saved">Saved in your gallery</string>
+    <string name="save_old">Saving needs Android 10 or newer</string>
 </resources>

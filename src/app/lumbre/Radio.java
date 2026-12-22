@@ -302,6 +302,7 @@ public final class Radio extends Service implements Hearth.World {
         List<String> t = new ArrayList<>();
         topicsDay = Keys.today();
         for (int d = topicsDay - 1; d <= topicsDay + 1; d++) if (d >= keys.day) t.add(keys.topic(d));
+        for (byte[] m : follows) t.add(keys.topic(Math.max(topicsDay, keys.day), m));
         return t;
     }
 
@@ -355,12 +356,17 @@ public final class Radio extends Service implements Hearth.World {
         if (p.time / Keys.DAY < k.day) return; // this phone's clock is wrong
         sender.execute(() -> {
             byte[] sealed = k.seal(p, stream, seq);
+            int day = (int) (p.time / Keys.DAY);
             Lan l = lan;
-            if (l != null) l.send(sealed);
             Blue b = blue;
-            if (b != null) b.send(sealed, null);
             Relay r = relay;
-            if (r != null) r.send(k.topic((int) (p.time / Keys.DAY)), sealed);
+            if (p.big() && !p.near) { // photos and videos take one road only
+                if (r != null) r.send(k.topic(day, p.voice), sealed);
+                return;
+            }
+            if (l != null) l.send(sealed);
+            if (b != null) b.send(sealed, null);
+            if (r != null && !p.big()) r.send(k.topic(day), sealed);
         });
     }
 
@@ -381,8 +387,8 @@ public final class Radio extends Service implements Hearth.World {
     /** Every phone is a bridge: from the internet to Bluetooth, from Bluetooth to more Bluetooth, and back. */
     private void passOn(byte[] sealed, Packet p, Object from) {
         Blue b = blue;
-        if (b != null) b.send(sealed, from);
-        if (!p.offline || from == relay) return;
+        if (b != null && !(p.big() && from == relay)) b.send(sealed, from);
+        if (!p.offline || p.big() || from == relay) return;
         sender.execute(() -> {
             Lan l = lan;
             if (l != null && from != l) l.send(sealed);
@@ -392,10 +398,25 @@ public final class Radio extends Service implements Hearth.World {
 
     // ---------------------------------------------------------------- what Hearth tells us
 
+    private final List<byte[]> follows = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @Override
+    public boolean roomy() {
+        return linked && !getSystemService(ConnectivityManager.class).isActiveNetworkMetered();
+    }
+
+    @Override
+    public void follow(byte[] media, boolean yes) {
+        follows.removeIf(m -> java.util.Arrays.equals(m, media));
+        if (yes) follows.add(media);
+        Keys k = keys;
+        sender.execute(() -> relay.follow(k.topic(Math.max(Keys.today(), k.day), media), yes));
+    }
+
     @Override
     public void arrived(Item i) {
         if (!i.fresh) return;
-        if (i.kind == Item.TEXT) {
+        if (i.kind != Item.VOICE) {
             if (!screen) announce(i);
         } else if (now() - i.time < FRESH) ear(i);
     }
@@ -456,7 +477,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** Words meant only for some never show outside the app. */
     private void announce(Item i) {
-        tell(2, "notes", called(i.author), i.family ? i.text : getString(R.string.private_note), "notes " + i.circle());
+        tell(2, "notes", called(i.author), !i.family ? getString(R.string.private_note) : i.kind == Item.PHOTO ? getString(R.string.photo) : i.kind == Item.VIDEO ? getString(R.string.video) : i.text, "notes " + i.circle());
     }
 
     private void tell(int id, String channel, String title, String text, String action) {

@@ -23,7 +23,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  */
 final class Keys {
     static final long DAY = 86_400_000L, SKEW = 5 * 60_000L;
-    static final int HEAD = 4 + 16 + 4, SEALED = HEAD + Packet.SIZE + 16;
+    static final int HEAD = 4 + 16 + 4, SEALED = HEAD + Packet.SIZE + 16, SEALED_BIG = HEAD + Packet.SIZE_BIG + 16;
     static final String RELAY = "[A-Za-z0-9.-]{1,24}:[0-9]{1,5}";
     static final SecureRandom RANDOM = new SecureRandom();
     private static final byte[] MAGIC = {'L', 'B', 'R', 4};
@@ -96,6 +96,13 @@ final class Keys {
         return s.toString();
     }
 
+    /** Where the pieces of one photo or video pass. Only phones that want it listen there. */
+    String topic(int d, byte[] media) {
+        StringBuilder s = new StringBuilder("m/");
+        for (byte b : Arrays.copyOf(hmac(hmac(from(d).chain, "media".getBytes(UTF_8)), media), 16)) s.append(String.format("%02x", b));
+        return s.toString();
+    }
+
     /** The name under which the family's phones find each other by Bluetooth, for one day. */
     UUID beacon(int d) {
         ByteBuffer b = ByteBuffer.wrap(hmac(from(d).chain, "blue".getBytes(UTF_8)));
@@ -107,7 +114,7 @@ final class Keys {
         byte[] head = ByteBuffer.allocate(HEAD).putInt(d).put(stream).putInt(seq).array();
         try {
             byte[] body = gcm(Cipher.ENCRYPT_MODE, d, stream, seq, head).doFinal(p.pack());
-            return ByteBuffer.allocate(SEALED).put(head).put(body).array();
+            return ByteBuffer.allocate(HEAD + body.length).put(head).put(body).array();
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
@@ -115,7 +122,7 @@ final class Keys {
 
     /** Returns null for anything that is not a genuine, recent packet from this family. */
     Packet open(byte[] sealed, long now) {
-        if (sealed.length != SEALED) return null;
+        if (sealed.length != SEALED && sealed.length != SEALED_BIG) return null;
         ByteBuffer b = ByteBuffer.wrap(sealed);
         int d = b.getInt();
         byte[] stream = new byte[16];
