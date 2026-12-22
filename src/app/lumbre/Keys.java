@@ -33,6 +33,7 @@ final class Keys {
     final byte[] ticket; // works once and for ten minutes, so an old photo of the QR lets nobody in
     final String relay;
     private final byte[] chain;
+    static volatile long wrongClock; // when we last heard a relative whose clock is far from ours
 
     private Keys(int day, byte[] chain, long inviter, byte[] ticket, String relay) {
         this.inviter = inviter;
@@ -124,7 +125,11 @@ final class Keys {
         try {
             Cipher c = gcm(Cipher.DECRYPT_MODE, d, stream, seq, Arrays.copyOf(sealed, HEAD));
             Packet p = Packet.unpack(c.doFinal(sealed, HEAD, sealed.length - HEAD));
-            if (p == null || Math.abs(p.time - now) > SKEW) return null;
+            if (p == null) return null;
+            if (Math.abs(p.time - now) > SKEW) { // genuine, but from another hour: a replay, or one of the two clocks is wrong
+                wrongClock = now;
+                return null;
+            }
             p.stream = stream;
             p.seq = seq;
             p.day = d;

@@ -127,4 +127,12 @@
     <string name="expelled">Ya no estás en esta familia</string>
     <string name="over_help">Este móvil ya no recibe nada. Puedes vaciarlo y empezar de nuevo.</string>
     <string name="over_clear">Vaciar este móvil</string>
+    <string name="missing">Faltan mensajes: %1$d</string>
+    <string name="missing_title">Hay mensajes que no han llegado</string>
+    <string name="missing_help">Nadie que los tenga está al alcance. Lumbre volverá a intentarlo sola, cada vez con más pausa, para no gastar batería.\n\nSi ahora tienes cobertura, puedes reintentarlo.</string>
+    <string name="retry">Reintentar</string>
+    <string name="voice_missing">No ha llegado entero</string>
+    <string name="locked_out">No ha abierto nadie</string>
+    <string name="locked_help">Pide otro QR y escanéalo otra vez, con el otro móvil cerca</string>
+    <string name="wrong_clock">Un móvil lleva mal la hora. Activad la hora automática</string>
 </resources>

@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private FireView fire;
     private ScanView scan;
-    private Button replay, first, more;
+    private Button replay, first, more, warning;
     private RoundButton speaker, mic;
     private LinearLayout chat;
     private ScrollView chatScroll;
@@ -273,6 +273,11 @@ public final class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.addView(fire, new FrameLayout.LayoutParams(FILL, FILL));
         root.addView(foot, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
+        warning = quiet(R.string.missing, v -> missing()); // only there when something is missing
+        warning.setBackground(round(0xFFFFD08A, 26));
+        warning.setTextColor(INK);
+        warning.setVisibility(View.GONE);
+        foot.addView(warning, 0, new LinearLayout.LayoutParams(FILL, dp(46)));
         show(root, foot);
         refresh();
     }
@@ -388,8 +393,8 @@ public final class MainActivity extends Activity {
         } else if (h.me == 0) { // at the door
             seat(0, prefs.getString("name", ""), animal, true, false, 0);
             first.setText(R.string.again);
-            title = getString(R.string.entering);
-            detail = getString(r.linked || r.near() ? R.string.entering_help : R.string.unlinked);
+            title = getString(h.lockedOut() ? R.string.locked_out : R.string.entering);
+            detail = getString(h.lockedOut() ? R.string.locked_help : r.linked || r.near() ? R.string.entering_help : R.string.unlinked);
         } else {
             seat(h.me, h.name, h.animal, true, false, 0);
             List<Tribe.Person> others = h.others();
@@ -408,6 +413,7 @@ public final class MainActivity extends Activity {
             detail = getString(r.recording ? R.string.release : alone ? R.string.alone_help : missed ? R.string.tap_speaker
                     : !r.linked ? r.near() ? R.string.near : R.string.unlinked : h.returning() ? R.string.coming_back
                     : !chosen.isEmpty() ? R.string.only_help : r.listening ? R.string.linked : R.string.resting_help);
+            if (!r.recording && !missed && Math.abs(r.now() - Keys.wrongClock) < 15 * 60_000) detail = getString(R.string.wrong_clock);
             int close = r.blueCount();
             if (!r.recording && !missed && !r.linked && close > 0) detail = getString(R.string.blue_only, close);
             else if (!r.recording && !missed && !alone && !r.linked && r.blueOn()) detail = getString(R.string.blue_looking);
@@ -418,8 +424,22 @@ public final class MainActivity extends Activity {
         replay.setEnabled(can);
         replay.setAlpha(can ? 1 : .45f);
         more.setText(getString(R.string.more) + (pending() != null ? " \u2022" : ""));
+        int lost = h == null ? 0 : h.missing();
+        warning.setVisibility(lost > 0 ? View.VISIBLE : View.GONE);
+        warning.setText("\u26a0  " + getString(R.string.missing, lost));
         fire.show(title, detail);
         if (h != null && h.me != 0) ask(h);
+    }
+
+    /** Says plainly what is missing and why, and offers one more try. */
+    private void missing() {
+        new AlertDialog.Builder(this).setTitle(R.string.missing_title).setMessage(R.string.missing_help)
+                .setNegativeButton(R.string.guard_close, null)
+                .setPositiveButton(R.string.retry, (d, w) -> {
+                    if (Radio.on == null) return;
+                    Radio.on.visible(true); // looks for a connection first
+                    Radio.on.later(Radio.on.hearth::retry, 1500);
+                }).show();
     }
 
     /** This phone no longer speaks for anybody. */
@@ -771,7 +791,7 @@ public final class MainActivity extends Activity {
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.reached.size()).append(' ').append(i.length);
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.reached.size()).append(' ').append(i.length).append(h.missing(i));
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -797,7 +817,7 @@ public final class MainActivity extends Activity {
         }
         TextView text = new TextView(this), small = new TextView(this);
         text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
-                : i.length == 0 ? getString(R.string.voice_coming) : "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60));
+                : h.missing(i) ? "\u26a0  " + getString(R.string.voice_missing) : i.length == 0 ? getString(R.string.voice_coming) : "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60));
         text.setTextSize(18);
         text.setTextColor(mine ? INK : FireView.CREAM);
         small.setText(under);
@@ -809,7 +829,10 @@ public final class MainActivity extends Activity {
         bubble.setBackground(round(mine ? 0xFFFFD08A : 0xFF2F5A6E, 18));
         bubble.addView(text);
         bubble.addView(small);
-        if (i.kind == Item.VOICE) bubble.setOnClickListener(v -> r.play(i));
+        if (i.kind == Item.VOICE) bubble.setOnClickListener(v -> {
+            if (h.missing(i)) missing();
+            if (i.length > 0) r.play(i); // what there is of it
+        });
         bubble.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.delete, (d, w) -> h.delete(i)).show();

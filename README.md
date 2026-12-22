@@ -19,6 +19,10 @@ Every message is born with its list of people, and that list never changes: whoe
 **Memory.** Voice is kept for a month, words until each one deletes them. Everything lives only on the phones of the people it was for.
 A phone that was off gets what it missed later, from any relative who has it.
 
+**Light on the battery.** Without coverage, the phone does not try: it waits for Android to say that there is a network.
+What cannot be fetched is asked for again after 1 minute, 10 minutes, an hour, and then every 6 hours, and only when a relative is near.
+Meanwhile a yellow button says how many messages are missing, and lets you try again yourself.
+
 **A new or lost phone.** You belong to the family, not to your phone. An admin taps **More > Family > your name > New phone**
 and shows you a QR. You are yourself again, with your name, your animal and your conversations, and the old phone falls silent.
 What you shared with the admin comes back at once. For the rest, each relative is asked "is it really her?" and taps yes.

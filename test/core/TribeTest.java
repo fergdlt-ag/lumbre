@@ -27,6 +27,7 @@ final class TribeTest {
         Hearth h;
         final List<String> news = new ArrayList<>();
         final Map<Long, Integer> heard = new HashMap<>();
+        final Map<Integer, Integer> said = new HashMap<>(); // packets sent, by kind
 
         Phone(String label, long inviter, byte[] ticket, int animal) throws Exception {
             this.label = label;
@@ -49,13 +50,15 @@ final class TribeTest {
             h.hello();
         }
 
-        public long now() { return now; }
+        long slow; // how far behind its clock runs
+
+        public long now() { return now - slow; }
 
         public void later(Runnable r, long ms) { plans.add(new Object[]{now + ms, count++, r}); }
 
         public void send(Packet p, byte[] stream, int seq) {
+            said.merge(p.type, 1, Integer::sum);
             if (!on) return;
-            p.time = now;
             byte[] raw = p.pack();
             for (Phone o : air) if (o != this && o.on && (can == null || can.contains(o.label)) && (o.can == null || o.can.contains(label)) && luck.nextDouble() >= loss) {
                 packets++;
@@ -87,7 +90,7 @@ final class TribeTest {
         long end = now + ms;
         for (Phone p : air) {
             long at = now + luck.nextInt(3000);
-            for (; at < end; at += 60_000) plans.add(new Object[]{at, count++, (Runnable) () -> { if (p.on) p.h.hello(); }});
+            for (; at < end; at += 60_000) plans.add(new Object[]{at, count++, (Runnable) () -> { if (p.on && p.h.me != 0) p.h.hello(); }});
         }
         while (!plans.isEmpty() && (long) plans.peek()[0] <= end) {
             Object[] e = plans.poll();
@@ -165,7 +168,7 @@ final class TribeTest {
         pass(300_000);
         ben.on = luna.on = false;
         eva.on = true;
-        pass(300_000);
+        pass(1_500_000);
         check(eva.texts(0).contains("Eva está apagada") && whole(eva, missed), "a phone that was off gets words and voice from another one, not from the author");
         ben.on = luna.on = true;
 
@@ -175,6 +178,15 @@ final class TribeTest {
         ana.h.write("bienvenido", to());
         pass(300_000);
         check(dani.texts(0).equals(Arrays.asList("bienvenido")), "but does see what comes after");
+
+        eva.slow = 3 * 60_000; // three minutes behind, with no network to set it right
+        ben.h.write("¿quién hace la cena?", to());
+        pass(120_000);
+        eva.h.write("yo", to());
+        pass(300_000);
+        List<String> talk = ben.texts(0);
+        check(talk.indexOf("yo") > talk.indexOf("¿quién hace la cena?"), "an answer never appears before its question, even with a slow clock");
+        eva.slow = 0;
 
         byte[] used = Arrays.copyOf(dani.ticket, 6);
         Phone thief = new Phone("Ladrón", ana.h.peers.me, used, 7);
@@ -223,6 +235,14 @@ final class TribeTest {
         Phone ana2 = join(ben, "Otro", 4, ana.number());
         pass(400_000);
         check(ana2.h.me == ana.number() && ana2.h.admin() && ana2.h.name.equals("Ana") && eva.h.tribe.get(ana.number()).device == ana2.h.peers.me, "an admin who lost her phone comes back as admin");
+
+        for (int i = 0; i < 90; i++) ben.h.write("historia " + i, to());
+        pass(900_000);
+        ana2.on = false;
+        Phone ana3 = join(ben, "Tercero", 4, ana.number());
+        pass(900_000);
+        check(ana3.texts(0).stream().filter(t -> t.startsWith("historia")).count() == 90 && ana3.texts(0).contains("hola familia") && !ana3.h.returning(), "a long history comes back whole over a bad connection");
+        ana2 = ana3;
 
         ben.h.expel(dani.number());
         pass(300_000);
@@ -279,6 +299,33 @@ final class TribeTest {
         StringBuilder all = new StringBuilder();
         for (String t : luna2.texts(0)) if (t.startsWith("árbol")) all.append(all.length() > 0 ? " " : "").append(t);
         check(all.toString().equals(longText), "a long text arrives complete");
+
+        // Mum speaks and vanishes. Luna caught only part of it, and nobody else has the rest.
+        ben.on = eva.on = dani.on = false;
+        Item half = speak(ana2, to(), 60);
+        ana2.on = false;
+        check(luna2.h.missing() == 0, "no alarm while a message is still arriving");
+        pass(600_000);
+        check(find(luna2, half) == null || luna2.h.missing() == 1 && luna2.h.missing(find(luna2, half)), "then the phone says that something is missing");
+        luna2.said.clear();
+        pass(24 * 3_600_000L);
+        check(luna2.said.getOrDefault(Packet.WANT, 0) == 0 && luna2.said.size() == 1, "alone, it asks nobody for anything in a whole day");
+        ben.on = true; // he was off: he does not have it either
+        ben.h.hello();
+        pass(24 * 3_600_000L);
+        check(luna2.h.missing() == 1 && luna2.said.getOrDefault(Packet.WANT, 0) <= 30, "next to somebody who cannot help, it asks " + luna2.said.getOrDefault(Packet.WANT, 0) + " times a day");
+        ana2.on = true;
+        pass(60_000);
+        luna2.h.retry();
+        pass(300_000);
+        check(whole(luna2, half) && luna2.h.missing() == 0, "and with one tap, once she is back, it all arrives");
+
+        Phone lost = new Phone("Nadie", ana2.h.peers.me, Keys.random(6), 1);
+        lost.on = false;
+        pass(600_000);
+        lost.said.clear();
+        pass(600_000);
+        check(lost.h.lockedOut() && lost.said.getOrDefault(Packet.HELLO, 0) == 0, "a phone that nobody lets in stops knocking");
 
         now += 31 * Keys.DAY;
         for (File f : new Disk(ben.dir, ben.key).file("x").getParentFile().listFiles()) if (f.getName().startsWith("voice-")) f.setLastModified(START);

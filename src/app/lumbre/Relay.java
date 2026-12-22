@@ -29,6 +29,8 @@ final class Relay {
     private volatile boolean closed;
     private volatile long heard, asked;
     private int naps;
+    private long due;
+    private boolean network = true, rush;
     private final Object nap = new Object();
 
     Relay(String address, Supplier<List<String>> topics, Consumer<byte[]> inbox, Consumer<Boolean> link) {
@@ -50,11 +52,16 @@ final class Relay {
             hangUp();
             link.accept(false);
             synchronized (nap) {
-                if (!closed) try {
-                    nap.wait(1000L << Math.min(naps++, 6)); // 1 s, 2 s ... 64 s
+                long pause = Math.min(1000L << Math.min(naps++, 10), 15 * 60_000); // 1 s, 2 s ... 15 minutes
+                due = System.currentTimeMillis() + pause;
+                try {
+                    // Without a network there is nothing to try: we sleep until Android tells us of one.
+                    while (!closed && !rush && (!network || System.currentTimeMillis() < due))
+                        nap.wait(network ? Math.max(1, due - System.currentTimeMillis()) : 0);
                 } catch (InterruptedException e) {
                     return;
                 }
+                rush = false;
             }
         }
     }
@@ -135,12 +142,28 @@ final class Relay {
     /** Asks the server "still there?". If the previous question went unanswered, starts over. */
     void beat() {
         DataOutputStream o = out;
-        if (o == null) wake();
+        if (o == null) synchronized (nap) {
+            nap.notifyAll(); // the phone was asleep: perhaps the pause is over
+        }
         else if (asked > heard) reconnect();
         else {
             asked = System.nanoTime();
             write(o, 0xC0, new byte[0]);
         }
+    }
+
+    /** Android says whether there is any network at all. */
+    void network(boolean yes) {
+        synchronized (nap) {
+            network = yes;
+        }
+        if (yes) wake();
+        else hangUp();
+    }
+
+    /** Somebody is looking: no more waiting. */
+    void hurry() {
+        if (out == null) wake();
     }
 
     void reconnect() {
@@ -156,6 +179,7 @@ final class Relay {
     private void wake() {
         synchronized (nap) {
             naps = 0;
+            rush = network;
             nap.notifyAll();
         }
     }

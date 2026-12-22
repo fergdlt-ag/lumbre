@@ -49,7 +49,8 @@ final class Hearth {
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
     private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8;
     static final long TICKET = 10 * 60_000;
-    private static final int BATCH = 20;
+    private static final int BATCH = 20, KNOCKS = 24;
+    private static final long LATE = 5 * 60_000;
 
     final Peers peers;
     final Tribe tribe = new Tribe();
@@ -72,10 +73,17 @@ final class Hearth {
     private final Set<Long> trusted = new HashSet<>();                // new phones that may have their history back
     private final Map<Long, String> sources = new LinkedHashMap<>();  // who offers us our history, and how far we are
     private final Map<String, long[]> tickets = new HashMap<>();      // {person or 0, until}
-    private final Set<Long> greeting = new HashSet<>(), batch = new HashSet<>(), got = new HashSet<>();
+    private final Set<Long> greeting = new HashSet<>(), got = new HashSet<>();
     private final Map<Long, Long> toldTribe = new HashMap<>();
     private boolean answering, saving, dirtyMail, dirtyTribe;
     private byte[] fetching, puzzle;
+    private int knocks;
+
+    /** What we could not get, and when it is worth asking again: after 1 minute, 10 minutes, an hour, then every 6 hours. */
+    private static final long[] PAUSE = {60_000, 10 * 60_000, 60 * 60_000, 6 * 60 * 60_000};
+    private final Map<Object, long[]> tries = new HashMap<>(); // {rounds without success, not before}
+    private final Set<Long> asking = new HashSet<>();
+    private final Map<Long, TreeSet<String>> batch = new HashMap<>(); // what has come of the page we asked for, over several tries
     private long asked;
 
     Hearth(World world, Disk disk, long inviter, byte[] ticket, String name, int animal) {
@@ -106,11 +114,17 @@ final class Hearth {
         if (me == 0) world.later(this::knock, 3000);
     }
 
-    /** Until an admin lets us in, we keep calling. */
+    /** Did nobody open the door? */
+    boolean lockedOut() {
+        return me == 0 && knocks >= KNOCKS;
+    }
+
+    /** Until an admin lets us in, we keep calling, but not for ever. */
     private synchronized void knock() {
-        if (me != 0) return;
+        if (me != 0 || ++knocks > KNOCKS) return; // two minutes. Then the person decides
         hello();
         world.later(this::knock, 5000);
+        if (knocks == KNOCKS) world.changed();
     }
 
     // ---------------------------------------------------------------- memory
@@ -305,7 +319,8 @@ final class Hearth {
         i.kind = kind;
         i.id = Keys.RANDOM.nextLong();
         i.author = me;
-        i.time = world.now();
+        // The time of our own clock, but never before something we have already heard: an answer always follows its question.
+        i.time = Math.max(world.now(), Math.min(story.latest() + 1, world.now() + Keys.SKEW - 60_000));
         i.family = to.isEmpty();
         Set<Integer> list = new TreeSet<>(to);
         if (i.family) for (Tribe.Person p : tribe.people()) list.add(p.id);
@@ -353,6 +368,7 @@ final class Hearth {
     synchronized void over(Item i, int n, byte[] stream) {
         voices.end(i.voice, n);
         i.length = n;
+        i.whole = true;
         story.touch(i);
         Packet p = packet(Packet.OVER);
         p.voice = i.voice;
@@ -722,7 +738,7 @@ final class Hearth {
         boolean history = i.author != from.id; // only someone who is giving us our past may hand us the words of others
         if (history && !sources.containsKey(from.device)) return;
         if (i.time > world.now() + Keys.SKEW) return;
-        if (sources.containsKey(from.device)) batch.add(i.id);
+        if (sources.containsKey(from.device)) batch.computeIfAbsent(from.device, k -> new TreeSet<>()).add(Story.place(i.time, i.id));
         history |= i.time < world.now() - Mail.KEEP || sources.containsKey(from.device);
         if (history) for (int p : i.list) { // long since delivered
             i.sent.add(p);
@@ -752,11 +768,11 @@ final class Hearth {
         if (i != null) say(i, p.n);
         else if (!Arrays.equals(p.voice, puzzle)) { // perhaps the envelope with the key got lost: a hello brings it
             puzzle = p.voice;
-            world.later(() -> {
+            for (long wait : new long[]{400, 1800}) world.later(() -> {
                 synchronized (this) {
                     if (story.byVoice(p.voice) == null) hello();
                 }
-            }, 500);
+            }, wait);
         }
     }
 
@@ -767,10 +783,11 @@ final class Hearth {
 
     private void finished(byte[] voice) {
         Item i = story.byVoice(voice);
-        int end = voices.clip(voice).end;
-        if (i == null || end < 0) return;
-        if (i.length != end) {
-            i.length = end;
+        Voices.Clip c = voices.clip(voice);
+        if (i == null || c.end < 0) return;
+        if (i.length != c.end || i.whole != c.whole()) {
+            i.length = c.end;
+            i.whole = c.whole();
             story.touch(i);
             keep();
         }
@@ -778,12 +795,26 @@ final class Hearth {
         world.changed();
     }
 
-    /** Asks for the recordings we should have but do not, one at a time. */
+    // ---------------------------------------------------------------- asking for what is missing, without wearing out the battery
+
+    private boolean due(Object what) {
+        long[] t = tries.get(what);
+        return t == null || world.now() >= t[1];
+    }
+
+    private void failed(Object what) {
+        long[] t = tries.computeIfAbsent(what, k -> new long[2]);
+        t[1] = world.now() + PAUSE[(int) Math.min(t[0]++, PAUSE.length - 1)];
+        world.changed();
+    }
+
+    /** Asks for the recordings we should have but do not, one at a time. Called only when another phone has just greeted us. */
     private void fetch() {
         long now = world.now();
         if (fetching != null || closed) return;
-        for (Item i : story.since(now - Voices.KEEP)) if (i.kind == Item.VOICE) {
+        for (Item i : story.since(now - Voices.KEEP)) if (i.kind == Item.VOICE && !i.whole && due(i.id)) {
             Voices.Clip c = voices.clip(i.voice);
+            if (c.whole()) finished(i.voice);
             if (c.whole() || now - c.heard < 4000 || now - i.time < 4000) continue;
             fetching = i.voice;
             fetchMore(i, 3);
@@ -794,9 +825,16 @@ final class Hearth {
     private void fetchMore(Item i, int left) {
         Voices.Clip c = voices.clip(i.voice);
         int has = c.have.cardinality();
-        if (c.whole() || left == 0) {
+        if (c.whole()) {
             fetching = null;
-            if (c.whole()) fetch();
+            tries.remove(i.id);
+            finished(i.voice);
+            fetch();
+            return;
+        }
+        if (left == 0) {
+            fetching = null;
+            failed(i.id);
             return;
         }
         Packet p = packet(Packet.WANT);
@@ -810,6 +848,32 @@ final class Hearth {
                 fetchMore(i, voices.clip(i.voice).have.cardinality() > has ? 3 : left - 1);
             }
         }, 4000);
+    }
+
+    /** How many messages we know of and could not get. Nothing while we are still busy getting them. */
+    synchronized int missing() {
+        if (me == 0 || closed || fetching != null || !asking.isEmpty()) return 0;
+        int n = 0;
+        long now = world.now();
+        for (Item i : story.since(now - Voices.KEEP)) if (missing(i)) n++;
+        for (long device : sources.keySet()) if (tries.containsKey(device)) n++; // a history that stopped half way
+        for (Note e : mail.all()) // sealed envelopes whose key never came
+            if (e.to == peers.me && !e.opened && now - e.time > LATE && tribe.byDevice(e.from) != null) n++;
+        return n;
+    }
+
+    synchronized boolean missing(Item i) {
+        long age = world.now() - i.time;
+        return i.kind == Item.VOICE && !i.whole && fetching == null && age > LATE && age < Voices.KEEP;
+    }
+
+    /** The person asks for one more try, now. */
+    synchronized void retry() {
+        tries.clear();
+        hello();
+        fetch();
+        for (long device : new ArrayList<>(sources.keySet())) askHistory(device, 6);
+        world.changed();
     }
 
     private void serve(Packet p, long now) {
@@ -841,8 +905,12 @@ final class Hearth {
 
     private void askHistory(long device, int left) {
         String at = sources.get(device);
-        if (at == null || left == 0 || !peers.ready(device)) return;
-        batch.clear();
+        if (at == null || !peers.ready(device) || !due(device) || left == 6 && !asking.add(device)) return;
+        if (left == 0) {
+            asking.remove(device);
+            failed(device);
+            return;
+        }
         hand(device, inside(ASK, at.getBytes(UTF_8)));
         world.later(() -> {
             synchronized (this) {
@@ -864,8 +932,12 @@ final class Hearth {
     private void nextHistory(long device, ByteBuffer b) {
         String from = new String(read(b, new byte[32]), UTF_8), to = new String(read(b, new byte[32]), UTF_8);
         int count = b.getInt();
-        if (!from.equals(sources.get(device)) || batch.size() < count) return; // some got lost: the timer asks again
+        TreeSet<String> came = batch.getOrDefault(device, new TreeSet<>());
+        if (!from.equals(sources.get(device)) || came.subSet(from, false, to, true).size() < count) return; // some got lost: the timer asks again
         dirtyTribe = true;
+        batch.remove(device);
+        asking.remove(device);
+        tries.remove(device);
         if (count == 0) sources.remove(device);
         else {
             sources.put(device, to);
@@ -906,6 +978,7 @@ final class Hearth {
 
     synchronized void delete(Item i) {
         story.delete(i);
+        tries.remove(i.id);
         if (i.kind == Item.VOICE) voices.delete(i.voice);
         keep();
         world.changed();

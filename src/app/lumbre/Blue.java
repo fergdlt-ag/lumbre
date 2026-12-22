@@ -90,6 +90,8 @@ final class Blue {
     private final Map<Long, Long> tried = new ConcurrentHashMap<>();
     private final ExecutorService caller = Executors.newSingleThreadExecutor();
     private volatile boolean open = true;
+    private boolean searching, gentle;
+    private long switched;
 
     private final AdvertiseCallback shown = new AdvertiseCallback() { };
     private final ScanCallback seen = new ScanCallback() {
@@ -120,8 +122,19 @@ final class Blue {
                         .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).build(),
                 new AdvertiseData.Builder().addServiceUuid(this.name).build(),
                 new AdvertiseData.Builder().addServiceData(this.name, card).build(), shown);
-        scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(this.name).build()),
-                new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), seen);
+        search(true);
+    }
+
+    /** Searches gently, a tenth of the time, unless somebody is looking at the screen. Links that are open stay open. */
+    void search(boolean gently) {
+        long now = System.nanoTime() / 1_000_000;
+        if (searching && (gently == gentle || now - switched < 7000)) return; // Android punishes those who switch too often
+        if (searching) scanner.stopScan(seen);
+        scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(name).build()),
+                new ScanSettings.Builder().setScanMode(gently ? ScanSettings.SCAN_MODE_LOW_POWER : ScanSettings.SCAN_MODE_BALANCED).build(), seen);
+        searching = true;
+        gentle = gently;
+        switched = now;
     }
 
     private void welcome() {

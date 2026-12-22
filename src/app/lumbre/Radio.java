@@ -56,6 +56,7 @@ public final class Radio extends Service implements Hearth.World {
     private PowerManager.WakeLock wake;
     private WifiManager.MulticastLock nearby;
     private ConnectivityManager.NetworkCallback networks;
+    private final java.util.concurrent.atomic.AtomicBoolean telling = new java.util.concurrent.atomic.AtomicBoolean();
     private int beats;
     private volatile long active;       // when somebody last used the channel
     private volatile boolean hush;      // stop the voice that is playing
@@ -111,12 +112,22 @@ public final class Radio extends Service implements Hearth.World {
             @Override
             public void onAvailable(Network n) {
                 if (network != null && !network.equals(n)) sender.execute(relay::reconnect); // Wi-Fi to mobile, or back
-                else if (!linked) sender.execute(relay::beat);
+                boolean back = network == null;
                 network = n;
+                sender.execute(() -> relay.network(true));
+                openLan();
+                if (back) beat();
+            }
+
+            @Override
+            public void onLost(Network n) {
+                network = null; // no coverage: hang up, and stop trying until Android finds some
+                sender.execute(() -> relay.network(false));
                 openLan();
             }
         };
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks, main);
+        if (getSystemService(ConnectivityManager.class).getActiveNetwork() == null) relay.network(false);
         if (screen) visible(true);
         else beat();
     }
@@ -201,11 +212,15 @@ public final class Radio extends Service implements Hearth.World {
         sender.execute(Keys.today() == topicsDay ? relay::beat : relay::reconnect); // new day, new meeting point
         openBlue();
         watch();
-        if (beats++ % 3 == 0) work.post(hearth::hello);
+        changed();
+        boolean heard = linked || blueCount() > 0 || screen && near(); // is there anybody to talk to?
+        if (beats++ % 3 == 0 && heard) work.post(hearth::hello);
         if (beats % 300 == 1) work.post(hearth::daily);
         if (listening && !recording && SystemClock.elapsedRealtime() - active > QUIET) listen(false);
-        getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + BEAT, beatIntent());
+        // Without coverage or Bluetooth there is no reason to wake the phone: Android calls us when the network is back.
+        boolean reachable = network != null || blue != null;
+        getSystemService(AlarmManager.class).setAndAllowWhileIdle(reachable ? AlarmManager.ELAPSED_REALTIME_WAKEUP : AlarmManager.ELAPSED_REALTIME,
+                SystemClock.elapsedRealtime() + (reachable ? BEAT : 30 * 60_000), beatIntent());
     }
 
     private PendingIntent beatIntent() {
@@ -214,6 +229,10 @@ public final class Radio extends Service implements Hearth.World {
 
     /** Called when the screen shows or hides the app. */
     void visible(boolean yes) {
+        sender.execute(() -> {
+            Blue b = blue;
+            if (b != null && b.open()) b.search(!yes);
+        });
         if (!yes) {
             nearby.release(); // listening for Wi-Fi multicast costs battery
             return;
@@ -222,6 +241,7 @@ public final class Radio extends Service implements Hearth.World {
         openLan();
         beats = 0;
         beat();
+        sender.execute(relay::hurry);
         main.postDelayed(() -> { // a dead line shows up as an unanswered pulse
             if (on == this) sender.execute(relay::beat);
         }, 5000);
@@ -573,7 +593,9 @@ public final class Radio extends Service implements Hearth.World {
 
     @Override
     public void changed() {
+        if (telling.getAndSet(true)) return; // many changes at once are painted once
         main.post(() -> {
+            telling.set(false);
             Runnable w = watcher;
             if (w != null) w.run();
         });

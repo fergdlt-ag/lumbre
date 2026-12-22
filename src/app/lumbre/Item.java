@@ -25,6 +25,7 @@ final class Item {
 
     // Only on this phone:
     boolean fresh;                                 // not looked at yet
+    boolean whole;                                 // every piece of the recording is here
     int length;                                    // of a recording, in tenths of a second
     final Set<Integer> sent = new TreeSet<>();     // people we have sealed an envelope for
     final Set<Integer> reached = new TreeSet<>();  // people who have it

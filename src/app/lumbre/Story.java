@@ -20,6 +20,7 @@ final class Story {
     private final Map<Long, Item> byId = new HashMap<>();
     private final Map<String, Item> byVoice = new HashMap<>();
     private final Set<Long> dirty = new HashSet<>();
+    private final Set<Item> news = new HashSet<>(); // not looked at yet
 
     Story(Disk disk) {
         this.disk = disk;
@@ -29,11 +30,12 @@ final class Story {
                 byte[] one = new byte[Note.INSIDE];
                 b.get(one);
                 Item i = Item.unpack(one);
-                boolean fresh = b.get() == 1;
+                int flags = b.get();
                 int length = b.getShort();
                 Set<Integer> sent = read(b), reached = read(b);
                 if (i == null) continue;
-                i.fresh = fresh;
+                i.fresh = (flags & 1) != 0;
+                i.whole = (flags & 2) != 0;
                 i.length = length;
                 i.sent.addAll(sent);
                 i.reached.addAll(reached);
@@ -55,6 +57,7 @@ final class Story {
     private void put(Item i) {
         all.put(place(i.time, i.id), i);
         byId.put(i.id, i);
+        if (i.fresh) news.add(i);
         if (i.kind == Item.VOICE) byVoice.put(Voices.name(i.voice), i);
     }
 
@@ -67,11 +70,13 @@ final class Story {
 
     void touch(Item i) {
         dirty.add(i.time / MONTH);
+        if (!i.fresh) news.remove(i);
     }
 
     void delete(Item i) {
         all.remove(place(i.time, i.id));
         byId.remove(i.id);
+        news.remove(i);
         if (i.kind == Item.VOICE) byVoice.remove(Voices.name(i.voice));
         touch(i);
     }
@@ -112,9 +117,14 @@ final class Story {
         return new ArrayList<>(last.values());
     }
 
+    /** When the latest message was said, as far as we know. */
+    long latest() {
+        return all.isEmpty() ? 0 : all.lastEntry().getValue().time;
+    }
+
     int fresh(Long circle) {
         int n = 0;
-        for (Item i : all.values()) if (i.fresh && (circle == null || i.circle() == circle)) n++;
+        for (Item i : news) if (circle == null || i.circle() == circle) n++;
         return n;
     }
 
@@ -128,7 +138,7 @@ final class Story {
             }
             ByteBuffer b = ByteBuffer.allocate(size);
             for (Item i : in) {
-                b.put(i.pack()).put((byte) (i.fresh ? 1 : 0)).putShort((short) i.length);
+                b.put(i.pack()).put((byte) ((i.fresh ? 1 : 0) | (i.whole ? 2 : 0))).putShort((short) i.length);
                 for (Set<Integer> s : java.util.Arrays.asList(i.sent, i.reached)) {
                     b.put((byte) s.size());
                     for (int p : s) b.putInt(p);

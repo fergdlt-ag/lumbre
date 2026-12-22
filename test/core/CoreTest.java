@@ -189,6 +189,12 @@ public final class CoreTest {
         b.mute = true;
         r2.beat(); Thread.sleep(100); b.mute = false; r2.beat();
         check(up.tryAcquire(5, TimeUnit.SECONDS), "an unanswered pulse starts a new line");
+        int calls = b.calls;
+        r2.network(false);
+        r2.beat(); r2.hurry(); Thread.sleep(2500); r2.beat();
+        check(b.calls == calls, "without a network the phone does not even try");
+        r2.network(true);
+        check(up.tryAcquire(5, TimeUnit.SECONDS), "and connects at once when there is one");
         r1.close(); r2.close();
         b.server.close();
     }
@@ -214,10 +220,11 @@ public final class CoreTest {
         final ServerSocket server = new ServerSocket(1883, 9, InetAddress.getLoopbackAddress());
         final Map<Socket, Set<String>> subs = new ConcurrentHashMap<>();
         volatile boolean mute;
+        volatile int calls;
 
         Broker() throws IOException {
             new Thread(() -> {
-                while (!server.isClosed()) try { Socket s = server.accept(); new Thread(() -> serve(s)).start(); } catch (IOException e) { return; }
+                while (!server.isClosed()) try { Socket s = server.accept(); calls++; new Thread(() -> serve(s)).start(); } catch (IOException e) { return; }
             }).start();
         }
 

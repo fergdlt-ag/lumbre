@@ -128,4 +128,12 @@
     <string name="expelled">You are no longer in this family</string>
     <string name="over_help">This phone no longer receives anything. You can clear it and start again.</string>
     <string name="over_clear">Clear this phone</string>
+    <string name="missing">Messages missing: %1$d</string>
+    <string name="missing_title">Some messages have not arrived</string>
+    <string name="missing_help">Nobody who has them is within reach. Lumbre will try again by itself, less and less often, so as not to drain the battery.\n\nIf you have coverage now, you can try again.</string>
+    <string name="retry">Try again</string>
+    <string name="voice_missing">Not all of it has arrived</string>
+    <string name="locked_out">Nobody opened</string>
+    <string name="locked_help">Ask for a new QR and scan it again, with the other phone near</string>
+    <string name="wrong_clock">A clock is wrong. Set automatic time on every phone</string>
 </resources>

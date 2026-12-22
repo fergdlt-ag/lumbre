@@ -91,7 +91,7 @@ final class FireView extends View {
         words(c, w, h, u);
 
         if (live || glow > .01f || Math.abs(heat - (listening ? 1 : 0)) > .01f) postInvalidateOnAnimation();
-        else if (moving && isShown()) postInvalidateDelayed(70); // a calm fire needs few frames
+        else if (moving && isShown()) postInvalidateDelayed(listening ? 80 : 160); // a calm fire needs few frames
     }
 
     private void land(Canvas c, float w, float h, float x, float y, float u) {
