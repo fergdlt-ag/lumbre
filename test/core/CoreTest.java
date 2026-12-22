@@ -30,13 +30,13 @@ public final class CoreTest {
     static void crypto() {
         long now = System.currentTimeMillis();
         int today = Keys.today();
-        Keys k = Keys.create("example.org:8883", today), friend = Keys.fromBytes(k.toBytes());
+        Keys k = Keys.create("example.org:8883", today, 77), friend = Keys.fromBytes(k.toBytes());
         byte[] s = Keys.random(16);
         Packet p = packet(Packet.TALK, now), q;
         byte[] sealed = k.seal(p, s, 7);
         q = friend.open(sealed, now);
         check(q != null && q.name.equals(p.name) && Arrays.equals(q.audio, p.audio) && q.seq == 7, "a family member can open a packet");
-        check(Keys.create("example.org:8883", today).open(sealed, now) == null, "another family cannot");
+        check(Keys.create("example.org:8883", today, 77).open(sealed, now) == null, "another family cannot");
         boolean any = false;
         for (int i = 0; i < sealed.length; i++) {
             byte[] bad = sealed.clone();
@@ -55,6 +55,11 @@ public final class CoreTest {
         check(later.open(sealed, now) == null, "tomorrow's key cannot open today's packet");
         check(!k.topic(today).equals(k.topic(today + 1)) && k.topic(today + 1).equals(later.topic(today + 1)), "the topic changes daily, in step");
         check(Packet.fit("👨‍👩‍👧‍👦👨‍👩‍👧‍👦").getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 24, "long names are cut safely");
+        check(friend.guardian == 77 && friend.from(today + 3).guardian == 77, "the QR says who guards the updates");
+        String longest = "a".repeat(30) + ":12345";
+        check(longest.matches(Keys.RELAY) && !("a" + longest).matches(Keys.RELAY) && Keys.create(longest, today, -1).toBytes().length == Qr.MAX, "the longest relay just fits in the QR");
+        String h = "0123456789abcdef".repeat(4);
+        check(Approval.parse(new Approval(12, h).toString()).hash.equals(h) && Approval.parse("lumbre-update 12 " + h + "0") == null && Approval.parse("lumbre-update 0 " + h) == null && Approval.parse(null) == null, "an approval names one version and its exact bytes");
         check(Keys.fromBytes("https://example.com/some/other/qr/code/that/is/long".getBytes()) == null, "a foreign QR is refused");
     }
 
@@ -163,7 +168,7 @@ public final class CoreTest {
         copy.fromBytes(ana.toBytes());
         check(copy.all().size() == 300 && Arrays.equals(copy.toBytes(), ana.toBytes()), "messages survive a restart");
         int d = Keys.today();
-        Keys k = Keys.create("a.b:1", d);
+        Keys k = Keys.create("a.b:1", d, 77);
         check(k.beacon(d).equals(Keys.fromBytes(k.toBytes()).beacon(d)) && !k.beacon(d).equals(k.beacon(d + 1)), "the Bluetooth name is shared and changes daily");
         Packet p = packet(Packet.NOTE, now);
         p.offline = true;
@@ -194,7 +199,7 @@ public final class CoreTest {
     }
 
     static void qr() throws Exception {
-        byte[] invite = Keys.create("broker.hivemq.com:8883", Keys.today()).toBytes();
+        byte[] invite = Keys.create("broker.hivemq.com:8883", Keys.today(), 77).toBytes();
         boolean[][] m = Qr.draw(invite);
         int s = 8, n = (Qr.N + 8) * s;
         byte[] img = new byte[n * n];
@@ -215,7 +220,7 @@ public final class CoreTest {
     static void relay() throws Exception {
         Broker b = new Broker();
         String at = "127.0.0.1:1883";
-        Keys k = Keys.create(at, Keys.today());
+        Keys k = Keys.create(at, Keys.today(), 77);
         String topic = k.topic(Keys.today());
         BlockingQueue<byte[]> anna = new LinkedBlockingQueue<>(), ben = new LinkedBlockingQueue<>();
         Semaphore up = new Semaphore(0);

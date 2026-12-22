@@ -97,6 +97,7 @@ public final class Radio extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("on", getString(R.string.ch_on), NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel("air", getString(R.string.ch_air), NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel("guard", getString(R.string.ch_guard), NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel("notes", getString(R.string.messages), NotificationManager.IMPORTANCE_HIGH));
         if (!foreground()) { // Android would not let us start from the background
             stopSelf();
@@ -216,6 +217,7 @@ public final class Radio extends Service {
         wake.acquire(3000);
         sender.execute(Keys.today() == topicsDay ? relay::beat : relay::reconnect); // new day, new meeting point
         openBlue();
+        watch();
         if (beats++ % 3 == 0) say(Packet.HELLO);
         if (listening && !recording && SystemClock.elapsedRealtime() - active > QUIET) listen(false);
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
@@ -389,6 +391,7 @@ public final class Radio extends Service {
         if (reply) say(Packet.HELLO);
         if (p.type == Packet.HELLO) share(p, now);
         if (p.type == Packet.HELLO) greet(p.member, peers.ask(p.member));
+        if (p.type == Packet.HELLO) handApproval(p.member, now);
         if (p.type == Packet.KEY) greet(p.member, peers.hear(p.audio, now));
         if (p.type == Packet.NOTE) keep(Note.unpack(p.audio), now);
         if (news || p.type == Packet.BYE) {
@@ -531,7 +534,7 @@ public final class Radio extends Service {
 
     /** A private message never shows its words outside the app. */
     private void announce(Note n) {
-        String text = n.to == 0 ? n.text : getString(R.string.private_note);
+        String text = n.to == 0 ? n.text : getString(approval(n) == null ? R.string.private_note : R.string.up_news);
         getSystemService(NotificationManager.class).notify(2, new Notification.Builder(this, "notes")
                 .setSmallIcon(R.drawable.bear).setContentTitle(n.name).setContentText(text).setAutoCancel(true)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -650,6 +653,77 @@ public final class Radio extends Service {
         hush = false;
         e.rewind();
         play(null, e);
+    }
+
+    // ---------------------------------------------------------------- guarding the updates
+
+    /** Is this the phone that lit the fire? */
+    boolean guardian() {
+        return keys.guardian == me;
+    }
+
+    /** An approval counts only if it reached us under the guardian's own private key. */
+    private Approval approval(Note n) {
+        return n.author == keys.guardian && n.to != 0 ? Approval.parse(text(n)) : null;
+    }
+
+    /** The newest approved version, if it is newer than ours. */
+    Approval pending(int installed) {
+        Approval best = null;
+        if (!guardian()) for (Note n : notes(keys.guardian)) {
+            Approval a = approval(n);
+            if (a != null && a.version > (best == null ? installed : best.version)) best = a;
+        }
+        return best;
+    }
+
+    /** Tells the whole family that this exact file is good. */
+    void approve(Approval a) {
+        if (!guardian()) return;
+        Vault.prefs(this).edit().putString("approved", a.toString()).apply();
+        for (Member m : family()) handApproval(m.id, System.currentTimeMillis());
+    }
+
+    /** Members who were away, or joined later, get the approval when they show up. */
+    private void handApproval(long who, long now) {
+        String a = Vault.prefs(this).getString("approved", "");
+        if (a.isEmpty() || !guardian() || !peers.ready(who)) return;
+        for (Note n : notes(who)) if (n.author == me && a.equals(text(n)) && (n.reached.contains(who) || n.time > now - Notes.SHARE)) return;
+        write(a, who);
+    }
+
+    /** Once a day, the guardian's phone looks for changes in the code and reports every one of them. */
+    private void watch() {
+        SharedPreferences p = Vault.prefs(this);
+        long now = System.currentTimeMillis();
+        if (!guardian() || !linked || Math.abs(now - p.getLong("looked", 0)) < Keys.DAY) return;
+        p.edit().putLong("looked", now).apply();
+        new Thread(() -> {
+            try {
+                report(Update.look());
+            } catch (IOException | RuntimeException e) {
+                p.edit().putLong("looked", now - Keys.DAY * 23 / 24).apply(); // try again in an hour
+            }
+        }, "watch").start();
+    }
+
+    private void report(Update u) {
+        SharedPreferences p = Vault.prefs(this);
+        String seen = p.getString("seen", "");
+        if (u.changes.isEmpty() || seen.equals(u.changes.get(0).id)) return;
+        p.edit().putString("seen", u.changes.get(0).id).apply();
+        if (seen.isEmpty()) return; // first look: nothing to compare with
+        StringBuilder s = new StringBuilder();
+        boolean strange = false;
+        for (Update.Change c : u.changes) {
+            if (c.id.equals(seen)) break;
+            strange |= c.strange;
+            s.append(c.strange ? "\u26a0 " : "").append(c.who).append(": ").append(c.what).append('\n');
+        }
+        getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, "guard").setSmallIcon(R.drawable.bear)
+                .setContentTitle(getString(strange ? R.string.guard_strange : R.string.guard_change)).setContentText(getString(R.string.guard_ask))
+                .setStyle(new Notification.BigTextStyle().bigText(getString(R.string.guard_ask) + "\n" + s)).setAutoCancel(true)
+                .setContentIntent(screen(7, "review")).build());
     }
 
     // ---------------------------------------------------------------- the family

@@ -10,8 +10,9 @@ O=build; rm -rf $O; mkdir -p $O/classes $O/gen
 echo "1/5 checking the supply chain"
 sha256sum --quiet -c SHA256SUMS
 if find src res AndroidManifest.xml -type f ! -name '*.java' ! -name '*.xml' | grep .; then echo "unexpected file"; exit 1; fi
-if grep -rhE '^import ' src | sed -E 's/^import (static )?//' | grep -vE '^(android|java|javax\.(crypto|net))\.'; then echo "unexpected import"; exit 1; fi
-if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|WebView|java\.lang\.reflect|HttpURL' src; then echo "unexpected ability"; exit 1; fi
+if grep -rhE '^import ' src | sed -E 's/^import (static )?//' | grep -vE '^(android|java|javax\.(crypto|net)|org\.json)\.'; then echo "unexpected import"; exit 1; fi
+if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|WebView|java\.lang\.reflect' src; then echo "unexpected ability"; exit 1; fi
+if grep -rlE 'URLConnection|PackageInstaller' src | grep -vE '/(Update|Boot)\.java$'; then echo "only Update may download or install"; exit 1; fi
 
 echo "2/5 resources"
 "$BT/aapt2" compile --dir res -o $O/res.zip

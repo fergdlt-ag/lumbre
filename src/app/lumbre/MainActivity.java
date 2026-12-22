@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private FireView fire;
     private ScanView scan;
-    private Button replay, first;
+    private Button replay, first, more;
     private RoundButton speaker, mic;
     private long who;                       // the open conversation: 0 for everybody
     private LinearLayout chat;
@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
         String a = String.valueOf(i.getAction());
         if (Vault.load(this) == null) return;
         if (a.startsWith("notes ")) messages(Long.parseLong(a.substring(6)));
+        else if (a.equals("review") && Radio.on != null && Radio.on.guardian()) review();
         else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
     }
 
@@ -147,7 +148,10 @@ public final class MainActivity extends Activity {
         page.addView(name, wide(8));
         page.addView(button(R.string.light, true, v -> {
             if (!introduce(name)) return;
-            enter(Keys.create(relay, Keys.today()));
+            Peers mine = new Peers(Vault.loadFile(this, "peers")); // whoever lights the fire guards the updates
+            byte[] fresh = mine.changes();
+            if (fresh != null) Vault.saveFile(this, "peers", fresh);
+            enter(Keys.create(relay, Keys.today(), mine.me));
         }), wide(16));
         page.addView(button(R.string.join, false, v -> {
             if (!introduce(name)) return;
@@ -211,7 +215,7 @@ public final class MainActivity extends Activity {
         row.addView(replay = quiet(R.string.replay, v -> {
             if (Radio.on != null) Radio.on.replay();
         }), third);
-        row.addView(quiet(R.string.more, v -> more()), third);
+        row.addView(more = quiet(R.string.more, v -> more()), third);
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.VERTICAL);
         foot.setPadding(dp(8), 0, dp(8), dp(4));
@@ -310,6 +314,7 @@ public final class MainActivity extends Activity {
         boolean can = r != null && r.last != null && r.speaking == null && !r.recording;
         replay.setEnabled(can);
         replay.setAlpha(can ? 1 : .45f);
+        more.setText(getString(R.string.more) + (r != null && r.pending(version()) != null ? " \u2022" : ""));
         fire.show(title, detail);
     }
 
@@ -326,23 +331,140 @@ public final class MainActivity extends Activity {
 
     private void more() {
         boolean blue = prefs.getBoolean("blue", false);
-        String[] items = {getString(R.string.invite), getString(blue ? R.string.blue_off : R.string.blue_on), getString(R.string.rename), getString(R.string.sleep_ok), getString(R.string.stop), getString(R.string.leave)};
-        new AlertDialog.Builder(this).setItems(items, (d, i) -> {
-            if (i == 0) invite();
-            else if (i == 1) bluetooth(!blue);
-            else if (i == 2) rename();
-            else if (i == 3) startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
-            else if (i == 4) {
-                if (Radio.on != null) Radio.on.stop();
-                finish();
-            } else new AlertDialog.Builder(this).setMessage(R.string.leave_sure)
+        Radio r = Radio.on;
+        java.util.Map<String, Runnable> items = new java.util.LinkedHashMap<>();
+        Approval ready = r == null ? null : r.pending(version());
+        if (ready != null) items.put(getString(R.string.up_now, ready.version), () -> update(ready));
+        items.put(getString(R.string.invite), this::invite);
+        items.put(getString(blue ? R.string.blue_off : R.string.blue_on), () -> bluetooth(!blue));
+        items.put(getString(R.string.rename), this::rename);
+        items.put(getString(R.string.sleep_ok), () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+        if (r != null && r.guardian()) items.put(getString(R.string.guard), this::review);
+        items.put(getString(R.string.stop), () -> {
+            if (Radio.on != null) Radio.on.stop();
+            finish();
+        });
+        items.put(getString(R.string.leave), () -> new AlertDialog.Builder(this).setMessage(R.string.leave_sure)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.leave, (x, y) -> {
+                    if (Radio.on != null) Radio.on.stop();
+                    Vault.clear(this);
+                    welcome();
+                }).show());
+        String[] names = items.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(this).setItems(names, (d, i) -> items.get(names[i]).run()).show();
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    @SuppressWarnings("deprecation")
+    private int version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException e) {
+            return 0;
+        }
+    }
+
+    private interface Slow {
+        Runnable run() throws java.io.IOException;
+    }
+
+    /** Does something slow away from the screen, then shows the outcome if we are still here. */
+    private void away(Slow job) {
+        toast(R.string.up_wait);
+        new Thread(() -> {
+            Runnable then;
+            try {
+                then = job.run();
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("lumbre", "update", e);
+                then = () -> toast(R.string.up_failed);
+            }
+            Runnable last = then;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed() && last != null) last.run();
+            });
+        }, "update").start();
+    }
+
+    private boolean mayInstall() {
+        if (getPackageManager().canRequestPackageInstalls()) return true;
+        toast(R.string.up_allow);
+        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+        return false;
+    }
+
+    /** A member's update: the exact file the guardian approved, or nothing. */
+    private void update(Approval a) {
+        if (mayInstall()) away(() -> {
+            byte[] apk = Update.download(a.version);
+            if (!Update.hash(apk).equals(a.hash)) return () -> tell(R.string.up_wrong);
+            Update.install(this, apk);
+            return null;
+        });
+    }
+
+    private void tell(int text) {
+        new AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    /** The guardian's desk: what changed, try it here first, then approve it for the family. */
+    private void review() {
+        away(() -> {
+            Update u = Update.look();
+            Approval mine = Update.installed(this);
+            return () -> review(u, mine);
+        });
+    }
+
+    private void review(Update u, Approval mine) {
+        String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id;
+        StringBuilder s = new StringBuilder(getString(R.string.guard_here, mine.version, Approval.code(mine.hash)));
+        if (u.latest > mine.version) s.append('\n').append(getString(R.string.guard_latest, u.latest));
+        s.append("\n\n");
+        boolean strange = false, any = false;
+        for (Update.Change c : u.changes) {
+            if (c.id.equals(trusted)) break;
+            any = true;
+            strange |= c.strange;
+            s.append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
+        }
+        s.append(getString(any ? R.string.guard_ask : R.string.guard_none));
+        boolean approved = mine.toString().equals(prefs.getString("approved", ""));
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(strange ? R.string.guard_strange : R.string.guard)
+                .setMessage(s).setNegativeButton(R.string.guard_close, null);
+        if (strange) d.setNeutralButton(R.string.guard_ours, (x, y) -> { // only after an unknown change: no installing until it is explained
+            prefs.edit().putString("trusted", newest).apply();
+            review(u, mine);
+        });
+        else if (u.latest > mine.version) d.setPositiveButton(R.string.guard_try, (x, y) -> tryFirst(u.latest));
+        else if (!approved && u.latest == mine.version) d.setPositiveButton(R.string.guard_approve, (x, y) -> away(() -> {
+            boolean same = Update.hash(Update.download(mine.version)).equals(mine.hash);
+            return () -> {
+                if (!same) tell(R.string.up_wrong);
+                else if (Radio.on != null) {
+                    prefs.edit().putString("trusted", newest).apply();
+                    Radio.on.approve(mine);
+                    toast(R.string.guard_done);
+                }
+            };
+        }));
+        d.show();
+    }
+
+    /** The guardian compares the code with the one given outside GitHub, before anything is installed. */
+    private void tryFirst(int version) {
+        if (mayInstall()) away(() -> {
+            byte[] apk = Update.download(version);
+            String code = Approval.code(Update.hash(apk));
+            return () -> new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.guard_code)
                     .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.leave, (x, y) -> {
-                        if (Radio.on != null) Radio.on.stop();
-                        Vault.clear(this);
-                        welcome();
-                    }).show();
-        }).show();
+                    .setPositiveButton(R.string.guard_try, (x, y) -> away(() -> {
+                        Update.install(this, apk);
+                        return null;
+                    })).show();
+        });
     }
 
     /** Bluetooth mode: for planes, mountains and blackouts. */
@@ -470,7 +592,8 @@ public final class MainActivity extends Activity {
             }
             TextView text = new TextView(this), small = new TextView(this);
             String says = r.text(n);
-            text.setText(says == null ? getString(R.string.sealed) : says);
+            Approval good = n.to == 0 ? null : Approval.parse(says);
+            text.setText(says == null ? getString(R.string.sealed) : good != null ? getString(R.string.up_good, good.version) : says);
             text.setTextSize(18);
             text.setTextColor(mine ? INK : FireView.CREAM);
             small.setText(under);

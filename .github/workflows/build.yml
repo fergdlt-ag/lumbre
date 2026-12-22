@@ -10,6 +10,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-24.04
+    environment: release # holds the signing key. Give it a required reviewer, so no push can use the key by itself
     env:
       GH_TOKEN: ${{ github.token }}
       KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}

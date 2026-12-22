@@ -11,7 +11,7 @@
     <string name="join">Unirme con un QR</string>
     <string name="own_relay">Usar mi propio servidor</string>
     <string name="relay_help">Cualquier servidor MQTT con TLS. Elígelo antes de encender la lumbre: el QR lo lleva a todos.</string>
-    <string name="relay_bad">Escríbelo como host:puerto, hasta 38 letras</string>
+    <string name="relay_bad">Escríbelo como host:puerto, hasta 30 letras</string>
     <string name="hold">Mantén pulsado para hablar</string>
     <string name="talking">Estás hablando</string>
     <string name="release">Suelta al terminar</string>
@@ -73,4 +73,25 @@
     <string name="sealed">Sellado. Las claves aún están en camino</string>
     <string name="ch_on">Lumbre está encendida</string>
     <string name="ch_air">Alguien habla</string>
+    <string name="up_now">Actualizar a la 1.%1$d</string>
+    <string name="up_news">Hay una versión nueva aprobada. Ábrela en Más</string>
+    <string name="up_good">Versión 1.%1$d probada y aprobada. Actualiza desde Más.</string>
+    <string name="up_wait">Un momento…</string>
+    <string name="up_failed">No se ha podido hacer. No ha cambiado nada</string>
+    <string name="up_allow">Permite que Lumbre instale sus actualizaciones y vuelve aquí</string>
+    <string name="up_wrong">Alto: el archivo de GitHub no es el aprobado. No se ha instalado nada. Avisa a quien encendió la lumbre.</string>
+    <string name="ch_guard">Cambios en el código</string>
+    <string name="guard">Vigilar actualizaciones</string>
+    <string name="guard_change">Ha cambiado el código de Lumbre</string>
+    <string name="guard_strange">Cuidado: un cambio desconocido</string>
+    <string name="guard_ask">¿Lo pediste tú? Si no, no instales nada.</string>
+    <string name="guard_none">Sin cambios desde la última versión que aprobaste.</string>
+    <string name="guard_here">En este móvil: 1.%1$d\nCódigo: %2$s</string>
+    <string name="guard_latest">En GitHub: 1.%1$d</string>
+    <string name="guard_close">Cerrar</string>
+    <string name="guard_ours">Es nuestro</string>
+    <string name="guard_try">Probar aquí</string>
+    <string name="guard_approve">Aprobar para la familia</string>
+    <string name="guard_done">Aprobada. Avisaré a cada móvil</string>
+    <string name="guard_code">Compara este código con el que te dieron fuera de GitHub. Si no coincide, cancela. Tu móvil la prueba primero; la familia espera a que la apruebes.</string>
 </resources>

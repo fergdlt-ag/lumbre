@@ -12,7 +12,7 @@
     <string name="join">Join a fire by QR</string>
     <string name="own_relay">Use my own relay</string>
     <string name="relay_help">Any MQTT server with TLS. Choose it before lighting the fire: the QR carries it to everyone.</string>
-    <string name="relay_bad">Write it as host:port, up to 38 letters</string>
+    <string name="relay_bad">Write it as host:port, up to 30 letters</string>
     <string name="hold">Hold to talk</string>
     <string name="talking">You\'re talking</string>
     <string name="release">Let go when you finish</string>
@@ -74,4 +74,25 @@
     <string name="sealed">Sealed. The keys are still on their way</string>
     <string name="ch_on">Lumbre is on</string>
     <string name="ch_air">Someone is speaking</string>
+    <string name="up_now">Update to 1.%1$d</string>
+    <string name="up_news">A new version is approved. Open More to update</string>
+    <string name="up_good">Version 1.%1$d tried and approved. Update from More.</string>
+    <string name="up_wait">One moment…</string>
+    <string name="up_failed">It could not be done. Nothing has changed</string>
+    <string name="up_allow">Allow Lumbre to install its own updates, then come back</string>
+    <string name="up_wrong">Stop: the file on GitHub is not the approved one. Nothing was installed. Tell whoever lit the fire.</string>
+    <string name="ch_guard">Changes in the code</string>
+    <string name="guard">Guard updates</string>
+    <string name="guard_change">Lumbre\'s code has changed</string>
+    <string name="guard_strange">Careful: an unknown change</string>
+    <string name="guard_ask">Did you ask for this? If not, install nothing.</string>
+    <string name="guard_none">No changes since the last version you approved.</string>
+    <string name="guard_here">On this phone: 1.%1$d\nCode: %2$s</string>
+    <string name="guard_latest">On GitHub: 1.%1$d</string>
+    <string name="guard_close">Close</string>
+    <string name="guard_ours">It is ours</string>
+    <string name="guard_try">Try it here</string>
+    <string name="guard_approve">Approve for the family</string>
+    <string name="guard_done">Approved. Each phone will get the news</string>
+    <string name="guard_code">Compare this code with the one you were given outside GitHub. If it differs, cancel. Your phone tries it first; the family waits for your approval.</string>
 </resources>

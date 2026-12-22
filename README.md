@@ -1,7 +1,7 @@
 # Lumbre
 
 A walkie-talkie and message exchange for one family. Everyone sits around the same fire.
-No accounts, no phone numbers, no ads, no libraries, no cloud. About 3,900 lines of Java.
+No accounts, no phone numbers, no ads, no libraries, no cloud. About 4,400 lines of Java.
 
 ## Use it
 
@@ -82,6 +82,22 @@ it with Java's own version. If it had a flaw, private messages would still be se
 Two older kinds of cryptography remain around the app, not in it: the connection to the relay uses ordinary TLS, as an extra
 wrapping around packets that are already sealed, and Android itself checks app updates with an RSA-4096 signature.
 
+## Updates that survive a break-in
+
+GitHub stores the files, but it decides nothing. The phone that lit the fire is the *guardian*; the QR tells every phone who that is.
+
+1. **Notice.** Once a day the guardian's phone lists every new commit. One that is unsigned, or by an unknown account, gets a warning,
+   and installing stays blocked until the guardian says it is ours.
+2. **Try.** The guardian installs the new version first, after comparing its code with the one given outside GitHub.
+3. **Approve.** The guardian's phone sends each member the SHA-256 of the exact file, as a private message under their own key.
+4. **Update.** The others download it from GitHub and install it only if every byte matches. Android also checks the signature,
+   and older versions are refused.
+
+So somebody who takes over the GitHub account, or even the signing key, still cannot reach the family's phones through an update.
+It does not help if the guardian approves a bad version, if the guardian's phone itself is taken over, or if somebody installs
+an APK received some other way. A commit made from inside your own GitHub account looks legitimate: that is why every change is shown.
+If the guardian's phone is lost, light a new fire. Keep the signing key in the `release` environment with a required reviewer.
+
 ## The relay
 
 Phones cannot normally reach each other directly over mobile networks, so an MQTT server passes the sealed packets along.
@@ -105,4 +121,4 @@ After changing the code on purpose, refresh the list:
 
 `Keys` family encryption · `Peers` and `Kem` private conversations · `Packet` what is sent · `Gate` no repeats · `Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Note` and `Notes` messages · `Ear` ordering ·
 `Voice` sound · `Radio` background service · `Vault` key storage · `Qr` codes · `ScanView` camera ·
-`FireView`, `RoundButton` and `Animal` drawing · `Boot` start · `MainActivity` screens
+`FireView`, `RoundButton` and `Animal` drawing · `Boot` start · `Update` and `Approval` updates · `MainActivity` screens

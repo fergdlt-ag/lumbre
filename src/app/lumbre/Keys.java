@@ -24,22 +24,24 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class Keys {
     static final long DAY = 86_400_000L, SKEW = 5 * 60_000L;
     static final int HEAD = 4 + 16 + 4, SEALED = HEAD + Packet.SIZE + 16;
-    static final String RELAY = "[A-Za-z0-9.-]{1,38}:[0-9]{1,5}";
+    static final String RELAY = "[A-Za-z0-9.-]{1,30}:[0-9]{1,5}";
     static final SecureRandom RANDOM = new SecureRandom();
-    private static final byte[] MAGIC = {'L', 'B', 'R', 2};
+    private static final byte[] MAGIC = {'L', 'B', 'R', 3};
 
     final int day;
+    final long guardian; // the member who lit the fire, and the only one who can approve updates
     final String relay;
     private final byte[] chain;
 
-    private Keys(int day, byte[] chain, String relay) {
+    private Keys(int day, byte[] chain, long guardian, String relay) {
+        this.guardian = guardian;
         this.day = day;
         this.chain = chain;
         this.relay = relay;
     }
 
-    static Keys create(String relay, int today) {
-        return new Keys(today, random(32), relay);
+    static Keys create(String relay, int today, long guardian) {
+        return new Keys(today, random(32), guardian, relay);
     }
 
     static int today() {
@@ -56,20 +58,20 @@ final class Keys {
     Keys from(int later) {
         byte[] c = chain;
         for (int d = day; d < later; d++) c = hmac(c, "next".getBytes(UTF_8));
-        return new Keys(Math.max(day, later), c, relay);
+        return new Keys(Math.max(day, later), c, guardian, relay);
     }
 
     /** The contents of the QR code, and of the encrypted vault. */
     byte[] toBytes() {
         byte[] r = relay.getBytes(UTF_8);
-        return ByteBuffer.allocate(40 + r.length).put(MAGIC).putInt(day).put(chain).put(r).array();
+        return ByteBuffer.allocate(48 + r.length).put(MAGIC).putInt(day).put(chain).putLong(guardian).put(r).array();
     }
 
     static Keys fromBytes(byte[] raw) {
-        if (raw == null || raw.length < 40 || !Arrays.equals(MAGIC, Arrays.copyOf(raw, 4))) return null;
-        String relay = new String(raw, 40, raw.length - 40, UTF_8);
+        if (raw == null || raw.length < 48 || !Arrays.equals(MAGIC, Arrays.copyOf(raw, 4))) return null;
+        String relay = new String(raw, 48, raw.length - 48, UTF_8);
         if (!relay.matches(RELAY)) return null;
-        return new Keys(ByteBuffer.wrap(raw, 4, 4).getInt(), Arrays.copyOfRange(raw, 8, 40), relay);
+        return new Keys(ByteBuffer.wrap(raw, 4, 4).getInt(), Arrays.copyOfRange(raw, 8, 40), ByteBuffer.wrap(raw, 40, 8).getLong(), relay);
     }
 
     /** The meeting point on the relay. It changes daily and looks random. */
