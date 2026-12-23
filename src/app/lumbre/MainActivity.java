@@ -167,12 +167,12 @@ public final class MainActivity extends Activity {
         leaveAll();
         chosen.clear();
         LinearLayout page = page();
-        ImageView bear = new ImageView(this);
-        bear.setImageResource(R.mipmap.icon);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.mipmap.icon);
         LinearLayout.LayoutParams big = new LinearLayout.LayoutParams(dp(150), dp(150));
         big.gravity = Gravity.CENTER_HORIZONTAL;
         big.setMargins(0, dp(48), 0, dp(20));
-        page.addView(bear, big);
+        page.addView(mark, big);
         page.addView(words(R.string.app_name, 40, true));
         page.addView(words(R.string.hello, 18, false), wide(4));
         page.addView(button(R.string.join, true, v -> {

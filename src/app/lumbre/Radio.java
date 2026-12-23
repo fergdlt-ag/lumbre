@@ -189,7 +189,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** The small permanent notice that lets Android keep us alive. False if Android refuses. */
     private boolean foreground() {
-        Notification n = new Notification.Builder(this, "on").setSmallIcon(R.drawable.bear).setOngoing(true)
+        Notification n = new Notification.Builder(this, "on").setSmallIcon(R.drawable.fire).setOngoing(true)
                 .setContentTitle(getString(listening ? R.string.listening : R.string.resting))
                 .setContentIntent(screen(0, "open"))
                 .addAction(listening ? action(getString(R.string.rest), service(5, "rest")) : action(getString(R.string.listen), service(4, "listen")))
@@ -506,7 +506,7 @@ public final class Radio extends Service implements Hearth.World {
     }
 
     private void tell(int id, String channel, String title, String text, String action) {
-        getSystemService(NotificationManager.class).notify(id, new Notification.Builder(this, channel).setSmallIcon(R.drawable.bear)
+        getSystemService(NotificationManager.class).notify(id, new Notification.Builder(this, channel).setSmallIcon(R.drawable.fire)
                 .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
                 .setContentIntent(screen(10 + id, action)).build());
     }
@@ -514,7 +514,7 @@ public final class Radio extends Service implements Hearth.World {
     /** Somebody speaks while we rest. */
     private void ring(Item i) {
         getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "air")
-                .setSmallIcon(R.drawable.bear).setContentTitle(getString(i.family ? R.string.speaks : R.string.speaks_private, called(i.author)))
+                .setSmallIcon(R.drawable.fire).setContentTitle(getString(i.family ? R.string.speaks : R.string.speaks_private, called(i.author)))
                 .setContentText(getString(R.string.tap_listen)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(FRESH)
                 .setContentIntent(screen(6, "listen")).addAction(action(getString(R.string.listen), service(4, "listen"))).build());
     }
@@ -627,7 +627,7 @@ public final class Radio extends Service implements Hearth.World {
             strange |= c.strange;
             s.append(c.strange ? "\u26a0 " : "").append(c.who).append(": ").append(c.what).append('\n');
         }
-        getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, "guard").setSmallIcon(R.drawable.bear)
+        getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, "guard").setSmallIcon(R.drawable.fire)
                 .setContentTitle(getString(strange ? R.string.guard_strange : R.string.guard_change)).setContentText(getString(R.string.guard_ask))
                 .setStyle(new Notification.BigTextStyle().bigText(getString(R.string.guard_ask) + "\n" + s)).setAutoCancel(true)
                 .setContentIntent(screen(7, "review")).build());
