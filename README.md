@@ -126,3 +126,9 @@ After changing the code on purpose, refresh the list:
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
 `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
+
+## Licence
+
+**All rights reserved. The licence has not been decided yet.** The code is public so that anybody can read it and check it.
+Until there is a licence, please do not reuse, modify or redistribute it. For the same reason, code from other people cannot be accepted yet;
+ideas and reports of faults are welcome as tickets.
