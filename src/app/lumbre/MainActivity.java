@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); // the volume keys are for the voices, also while nobody speaks
         prefs = Vault.prefs(this);
         animal = prefs.getInt("animal", 0);
         if (b == null) film().delete();
@@ -294,6 +295,7 @@ public final class MainActivity extends Activity {
             else messages(chosen);
         }), third);
         row.addView(replay = quiet(R.string.replay, v -> {
+            audible();
             if (Radio.on != null) Radio.on.replay();
         }), third);
         row.addView(more = quiet(R.string.more, v -> more()), third);
@@ -556,6 +558,45 @@ public final class MainActivity extends Activity {
         fire.seats.add(s);
     }
 
+    /** Whoever taps play wants to hear something: with the volume at zero, Android shows it and raises it a little. */
+    private void audible() {
+        android.media.AudioManager a = getSystemService(android.media.AudioManager.class);
+        int music = android.media.AudioManager.STREAM_MUSIC, now = a.getStreamVolume(music), most = a.getStreamMaxVolume(music);
+        try {
+            if (now == 0) a.setStreamVolume(music, most / 2, android.media.AudioManager.FLAG_SHOW_UI);
+            else if (now * 4 < most) a.adjustStreamVolume(music, android.media.AudioManager.ADJUST_SAME, android.media.AudioManager.FLAG_SHOW_UI);
+        } catch (SecurityException e) {
+            toast(R.string.sound_off); // "do not disturb" does not let us
+        }
+    }
+
+    /** Tries the loudspeaker, the microphone and the codec, one after the other. */
+    private void sound() {
+        Radio r = Radio.on;
+        if (r == null || r.recording || r.speaking != null) return;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9);
+            return;
+        }
+        audible();
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(R.string.sound).setMessage(getString(R.string.sound_wait)).setCancelable(false).show();
+        android.media.AudioManager a = getSystemService(android.media.AudioManager.class);
+        String volume = Build.MODEL + " " + Build.VERSION.RELEASE + " · volume " + a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) + "/" + a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+        new Thread(() -> {
+            String report = volume + " · " + Voice.check(() -> runOnUiThread(() -> d.setMessage(getString(R.string.sound_say))));
+            android.util.Log.i("lumbre", report);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                d.dismiss();
+                TextView t = new TextView(this);
+                t.setText(getString(R.string.sound_done, report));
+                t.setTextIsSelectable(true);
+                t.setPadding(dp(24), dp(16), dp(24), 0);
+                new AlertDialog.Builder(this).setTitle(R.string.sound).setView(t).setPositiveButton(android.R.string.ok, null).show();
+            });
+        }, "sound").start();
+    }
+
     private void more() {
         boolean blue = prefs.getBoolean("blue", false);
         Radio r = Radio.on;
@@ -567,6 +608,7 @@ public final class MainActivity extends Activity {
         if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
         items.put(getString(blue ? R.string.blue_off : R.string.blue_on), () -> bluetooth(!blue));
         if (h != null) items.put(getString(R.string.rename), this::rename);
+        if (h != null) items.put(getString(R.string.sound), this::sound);
         items.put(getString(R.string.sleep_ok), () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
         if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
         items.put(getString(R.string.stop), () -> {
@@ -1152,7 +1194,9 @@ public final class MainActivity extends Activity {
         if (i.media()) picture(bubble, text, h, i);
         if (i.kind == Item.VOICE) bubble.setOnClickListener(v -> {
             if (h.missing(i)) missing();
-            if (i.length > 0) r.play(i); // what there is of it
+            if (i.length == 0) return;
+            audible();
+            r.play(i); // what there is of it
         });
         bubble.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
