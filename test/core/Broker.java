@@ -48,12 +48,13 @@ final class Broker {
                         ByteArrayOutputStream o = new ByteArrayOutputStream();
                         o.write(type); int n = size; do { o.write(n > 127 ? n & 127 | 128 : n); n >>= 7; } while (n > 0);
                         o.write(d);
-                        synchronized (e.getKey()) { e.getKey().getOutputStream().write(o.toByteArray()); }
+                        try { synchronized (e.getKey()) { e.getKey().getOutputStream().write(o.toByteArray()); } }
+                        catch (IOException gone) { e.getKey().close(); } // that one has left. Whoever is speaking stays
                     }
                 } else throw new IOException("type " + type);
             }
         } catch (IOException e) { if (String.valueOf(e.getMessage()).startsWith("bad")) e.printStackTrace(); }
-        finally { subs.remove(s); }
+        finally { subs.remove(s); try { s.close(); } catch (IOException e) { /* already gone */ } }
     }
 
     static void reply(Socket s, int type, int... rest) throws IOException {

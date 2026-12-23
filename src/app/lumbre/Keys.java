@@ -123,6 +123,11 @@ final class Keys {
         return ByteBuffer.allocate(54 + r.length).put(MAGIC).putInt(day).put(chain).putLong(inviter).put(ticket).put(r).array();
     }
 
+    /** An invitation of Lumbre, though perhaps of a version that we do not understand. */
+    static boolean ours(byte[] raw) {
+        return raw != null && raw.length > 3 && raw[0] == 'L' && raw[1] == 'B' && raw[2] == 'R';
+    }
+
     static Keys fromBytes(byte[] raw) {
         if (raw == null || raw.length < 54 || !Arrays.equals(MAGIC, Arrays.copyOf(raw, 4))) return null;
         String relay = new String(raw, 54, raw.length - 54, UTF_8);

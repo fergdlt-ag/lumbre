@@ -30,6 +30,11 @@
     <string name="sleep_ok">Escuchar con el móvil dormido</string>
     <string name="battery_help">Android puede silenciar la radio cuando el móvil duerme. ¿Permitir que Lumbre siga escuchando?</string>
     <string name="later">Ahora no</string>
+    <string name="sound">Comprobar el sonido</string>
+    <string name="sound_wait">Escucha: ahora deberían sonar dos notas.</string>
+    <string name="sound_say">Ahora di algo, durante tres segundos. Después lo oirás dos veces.</string>
+    <string name="sound_off">Android no nos deja subir el volumen. Súbelo tú, por favor.</string>
+    <string name="sound_done">Deberías haber oído dos notas y luego tu voz dos veces.\n\nSi ha faltado algo, envía estas palabras a quien cuide de Lumbre:\n\n%1$s</string>
     <string name="stop">Apagar</string>
     <string name="leave">Salir de la familia</string>
     <string name="leave_sure">Este móvil olvidará la familia y todas sus conversaciones. Un admin puede devolverte tu sitio con un QR.</string>
@@ -37,6 +42,10 @@
     <string name="invite_help">Escanéalo desde otro móvil con Lumbre. Sirve una vez, durante diez minutos.</string>
     <string name="joined">¡%1$s está en la lumbre!</string>
     <string name="done">Listo</string>
+    <string name="scan_old">Esa invitación es de otra versión de Lumbre. Pon la misma versión en los dos móviles.</string>
+    <string name="scan_slow">Sigo buscando (%1$d imágenes miradas). Llena casi toda la pantalla con el QR, sube el brillo del otro móvil y no te muevas.</string>
+    <string name="scan_photo">Usar una foto del QR</string>
+    <string name="scan_none">En esa foto no hay ninguna invitación de Lumbre. Hazla de frente, con el QR entero.</string>
     <string name="scan_help">En el otro móvil, abre Lumbre y toca Invitar. Después apunta aquí a su QR.</string>
     <string name="need_mic">Lumbre necesita el micrófono para que tu familia te oiga</string>
     <string name="listening">Escuchando</string>

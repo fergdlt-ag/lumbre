@@ -31,6 +31,11 @@
     <string name="sleep_ok">Listen while the phone sleeps</string>
     <string name="battery_help">Android may silence the radio when the phone sleeps. Allow Lumbre to keep listening?</string>
     <string name="later">Not now</string>
+    <string name="sound">Check the sound</string>
+    <string name="sound_wait">Listen: two notes should sound now.</string>
+    <string name="sound_say">Now say something, for three seconds. Then you will hear it twice.</string>
+    <string name="sound_off">Android does not let us raise the volume. Do it yourself, please.</string>
+    <string name="sound_done">You should have heard two notes, and then your own voice twice.\n\nIf something was missing, send these words to whoever looks after Lumbre:\n\n%1$s</string>
     <string name="stop">Switch off</string>
     <string name="leave">Leave the family</string>
     <string name="leave_sure">This phone forgets the family and all its conversations. An admin can give you your place back with a QR.</string>
@@ -38,6 +43,10 @@
     <string name="invite_help">Scan this from another phone with Lumbre. It works once, for ten minutes.</string>
     <string name="joined">%1$s is at the fire!</string>
     <string name="done">Done</string>
+    <string name="scan_old">That invitation is from another version of Lumbre. Put the same version on both phones.</string>
+    <string name="scan_slow">Still looking (%1$d pictures examined). Fill most of the screen with the QR, turn up the brightness of the other phone, and hold still.</string>
+    <string name="scan_photo">Use a photo of the QR</string>
+    <string name="scan_none">There is no Lumbre invitation in that photo. Take it from the front, with the whole QR in it.</string>
     <string name="scan_help">On the other phone, open Lumbre and tap Invite. Then point here at its QR.</string>
     <string name="need_mic">Lumbre needs the microphone so your family can hear you</string>
     <string name="listening">Listening</string>

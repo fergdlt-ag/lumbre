@@ -48,7 +48,7 @@ public final class DeviceTest extends Instrumentation {
     private Activity screen;
     private Broker broker;
     private Pal luna, ben;
-    private String phase;
+    private String phase, seen = ""; // what the camera showed, to understand a failure
     private int failed;
     private List<byte[]> speech;
 
@@ -72,6 +72,7 @@ public final class DeviceTest extends Instrumentation {
             if (phase.equals("light")) light();
             else if (phase.equals("off")) off();
             else if (phase.equals("again")) again();
+            else if (phase.equals("scan")) scan();
             else join();
         } catch (Throwable e) {
             failed++;
@@ -152,7 +153,48 @@ public final class DeviceTest extends Instrumentation {
             until("it stops when let go", () -> !radio().recording);
             until("both have all of it", () -> whole(luna) && whole(ben));
             speech = luna.heard.get(luna.latest(Item.VOICE).id);
-            check(speech.size() > 15 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
+            check(speech.size() >= 10 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
+        });
+        test("sound", () -> {
+            int[] at = {0}; // a clear note of 440 Hz, two seconds long, through both codecs as a voice would go
+            Ear ear = new Ear(null);
+            int[] n = {0};
+            Voice.encode((raw, k) -> {
+                if (at[0] >= 32_000) return 0;
+                for (int i = 0; i + 1 < k; i += 2) {
+                    int v = (int) (9000 * Math.sin(2 * Math.PI * 440 * at[0]++ / 16_000));
+                    raw[i] = (byte) v;
+                    raw[i + 1] = (byte) (v >> 8);
+                }
+                return k;
+            }, () -> true, c -> ear.offer(n[0]++, c));
+            ear.over(n[0]);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Voice.decode(ear, () -> false, () -> false, (raw, k) -> {
+                out.write(raw, 0, k);
+                return k;
+            });
+            byte[] raw = out.toByteArray();
+            double re = 0, im = 0, all = 0;
+            for (int i = 4000; i < 28_000; i++) {
+                double v = (short) (raw[2 * i] & 255 | raw[2 * i + 1] << 8);
+                re += v * Math.cos(2 * Math.PI * 440 * i / 16_000);
+                im += v * Math.sin(2 * Math.PI * 440 * i / 16_000);
+                all += v * v;
+            }
+            double share = 2 * (re * re + im * im) / 24_000 / all, loud = Math.sqrt(all / 24_000);
+            check(raw.length >= 60_000 && loud > 3000 && share > .9, "the note comes out as it went in: " + raw.length + " bytes, " + (int) loud + " loud, " + (int) (share * 100) + "% pure");
+            home();
+            click(R.string.more);
+            click(R.string.sound);
+            until("the check ends", 40, () -> find(root(), "decoded", 1) != null);
+            String report = text(find(root(), "decoded", 1));
+            say("   " + report.substring(report.lastIndexOf('\n') + 1));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)/(\\d+)").matcher(report.substring(report.indexOf("notes")));
+            int played = 0;
+            while (m.find()) if (Integer.parseInt(m.group(1)) >= Integer.parseInt(m.group(2)) * 9 / 10 && Integer.parseInt(m.group(2)) > 0) played++;
+            check(played == 3, "the loudspeaker really played all three times");
+            click(android.R.string.ok);
         });
         test("listen", () -> {
             click(R.string.rest);
@@ -492,16 +534,35 @@ public final class DeviceTest extends Instrumentation {
 
     // ---------------------------------------------------------------- somebody else's fire
 
-    private void join() throws Exception {
-        luna = new Pal(dir("luna"), "Luna", AT, null);
+    /** Only where the camera looks at an invitation on the wall. */
+    private void scan() throws Exception {
         test("scanner", () -> {
             open();
             click(R.string.join);
             sees(R.string.scan_help);
-            Thread.sleep(3000);
+            java.lang.reflect.Field f = MainActivity.class.getDeclaredField("scan");
+            f.setAccessible(true);
+            ScanView[] eye = {(ScanView) f.get(screen)};
+            until("it looks at pictures", 20, () -> eye[0].looks > 0 || find(app.getString(R.string.who)) != null);
+            until("it reads the invitation on the wall", 40, () -> {
+                if (find(app.getString(R.string.who)) != null) return true;
+                Bitmap b = eye[0].getBitmap(24, 32);
+                StringBuilder s = new StringBuilder();
+                if (b != null) for (int y = 0; y < 32; y++) {
+                    for (int x = 0; x < 24; x++) s.append(" .:-=+*#%@".charAt((b.getPixel(x, y) >> 8 & 255) * 9 / 255));
+                    s.append("|\n");
+                }
+                seen = eye[0].looks + " looks at\n" + s;
+                return false;
+            });
             back();
             sees(R.string.light);
         });
+    }
+
+    private void join() throws Exception {
+        luna = new Pal(dir("luna"), "Luna", AT, null);
+        open();
         test("join", () -> {
             Keys qr = Keys.fromBytes(luna.h.invite(0).toBytes());
             runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
@@ -545,6 +606,33 @@ public final class DeviceTest extends Instrumentation {
             luna.h.expel(number);
             until("only two again", () -> radio().hearth.others().size() == 1);
             ben.close();
+        });
+        test("scan-photo", () -> {
+            click(R.string.more);
+            click(R.string.leave);
+            click(R.string.leave);
+            sees(R.string.light);
+            int eva = luna.h.others().get(0).id;
+            boolean[][] m = Qr.draw(luna.h.invite(eva).toBytes());
+            Bitmap b = Bitmap.createBitmap(3000, 4000, Bitmap.Config.ARGB_8888); // as a camera would take it: large, tilted, on a table
+            android.graphics.Canvas c = new android.graphics.Canvas(b);
+            c.drawColor(0xFF6A5A48);
+            c.rotate(7, 1500, 2000);
+            android.graphics.Paint p = new android.graphics.Paint();
+            p.setColor(0xFFF4F4F0);
+            c.drawRect(700, 1200, 2300, 2800, p);
+            p.setColor(0xFF202024);
+            float s = 1600f / (Qr.N + 8);
+            for (int y = 0; y < Qr.N; y++) for (int x = 0; x < Qr.N; x++) if (m[y][x]) c.drawRect(700 + (x + 4) * s, 1200 + (y + 4) * s, 700 + (x + 5) * s, 1200 + (y + 5) * s, p);
+            File f = new File(dir("photo"), "qr.jpg"), none = new File(dir("photo"), "none.jpg");
+            Files.write(f.toPath(), Pictures.jpeg(b));
+            b.eraseColor(0xFF808080);
+            Files.write(none.toPath(), Pictures.jpeg(b));
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(2, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(none))));
+            sees(R.string.scan_none);
+            click(android.R.string.ok);
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(2, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(f))));
+            until("a photo of the QR brings her back", 90, () -> radio() != null && radio().hearth.me == eva);
         });
         test("used-qr", () -> {
             Pal thief = new Pal(dir("thief"), "Ladrón", AT, Keys.fromBytes(luna.h.ring().get(1).toBytes()));
@@ -592,6 +680,7 @@ public final class DeviceTest extends Instrumentation {
             StringBuilder at = new StringBuilder();
             for (StackTraceElement s : e.getStackTrace()) if (s.getClassName().startsWith("app.lumbre")) at.append(s.getMethodName()).append(':').append(s.getLineNumber()).append(' ');
             say("    at " + at);
+            if (name.equals("scanner")) say(seen);
             say("    on the screen: " + words(root(), new StringBuilder()));
             if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
         }

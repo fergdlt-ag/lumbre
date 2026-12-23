@@ -49,7 +49,7 @@ allow
 phase join
 
 cat $O/*.txt | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sed -n 's/^ok \([a-z-]*\).*/\1/p' | sort > $O/passed
-sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | sort > $O/wanted
+sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | grep -v '^scanner$' | sort > $O/wanted # that one is for scan.sh
 if ! diff $O/wanted $O/passed; then # a feature without its test, or a test that did not pass
     echo "== what Android says"
     adb logcat -d -v brief '*:S' lumbre:V lumbretest:V AndroidRuntime:E | tail -120

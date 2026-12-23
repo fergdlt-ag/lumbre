@@ -70,6 +70,25 @@ final class Pictures {
         return fit(BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o), turn);
     }
 
+    /** What the QR in a picture says, or null. Tried at two sizes: large for a small code, small for a blurred one. */
+    static byte[] invitation(Bitmap b) {
+        for (int most : new int[]{1600, 800}) {
+            float s = Math.min(1f, most / (float) Math.max(b.getWidth(), b.getHeight()));
+            Bitmap c = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s), Math.round(b.getHeight() * s), true);
+            int w = c.getWidth(), h = c.getHeight();
+            int[] pixels = new int[w * h];
+            c.getPixels(pixels, 0, w, 0, 0, w, h);
+            byte[] r = Qr.read(grey(pixels, new byte[w * h]), w, w, h);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    static byte[] grey(int[] pixels, byte[] out) {
+        for (int i = 0; i < pixels.length; i++) out[i] = (byte) ((pixels[i] >> 16 & 255) + 2 * (pixels[i] >> 8 & 255) + (pixels[i] & 255) >> 2);
+        return out;
+    }
+
     private static void reduce(BitmapFactory.Options o, int most) {
         o.inSampleSize = 1;
         while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= most) o.inSampleSize *= 2;
