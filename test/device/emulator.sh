@@ -4,7 +4,7 @@ set -eu
 API=$1; KIND=${2:-default}
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
 mkdir -p "$ANDROID_AVD_HOME"
-ldconfig -p | grep -q libpulse.so.0 || sudo apt-get install -y -qq libpulse0 > /dev/null # the emulator wants it even without sound
+ldconfig -p | grep -q libpulse.so.0 || { sudo apt-get update -qq; sudo apt-get install -y -qq libpulse0; } > /dev/null # the emulator wants it even without sound
 T="$ANDROID_HOME/cmdline-tools/latest/bin"
 IMAGE="system-images;android-$API;$KIND;x86_64"
 yes 2> /dev/null | "$T/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
