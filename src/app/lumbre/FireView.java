@@ -134,7 +134,7 @@ final class FireView extends View {
     }
 
     private float seatY(int i, int n) {
-        return fireY() - unit() * .10f - (float) Math.sin(angle(i, n)) * unit() * .64f;
+        return fireY() - unit() * .10f - (float) Math.sin(angle(i, n)) * unit() * .58f;
     }
 
     private void seats(Canvas c, float x, float y, float u, float t) {
