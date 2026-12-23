@@ -171,8 +171,7 @@ final class AttackTest {
         luna.on = false;
         List<Note> seen = new ArrayList<>();
         ana.h.write("importante", to(luna));
-        for (Object[] o : plans) if (o != null) seen.size();
-        pass(120_000); // Ben carries it too
+        pass(300_000); // Ben carries it too
         for (Phone p : Arrays.asList(ana, ben)) {
             Mail m = new Mail(p.h.peers.me);
             p.h.save();

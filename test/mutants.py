@@ -16,7 +16,7 @@ M = [
 ('no strange cap','Hearth.java','if (i == null) keepStrange(','if (false) keepStrange('),
 ('no envelope limit','Hearth.java',' || mail.pending(p.device) >= Mail.EACH',''),
 ('qr day','Keys.java',' || Math.abs((long) day - today()) > 4000',''),
-('no maker rule','Hearth.java','if (!newer && !better) return true;','if (!newer) return true;'),
+('no maker rule','Hearth.java','if (!newer && !better) {','if (!newer) {'),
 ('door leaks family','Hearth.java','        Keys door = first.door(today(), peers.me, ticket(person));','        Keys door = Keys.fromBytes(current().toBytes());'),
 ]
 

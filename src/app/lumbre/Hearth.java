@@ -79,6 +79,7 @@ final class Hearth {
     private final Map<Long, Long> knocked = new HashMap<>();
     private final Set<Long> pushing = new HashSet<>();
     private final java.util.LinkedHashSet<String> strange = new java.util.LinkedHashSet<>(); // recordings without a message
+    private Object[] offered; // a family key we did not take, {key, when}. News about who is an admin may change that
     private long welcomed;  // when this phone was let in
 
     int me;                 // our number in the tribe, 0 until an admin has let us in
@@ -363,6 +364,7 @@ final class Hearth {
         boolean over = old != 0 && (old != p.device || p.gone);
         if (over) tell(old, true); // so that the old phone learns it is over
         if (over) rotate();  // and hears nothing more
+        toldKey.remove(p.device);
         for (Tribe.Person o : others()) {
             tell(o.device);
             tellKey(o.device);
@@ -907,20 +909,13 @@ final class Hearth {
             byte[] list = new byte[b.remaining()];
             b.get(list);
             for (Tribe.Person p : Tribe.read(list)) absorb(p, false);
+            if (offered != null && !closed) consider((Keys) offered[0], (Long) offered[1]);
             settle(n.from);
             hello();
         } else if (closed) return true;
         else if (kind == FAMILY && boss) {
-            Keys k = first.unparcel(b, world.now()), now = current();
-            if (k == null) return true;
-            // The latest key counts, and of two made in the same second, that of the higher number. But if whoever made
-            // ours is no longer an admin, the word of one who is counts more.
-            Tribe.Person maker = tribe.byDevice(now.inviter);
-            boolean newer = k.epoch > now.epoch || k.epoch == now.epoch && k.inviter > now.inviter;
-            boolean better = now.epoch != 0 && k.epoch != now.epoch && (maker == null || !maker.admin) && n.time / 1000 > now.epoch;
-            if (!newer && !better) return true;
-            adopt(k);
-            hello();
+            Keys k = first.unparcel(b, world.now());
+            if (k != null) consider(k, n.time);
         }
         else if (from == null || me == 0) return false; // not until an admin says who that is
         else if (kind == Item.TEXT || kind == Item.VOICE || kind == Item.PHOTO || kind == Item.VIDEO) take(Item.unpack(raw), from);
@@ -941,6 +936,24 @@ final class Hearth {
             }
         }
         return true;
+    }
+
+    /**
+     * The latest key counts, and of two made in the same second, that of the higher number. But if whoever made ours
+     * is no longer an admin, the word of one who is counts more.
+     */
+    private void consider(Keys k, long when) {
+        Keys now = current();
+        Tribe.Person maker = tribe.byDevice(now.inviter);
+        boolean newer = k.epoch > now.epoch || k.epoch == now.epoch && k.inviter > now.inviter;
+        boolean better = now.epoch != 0 && k.epoch != now.epoch && (maker == null || !maker.admin) && when / 1000 > now.epoch;
+        if (!newer && !better) {
+            if (k.epoch != now.epoch) offered = new Object[]{k, when};
+            return;
+        }
+        offered = null;
+        adopt(k);
+        hello();
     }
 
     private static byte[] read(ByteBuffer b, byte[] into) {
