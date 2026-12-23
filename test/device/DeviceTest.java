@@ -219,7 +219,7 @@ public final class DeviceTest extends Instrumentation {
             if (Build.VERSION.SDK_INT >= 30) picture("private");
             clickStart("Luna");
             sees("a medias");
-            type("a medias", "");
+            type(app.getString(R.string.write_to, "Luna"), "");
             click(R.string.navigate_back);
             sees(R.string.tap_face);
             check(chosen().isEmpty(), "at the fire we speak to everybody");

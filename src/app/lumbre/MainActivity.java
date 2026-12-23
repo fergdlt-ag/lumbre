@@ -1525,7 +1525,7 @@ public final class MainActivity extends Activity {
         if (mine) {
             Set<Integer> has = new TreeSet<>(i.reached);
             has.remove(h.me);
-            under.append("  ").append(has.size() >= i.list.length - 1 ? getString(R.string.reached_all)
+            under.append("  ").append(i.family && has.size() >= i.list.length - 1 ? getString(R.string.reached_all)
                     : has.isEmpty() ? getString(R.string.waiting, names(set(i.list))) : getString(R.string.reached, names(has)));
         }
         TextView text = new TextView(this), small = new TextView(this);

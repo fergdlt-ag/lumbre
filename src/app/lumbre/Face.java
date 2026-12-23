@@ -65,6 +65,7 @@ final class Face extends View {
         text.setColor(isSelected() ? 0xFFFFD08A : FireView.CREAM);
         String s = name;
         float room = getWidth() - 2 * dp;
+        while (text.measureText(s) > room && text.getTextSize() > 11 * dp) text.setTextSize(text.getTextSize() - dp / 2);
         if (text.measureText(s) > room) s = s.substring(0, text.breakText(s, true, room - text.measureText("\u2026"), null)) + "\u2026";
         c.drawText(s, x, 79 * dp, text);
     }
