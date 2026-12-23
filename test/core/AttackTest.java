@@ -65,6 +65,7 @@ final class AttackTest {
         air.clear();
         plans.clear();
         loss = .2;
+        dead.clear();
     }
 
     static void run() throws Exception {
@@ -75,6 +76,7 @@ final class AttackTest {
         deletion();
         signs();
         again();
+        moving();
         history();
         nonsense();
         floods();
@@ -292,6 +294,57 @@ final class AttackTest {
         eva.h.ears = true;
         join(eva, "Dani", 2, 0);
         check(told[0] == 0 && told[1] > 0, "somebody at the door is not told");
+    }
+
+    /** The family changes server, and nobody has to do anything. */
+    static void moving() throws Exception {
+        fresh();
+        String old = "a.b:8883", next = "relay.lumbre.example:8883", third = "c.d:8883";
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0);
+        pass(300_000);
+        check(ana.h.server().places().equals(Arrays.asList(old)), "one server, one connection");
+        luna.h.move(third);
+        pass(120_000);
+        check(ana.h.server().number == 0 && luna.h.server().number == 0, "only an admin can move the family");
+        tell(ana, forged(Packet.DIRECT, luna, envelope(luna, ana, ByteBuffer.allocate(Note.INSIDE).put((byte) 13).put(new Server(9, third, "", now).pack()).array()).pack()));
+        check(ana.h.server().number == 0, "nor with a forged order");
+        dead.add(next);
+        ana.h.move(next);
+        pass(3 * Keys.DAY);
+        ana.h.write("¿seguimos?", to());
+        pass(600_000);
+        check(luna.texts(0).contains("¿seguimos?") && ben.texts(0).contains("¿seguimos?") && !ana.h.server().done, "a new server that does not work breaks nothing");
+        ben.on = false;
+        dead.remove(next);
+        for (Phone p : Arrays.asList(ana, luna)) p.places();
+        pass(3_600_000);
+        check(luna.h.server().now.equals(next) && luna.h.server().arrived && ana.h.server().places().size() == 2, "both places, until the last one has moved");
+        ana.restart();
+        ana.h.write("mientras no estabas", to());
+        for (int day = 0; day < 12; day++) pass(Keys.DAY);
+        ben.on = true;
+        ben.restart();
+        pass(2 * 3_600_000);
+        check(ben.texts(0).contains("mientras no estabas") && ben.h.server().now.equals(next), "a phone that was off for twelve days finds the family in the old place");
+        pass(3_600_000);
+        check(ana.h.server().places().equals(Arrays.asList(next)) && luna.h.server().places().equals(Arrays.asList(next)) && ben.h.server().places().equals(Arrays.asList(next)),
+                "and then one connection is enough again");
+        dead.add(old);
+        Phone eva = join(ana, "Eva", 3, 0);
+        luna.h.write("aquí se está bien", to());
+        pass(600_000);
+        check(ben.texts(0).contains("aquí se está bien") && eva.texts(0).contains("aquí se está bien"), "the old server can go, and newcomers never knew it");
+        dead.clear();
+        dead.add(next);
+        ben.h.write("se ha caído", to());
+        pass(600_000);
+        check(luna.texts(0).contains("se ha caído") && ana.h.server().spare().equals(old), "if the new one falls, they meet again in the old one");
+        dead.clear();
+        ana.h.move(third);
+        ana.h.move(next);
+        pass(3_600_000);
+        check(luna.h.server().now.equals(next) && luna.h.server().number == 3 && ben.h.server().number == 3, "a change of mind reaches everybody");
+        fresh();
     }
 
     /** A message that falls into a broken line goes out again by itself, without waiting for the next greeting. */

@@ -115,6 +115,12 @@ final class Pal implements Hearth.World {
     @Override
     public void changed() { }
 
+    /** All the names that the tests use lead to the same server. */
+    @Override
+    public void places() {
+        later(() -> h.reached(h.server().now), 1000);
+    }
+
     @Override
     public void arrived(Item i) { }
 
