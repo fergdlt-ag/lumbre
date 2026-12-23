@@ -130,6 +130,10 @@ public final class MainActivity extends Activity {
         }
         else if (a.equals("review") && Radio.on != null && Radio.on.hearth.admin()) review();
         else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
+        else if (a.equals("reach") && Radio.on != null) {
+            if (Radio.on.mode() == Reach.ASK) offer();
+            else reach(Radio.on.mode());
+        }
     }
 
     @Override
@@ -399,6 +403,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             Radio.on.talk(hold, new TreeSet<>(chosen));
+            if (!hold) sent();
         };
         return m;
     }
@@ -531,12 +536,14 @@ public final class MainActivity extends Activity {
             backdrop.invalidate();
             drawChat();
             drawFaces(h);
-            boolean cut = !r.linked && !r.near() && r.blueCount() == 0;
+            boolean cut = !r.linked && !r.near();
             note.setVisibility(cut || !chosen.isEmpty() ? View.VISIBLE : View.GONE);
-            note.setText((chosen.isEmpty() ? "" : getString(R.string.only_you, names(chosen))) + (cut ? (chosen.isEmpty() ? "" : "\n") + getString(R.string.unlinked) : ""));
+            note.setText((chosen.isEmpty() ? "" : getString(R.string.only_you, names(chosen))) + (cut ? (chosen.isEmpty() ? "" : "\n") + (r.blueCount() > 0 ? getString(R.string.blue_only, r.blueCount()) : getString(r.blocked() ? R.string.blue_enable : r.blueOn() ? R.string.blue_looking : R.string.unlinked)) : ""));
+            note.setOnClickListener(cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
             if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
             else ask(h);
         }
+        if (h != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer();
         if (fire == null) return;
         fire.seats.clear();
         if (r == null || h.me == 0) badge.show(0);
@@ -826,7 +833,6 @@ public final class MainActivity extends Activity {
     }
 
     private void more() {
-        boolean blue = prefs.getBoolean("blue", false);
         Radio r = Radio.on;
         Hearth h = r == null || r.hearth.me == 0 ? null : r.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
@@ -838,7 +844,7 @@ public final class MainActivity extends Activity {
         });
         if (h != null && h.admin()) items.put(getString(R.string.invite), () -> invite(0));
         if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
-        items.put(getString(blue ? R.string.blue_off : R.string.blue_on), () -> bluetooth(!blue));
+        items.put(getString(R.string.reach), this::reachMenu);
         if (h != null) items.put(getString(R.string.rename), this::rename);
         items.put(getString(R.string.loud), this::loud);
         if (h != null) items.put(getString(R.string.sound), this::sound);
@@ -973,24 +979,59 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** Bluetooth mode: for planes, mountains and blackouts. */
-    private void bluetooth(boolean yes) {
-        if (yes && Build.VERSION.SDK_INT < 29) {
+    private static final int ONCE = -1;
+    private int wish = Reach.ASK; // what was being chosen when Android asked for permission
+
+    /** What to do without coverage: planes, mountains and blackouts. */
+    private void reach(int how) {
+        boolean blue = how != Reach.ASK && how != Reach.NEVER;
+        if (blue && Build.VERSION.SDK_INT < 29) {
             toast(R.string.blue_old);
             return;
         }
+        wish = how;
         String[] needs = Build.VERSION.SDK_INT >= 31
                 ? new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT}
                 : new String[]{Manifest.permission.ACCESS_FINE_LOCATION}; // older Androids file Bluetooth search under location
-        if (yes) for (String n : needs) if (!allowed(n)) {
+        if (blue) for (String n : needs) if (!allowed(n)) {
             requestPermissions(needs, 4);
             return;
         }
-        prefs.edit().putBoolean("blue", yes).commit();
+        if (how != ONCE) prefs.edit().putInt("reach", how).commit();
         android.bluetooth.BluetoothAdapter a = getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
-        if (yes && a != null && !a.isEnabled()) startActivity(new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE));
-        if (Radio.on != null) Radio.on.openBlue();
-        if (yes) toast(R.string.blue_help);
+        boolean now = how != Reach.AUTO || Radio.on == null || !Radio.on.linked; // with coverage there is no hurry
+        if (blue && now && a != null && !a.isEnabled()) startActivityForResult(new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), 3);
+        if (Radio.on == null) return;
+        if (how == ONCE) Radio.on.only();
+        else Radio.on.openBlue();
+        refresh();
+    }
+
+    private AlertDialog offer;
+
+    /** There is no coverage. The person decides once, and does not have to remember anything. */
+    private void offer() {
+        if (offer != null && offer.isShowing()) return;
+        offer = new AlertDialog.Builder(this).setTitle(R.string.no_cover).setMessage(R.string.reach_ask)
+                .setPositiveButton(R.string.reach_always, (d, w) -> reach(Reach.AUTO))
+                .setNeutralButton(R.string.reach_once, (d, w) -> reach(ONCE))
+                .setNegativeButton(R.string.reach_no, null).show();
+    }
+
+    private void reachMenu() {
+        String[] ways = getResources().getStringArray(R.array.reach);
+        int now = Radio.on == null ? prefs.getInt("reach", Reach.ASK) : Radio.on.mode();
+        new AlertDialog.Builder(this).setTitle(R.string.reach).setSingleChoiceItems(ways, now, (d, i) -> {
+            d.dismiss();
+            reach(i);
+        }).show();
+    }
+
+    /** After sending anything: did it have a way out? */
+    private void sent() {
+        if (Radio.on == null) return;
+        Radio.on.wrote();
+        if (Radio.on.offer(true)) offer();
     }
 
     private void rename() {
@@ -1266,6 +1307,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
+        if (code == 3 && Radio.on != null) Radio.on.openBlue(); // Bluetooth is on, or not
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         if (code == 2 && Vault.load(this) == null) away(() -> { // a photo of the invitation, taken with any camera
@@ -1339,6 +1381,7 @@ public final class MainActivity extends Activity {
             sending = to;
             returnFromMedia();
             send.run();
+            sent();
         }), wide(8));
         foot.addView(button(R.string.discard, false, v -> {
             drop.run();
@@ -1473,7 +1516,9 @@ public final class MainActivity extends Activity {
     private final java.util.concurrent.ExecutorService painter = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private boolean post(String text) {
-        return Radio.on != null && Radio.on.hearth.write(text, new TreeSet<>(chosen));
+        boolean ok = Radio.on != null && Radio.on.hearth.write(text, new TreeSet<>(chosen));
+        if (ok) sent();
+        return ok;
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -1659,7 +1704,7 @@ public final class MainActivity extends Activity {
         else if (code == 4) {
             boolean all = granted.length > 0;
             for (int g : granted) all &= g == PackageManager.PERMISSION_GRANTED;
-            if (all) bluetooth(true);
+            if (all) reach(wish);
             else toast(R.string.blue_denied);
         } else if (code == 3 && !allowed(Manifest.permission.RECORD_AUDIO)) toast(R.string.need_mic);
         else if (code == 1 && !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))

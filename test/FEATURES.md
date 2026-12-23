@@ -33,8 +33,8 @@ A new feature starts with a new line here.
 | `second-admin` | Appoint an admin and take it back |
 | `check-connection` | Compare the thirty digits |
 | `wifi-only` | Without the relay, over the same Wi-Fi |
-| `no-coverage` | Without a network it does not try, and goes on by itself afterwards |
-| `bluetooth-switch` | Bluetooth mode goes on and off (see below) |
+| `no-coverage` | Without a network it does not try, and goes on by itself afterwards; and Lumbre asks once whether to look over Bluetooth, and again when something is sent |
+| `bluetooth-choice` | What to do without coverage: ask, Bluetooth by itself, always, never (see below) |
 | `orders-from-other-apps` | Other apps cannot make it listen |
 | `rubbish` | Thousands of broken packets do not stop it |
 | `new-phone` | A person gets identity and history back on a new phone; the old one falls silent |

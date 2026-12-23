@@ -31,7 +31,7 @@ public final class CoreTest {
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); roads(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); roads(); reach(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
@@ -134,6 +134,34 @@ public final class CoreTest {
             ben.hear(junk, i);
         }
         check(Arrays.equals(ben.crypt(false, ana.me, about, sealed), secret), "junk does not disturb them");
+    }
+
+    static void reach() {
+        long t = 5_000_000, m = 60_000;
+        Reach r = new Reach(t);
+        r.link(true, t + 3000);
+        check(!r.ask(Reach.ASK, t + 60_000, true) && !r.blue(Reach.AUTO, t + 60_000, false), "with coverage nobody asks, and Bluetooth stays off");
+        t += 10 * m;
+        r.link(false, t);
+        check(!r.lost(t + 10_000) && !r.ask(Reach.ASK, t + 10_000, false), "a lift is not a loss of coverage");
+        check(r.ask(Reach.ASK, t + 21_000, false) && !r.ask(Reach.ASK, t + 22_000, false), "one question when coverage is lost");
+        check(!r.blue(Reach.ASK, t + 22_000, false), "no answer, no Bluetooth");
+        check(r.ask(Reach.ASK, t + m, true) && !r.ask(Reach.ASK, t + 2 * m, true), "and one more when something is sent");
+        r.once();
+        check(r.blue(Reach.ASK, t + 2 * m, false) && !r.ask(Reach.ASK, t + 2 * m, true), "yes, this time");
+        r.link(true, t + 5 * m);
+        r.link(false, t + 6 * m);
+        check(r.blue(Reach.ASK, t + 7 * m, false), "a moment of coverage does not end it");
+        r.link(true, t + 8 * m);
+        check(!r.blue(Reach.ASK, t + 11 * m, false), "real coverage does");
+        r.link(false, t + 20 * m);
+        check(!r.blue(Reach.ASK, t + 21 * m, false) && r.ask(Reach.ASK, t + 21 * m, false), "and the next time we ask again");
+        check(r.blue(Reach.AUTO, t + 21 * m, false) && !r.blue(Reach.NEVER, t + 21 * m, true) && !r.ask(Reach.NEVER, t + 21 * m, true), "always, or never");
+        r.link(true, t + 22 * m);
+        check(r.blue(Reach.AUTO, t + 22 * m, false) && !r.blue(Reach.AUTO, t + 24 * m, false), "Bluetooth goes off by itself");
+        check(r.blue(Reach.AUTO, t + 30 * m, true) && r.blue(Reach.AUTO, t + 31 * m, false) && !r.blue(Reach.AUTO, t + 33 * m, false), "but not while somebody hears the others only through us");
+        r.look(t + 40 * m, Reach.PEEK);
+        check(r.blue(Reach.AUTO, t + 40 * m + 20_000, false) && !r.blue(Reach.AUTO, t + 41 * m, false) && r.blue(Reach.ALWAYS, t + 41 * m, false), "a short look for somebody who is missing");
     }
 
     static void roads() {

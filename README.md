@@ -34,12 +34,16 @@ Have two admins, so that one can help the other.
 
 ### Without internet
 
-- **Bluetooth mode** (**More > Turn on Bluetooth mode**, on every phone; Android 10 or newer, best on 12 or newer).
+- **Bluetooth.** When there is no coverage, Lumbre asks whether to look for the family over Bluetooth: always, or only this time.
+  Say "always" once on every phone, and nobody has to remember anything again: it goes on when it is needed and off when it is not
+  (**More > When there is no coverage** changes it). Android 10 or newer, best on 12 or newer.
   Voice and messages hop from phone to phone, roughly 10 to 30 metres per hop, less through walls. In airplane mode, switch
-  Bluetooth back on, and follow the crew's instructions. A phone that still has internet becomes the bridge for the others.
-- **Hotspot**: turn on one phone's hotspot and join it from the others. Works while the app is open on the screen.
+  Bluetooth back on, and follow the crew's instructions. A phone that still has internet becomes the bridge for the others: it takes
+  a short look around when somebody is missing, so the first contact can take some minutes.
+- **The same Wi-Fi**, even without internet: by itself, with nothing to choose.
+- **Hotspot**: turn on one phone's hotspot and join it from the others. That is Wi-Fi without internet, too.
 
-**Get ready beforehand:** let everybody join while all is well, and try Bluetooth mode once.
+**Get ready beforehand:** let everybody join while all is well, choose "always" when Lumbre asks about Bluetooth, and try it once.
 Lumbre does not replace emergency services or a real radio.
 
 ## Build it

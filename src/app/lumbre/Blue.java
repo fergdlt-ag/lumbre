@@ -112,7 +112,7 @@ final class Blue {
     };
     private final ParcelUuid name;
 
-    Blue(Context c, List<UUID> names, BiConsumer<byte[], Object> inbox, Runnable changed) throws IOException {
+    Blue(Context c, List<UUID> names, BiConsumer<byte[], Object> inbox, Runnable changed, boolean gently) throws IOException {
         this.names = names;
         name = new ParcelUuid(names.get(0));
         this.inbox = inbox;
@@ -131,7 +131,7 @@ final class Blue {
                         .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).build(),
                 new AdvertiseData.Builder().addServiceUuid(this.name).build(),
                 new AdvertiseData.Builder().addServiceData(this.name, card).build(), shown);
-        search(true);
+        search(gently);
     }
 
     /** Searches gently, a tenth of the time, unless somebody is looking at the screen. Links that are open stay open. */
