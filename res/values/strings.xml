@@ -34,7 +34,6 @@
     <string name="sound">Check the sound</string>
     <string name="sound_wait">Listen: two notes should sound now.</string>
     <string name="sound_say">Now say something, for three seconds. Then you will hear it twice.</string>
-    <string name="sound_off">Android does not let us raise the volume. Do it yourself, please.</string>
     <string name="sound_done">You should have heard two notes, and then your own voice twice.\n\nIf something was missing, send these words to whoever looks after Lumbre:\n\n%1$s</string>
     <string name="stop">Switch off</string>
     <string name="leave">Leave the family</string>
@@ -165,4 +164,15 @@
     <string name="save">Save</string>
     <string name="saved">Saved in your gallery</string>
     <string name="save_old">Saving needs Android 10 or newer</string>
+    <string name="loud">Volume of Lumbre</string>
+    <string name="loud_ears">Volume of Lumbre, with headphones</string>
+    <string name="signs">What the signs mean</string>
+    <string-array name="signs">
+        <item>Voices you have not heard</item>
+        <item>Messages you have not read</item>
+        <item>Listening: your voice sounds there at once</item>
+        <item>Within reach over Bluetooth</item>
+        <item>Within reach over the same Wi-Fi</item>
+        <item>Within reach over the internet</item>
+    </string-array>
 </resources>

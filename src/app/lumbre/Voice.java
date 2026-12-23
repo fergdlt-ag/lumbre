@@ -179,6 +179,14 @@ final class Voice {
         }
     }
 
+    /** Only the two notes. */
+    static void notes() throws IOException, InterruptedException {
+        byte[] over = over();
+        try (Speaker speaker = new Speaker()) {
+            speaker.move(over, over.length);
+        }
+    }
+
     private static final class Speaker implements Pcm, AutoCloseable {
         final AudioTrack track;
         private final int size;

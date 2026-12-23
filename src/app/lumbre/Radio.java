@@ -52,6 +52,7 @@ public final class Radio extends Service implements Hearth.World {
     private volatile Lan lan;
     private volatile Blue blue;
     private volatile Relay relay;
+    private final Roads roads = new Roads();
     private Network network;
     private PowerManager.WakeLock wake;
     private WifiManager.MulticastLock nearby;
@@ -100,6 +101,7 @@ public final class Radio extends Service implements Hearth.World {
         nearby = getApplicationContext().getSystemService(WifiManager.class).createMulticastLock("lumbre");
         nearby.setReferenceCounted(false);
         on = this;
+        Loud.restore(this);
         hearth = new Hearth(this, Vault.disk(this), keys, p.getString("name", ""), p.getInt("animal", 0));
         if (!keys.isBlank() && hearth.holdsKeys()) Vault.save(this, keys = keys.blank()); // the secret lives on in the sealed files, and moves forward there
         relay = new Relay(keys.relay, this::topics, x -> hear(x, relay), up -> {
@@ -298,6 +300,11 @@ public final class Radio extends Service implements Hearth.World {
         return b == null ? 0 : b.count();
     }
 
+    /** How a phone of the family can be reached now. */
+    int roads(long device) {
+        return roads.of(device, now()) & (blueCount() > 0 ? ~0 : ~Roads.BLUE);
+    }
+
     boolean near() {
         Lan l = lan;
         return l != null && l.open();
@@ -406,7 +413,10 @@ public final class Radio extends Service implements Hearth.World {
         synchronized (gate) {
             if (on != this) return;
             for (Keys k : ring) if ((p = (key = k).open(sealed, now())) != null) break;
-            if (p == null || p.member == hearth.peers.me || !gate.fresh(p.stream, p.seq, now())) return;
+            if (p == null || p.member == hearth.peers.me) return;
+            int road = from == relay ? Roads.NET : from == lan ? Roads.WIFI : Roads.BLUE; // counts even if another road was quicker
+            if (!p.big() && p.type != Packet.BYE && roads.heard(p.member, road, now())) changed();
+            if (!gate.fresh(p.stream, p.seq, now())) return;
             wake.acquire(3000);
             passOn(sealed, p, key, from);
         }
@@ -540,8 +550,9 @@ public final class Radio extends Service implements Hearth.World {
             for (Ear e : waiting) if (!e.queued && e.age() < FRESH) play(e);
         }
         if (listening != yes) {
-            listening = yes;
+            listening = hearth.ears = yes;
             foreground();
+            work.post(hearth::hello); // the others see an ear above us
         }
         changed();
     }
@@ -562,7 +573,12 @@ public final class Radio extends Service implements Hearth.World {
                 wake.acquire(90_000);
                 speaking = ear;
                 changed();
-                Voice.play(ear, () -> recording, () -> hush);
+                Loud.begin(this);
+                try {
+                    Voice.play(ear, () -> recording, () -> hush);
+                } finally {
+                    Loud.end(this);
+                }
             } catch (IOException | RuntimeException e) {
                 android.util.Log.w("lumbre", "loudspeaker", e);
             } catch (InterruptedException e) {
@@ -595,6 +611,21 @@ public final class Radio extends Service implements Hearth.World {
             }
             e.over(i.length);
             play(e);
+        });
+    }
+
+    /** Two short notes, to choose the volume. */
+    void taste() {
+        if (speaking != null || recording) return;
+        speaker.execute(() -> {
+            Loud.begin(this);
+            try {
+                Voice.notes();
+            } catch (IOException | InterruptedException e) {
+                android.util.Log.w("lumbre", "loudspeaker", e);
+            } finally {
+                Loud.end(this);
+            }
         });
     }
 

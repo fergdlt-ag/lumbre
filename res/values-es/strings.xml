@@ -33,7 +33,6 @@
     <string name="sound">Comprobar el sonido</string>
     <string name="sound_wait">Escucha: ahora deberían sonar dos notas.</string>
     <string name="sound_say">Ahora di algo, durante tres segundos. Después lo oirás dos veces.</string>
-    <string name="sound_off">Android no nos deja subir el volumen. Súbelo tú, por favor.</string>
     <string name="sound_done">Deberías haber oído dos notas y luego tu voz dos veces.\n\nSi ha faltado algo, envía estas palabras a quien cuide de Lumbre:\n\n%1$s</string>
     <string name="stop">Apagar</string>
     <string name="leave">Salir de la familia</string>
@@ -164,4 +163,15 @@
     <string name="save">Guardar</string>
     <string name="saved">Guardado en tu galería</string>
     <string name="save_old">Para guardar hace falta Android 10 o posterior</string>
+    <string name="loud">Volumen de Lumbre</string>
+    <string name="loud_ears">Volumen de Lumbre, con auriculares</string>
+    <string name="signs">Qué significan los símbolos</string>
+    <string-array name="signs">
+        <item>Voces que no has oído</item>
+        <item>Mensajes que no has leído</item>
+        <item>Escuchando: tu voz suena allí al momento</item>
+        <item>Se puede llegar por Bluetooth</item>
+        <item>Se puede llegar por la misma Wi-Fi</item>
+        <item>Se puede llegar por internet</item>
+    </string-array>
 </resources>

@@ -148,6 +148,13 @@ final class Story {
         return false;
     }
 
+    /** What we have not heard or read yet from one person: how many voices, and how much of everything else. */
+    int[] waiting(int author) {
+        int[] n = {0, 0};
+        for (Item i : news) if (i.author == author) n[i.kind == Item.VOICE ? 0 : 1]++;
+        return n;
+    }
+
     int fresh(Long circle) {
         int n = 0;
         for (Item i : news) if (circle == null || i.circle() == circle) n++;

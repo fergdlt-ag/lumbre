@@ -19,8 +19,9 @@ final class FireView extends View {
     static final class Seat {
         long id;
         String name;
-        int unread;
         int animal;
+        final int[] signs = new int[Symbol.ALL]; // 0 is not shown; the first two are numbers
+        String says = "";                        // the same for whoever cannot see them
         boolean awake, speaking, chosen;
     }
 
@@ -46,7 +47,9 @@ final class FireView extends View {
         boolean news = !title.equals(this.title);
         this.title = title;
         this.detail = detail;
-        setContentDescription(title + ". " + detail);
+        StringBuilder all = new StringBuilder(title + ". " + detail);
+        for (Seat s : seats) if (!s.says.isEmpty()) all.append(". ").append(s.says);
+        setContentDescription(all);
         if (news) announceForAccessibility(title);
         invalidate();
     }
@@ -157,16 +160,50 @@ final class FireView extends View {
             Animal.draw(c, p, sx, sy, r, s.animal, s.awake, s.speaking ? Voice.level : 0);
             text.setColor(s.awake ? CREAM : 0xB3FFF1D6);
             c.drawText(cut(s.name, u * (n > 6 ? .19f : .27f)), sx, sy + r * 1.02f + text.getTextSize(), text);
-            if (s.unread > 0) {
-                p.setColor(0xFFD93025);
-                c.drawCircle(sx + r * .8f, sy - r * .8f, r * .34f, p);
-                text.setColor(CREAM);
-                float size = text.getTextSize();
-                text.setTextSize(r * .46f);
-                c.drawText(s.unread > 9 ? "9+" : "" + s.unread, sx + r * .8f, sy - r * .64f, text);
-                text.setTextSize(size);
-            }
         }
+        float size = text.getTextSize();
+        for (int i = 0; i < n; i++) signs(c, seats.get(i), seatX(i, n), seatY(i, n) - r * 1.5f, r, n);
+        text.setTextSize(size);
+    }
+
+    /** A row of small signs above a head. When there are many of us only the most useful ones fit. */
+    private void signs(Canvas c, Seat s, float x, float y, float r, int people) {
+        int most = people <= 5 ? Symbol.ALL : people <= 7 ? 3 : 2;
+        if (people > 7 && s.signs[Symbol.VOICE] > 0 && s.signs[Symbol.NOTE] > 0) { // room for one number only
+            s.signs[Symbol.NOTE] += s.signs[Symbol.VOICE];
+            s.signs[Symbol.VOICE] = 0;
+        }
+        float g = Math.max(r * .48f, 12 * getResources().getDisplayMetrics().density), wide = 0;
+        text.setTextSize(g * .86f);
+        int shown = 0;
+        for (int k = 0; k < Symbol.ALL; k++) if (s.signs[k] > 0 && shown++ < most) wide += room(s, k, g);
+        if (shown == 0) return;
+        float edge = g * .3f, half = wide / 2 + edge, tall = g * .68f;
+        x = Math.max(half + 4, Math.min(getWidth() - half - 4, x));
+        p.setColor(CREAM);
+        c.drawRect(x - half + tall, y - tall, x + half - tall, y + tall, p);
+        c.drawCircle(x - half + tall, y, tall, p);
+        c.drawCircle(x + half - tall, y, tall, p);
+        float at = x - wide / 2;
+        shown = 0;
+        for (int k = 0; k < Symbol.ALL; k++) if (s.signs[k] > 0 && shown++ < most) {
+            boolean news = k <= Symbol.NOTE;
+            p.setColor(news ? 0xFFB3261E : 0xFF3A3640);
+            Symbol.draw(c, p, k, at + g * .55f, y, g);
+            if (news) {
+                text.setColor(0xFFB3261E);
+                c.drawText(number(s.signs[k]), at + g * 1.08f + text.measureText(number(s.signs[k])) / 2, y + g * .31f, text);
+            }
+            at += room(s, k, g);
+        }
+    }
+
+    private static String number(int n) {
+        return n > 99 ? "99+" : "" + n;
+    }
+
+    private float room(Seat s, int k, float g) {
+        return g * 1.1f + (k <= Symbol.NOTE ? text.measureText(number(s.signs[k])) + g * .12f : 0);
     }
 
     private void logs(Canvas c, float x, float y, float u) {

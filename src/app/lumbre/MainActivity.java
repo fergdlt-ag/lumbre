@@ -154,7 +154,10 @@ public final class MainActivity extends Activity {
         closeScan();
         if (camera != null) camera.close();
         camera = null;
-        if (player != null) player.release();
+        if (player != null) {
+            player.release();
+            Loud.end(getApplicationContext());
+        }
         player = null;
         viewing = false;
         leaveInvite();
@@ -427,24 +430,27 @@ public final class MainActivity extends Activity {
         fire.seats.clear();
         String title, detail;
         if (r == null) {
-            seat(0, prefs.getString("name", ""), animal, false, false, 0);
+            seat(0, prefs.getString("name", ""), animal, false, false);
             first.setText(R.string.messages);
             title = getString(R.string.off);
             detail = getString(R.string.off_help);
         } else if (h.me == 0) { // at the door
-            seat(0, prefs.getString("name", ""), animal, true, false, 0);
+            seat(0, prefs.getString("name", ""), animal, true, false);
             first.setText(R.string.again);
             title = getString(h.lockedOut() ? R.string.locked_out : R.string.entering);
             detail = getString(h.lockedOut() ? R.string.locked_help : r.linked || r.near() ? R.string.entering_help : R.string.unlinked);
         } else {
-            seat(h.me, h.name, h.animal, true, false, 0);
+            sign(seat(h.me, h.name, h.animal, true, false), new int[2], r.listening, (r.blueCount() > 0 ? Roads.BLUE : 0) | (r.near() ? Roads.WIFI : 0) | (r.linked ? Roads.NET : 0));
             List<Tribe.Person> others = h.others();
             Set<Integer> here = new TreeSet<>();
             for (Tribe.Person p : others) here.add(p.id);
             chosen.retainAll(here);
             Ear now = r.speaking != null ? r.speaking : r.air != null && r.air.live() ? r.air : null;
             int who = now == null || now.item.author == h.me ? 0 : now.item.author;
-            for (Tribe.Person p : others) seat(p.id, p.name, p.animal, p.awake(r.now()), p.id == who, h.fresh(h.circle(java.util.Collections.singleton(p.id))));
+            for (Tribe.Person p : others) {
+                boolean awake = p.awake(r.now());
+                sign(seat(p.id, p.name, p.animal, awake, p.id == who), h.waiting(p.id), awake && p.ears, awake ? r.roads(p.device) : 0);
+            }
             int fresh = h.fresh();
             boolean alone = others.isEmpty(), missed = who != 0 && r.speaking == null;
             first.setText(alone ? getString(R.string.invite) : getString(R.string.messages) + (fresh > 0 ? " (" + fresh + ")" : ""));
@@ -555,28 +561,120 @@ public final class MainActivity extends Activity {
         menu(0, items);
     }
 
-    private void seat(long id, String name, int kind, boolean awake, boolean speaking, int unread) {
+    private FireView.Seat seat(long id, String name, int kind, boolean awake, boolean speaking) {
         FireView.Seat s = new FireView.Seat();
         s.id = id;
-        s.unread = unread;
         s.name = name;
         s.animal = kind;
         s.awake = awake;
         s.speaking = speaking;
         s.chosen = chosen.contains((int) id);
         fire.seats.add(s);
+        return s;
     }
 
-    /** Whoever taps play wants to hear something: with the volume at zero, Android shows it and raises it a little. */
+    /** The signs above a face: what waits for us from them, whether they listen, and how they can be reached. */
+    private void sign(FireView.Seat s, int[] waiting, boolean ears, int roads) {
+        int[] all = {waiting[0], waiting[1], ears ? 1 : 0, roads & Roads.BLUE, roads & Roads.WIFI, roads & Roads.NET};
+        String[] says = getResources().getStringArray(R.array.signs);
+        StringBuilder words = new StringBuilder(s.name);
+        for (int k = 0; k < Symbol.ALL; k++) if ((s.signs[k] = all[k]) > 0) words.append(", ").append(says[k]).append(k <= Symbol.NOTE ? " " + all[k] : "");
+        s.says = words.toString();
+    }
+
+    /** Whoever taps play wants to hear something. */
     private void audible() {
-        android.media.AudioManager a = getSystemService(android.media.AudioManager.class);
-        int music = android.media.AudioManager.STREAM_MUSIC, now = a.getStreamVolume(music), most = a.getStreamMaxVolume(music);
-        try {
-            if (now == 0) a.setStreamVolume(music, most / 2, android.media.AudioManager.FLAG_SHOW_UI);
-            else if (now * 4 < most) a.adjustStreamVolume(music, android.media.AudioManager.ADJUST_SAME, android.media.AudioManager.FLAG_SHOW_UI);
-        } catch (SecurityException e) {
-            toast(R.string.sound_off); // "do not disturb" does not let us
+        if (Loud.get(this) == 0) loud();
+    }
+
+    private AlertDialog knob;
+    private android.widget.SeekBar level;
+
+    /** The volume of Lumbre, which is not that of the phone. */
+    private void loud() {
+        if (knob != null) return;
+        level = new android.widget.SeekBar(this);
+        level.setMax(Loud.MOST);
+        level.setProgress(Loud.get(this));
+        level.setPadding(dp(28), dp(22), dp(28), dp(22));
+        level.setContentDescription(getString(R.string.loud));
+        level.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar s, int v, boolean finger) {
+                Loud.set(MainActivity.this, v);
+                hide(4000);
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar s) { }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar s) {
+                if (Radio.on != null) Radio.on.taste();
+            }
+        });
+        knob = new AlertDialog.Builder(this).setTitle(Loud.outside(this) ? R.string.loud_ears : R.string.loud).setView(level).create();
+        knob.setOnKeyListener((d, code, e) -> turn(code, e));
+        knob.setOnDismissListener(d -> knob = null);
+        knob.show();
+        hide(6000);
+    }
+
+    private final Runnable gone = () -> {
+        if (knob != null) knob.dismiss();
+    };
+
+    private void hide(long ms) {
+        level.removeCallbacks(gone);
+        level.postDelayed(gone, ms);
+    }
+
+    /** While Lumbre is on the screen, the volume keys move its own volume. */
+    private boolean turn(int code, android.view.KeyEvent e) {
+        int step = code == android.view.KeyEvent.KEYCODE_VOLUME_UP ? 1 : code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ? -1 : 0;
+        if (step == 0 || fire == null && chat == null && player == null) return false;
+        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            Loud.set(this, Loud.get(this) + step);
+            loud();
+            level.setProgress(Loud.get(this));
         }
+        return true;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        return turn(e.getKeyCode(), e) || super.dispatchKeyEvent(e);
+    }
+
+    /** What the small signs above the faces mean. */
+    private void signs() {
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setPadding(dp(24), dp(16), dp(24), 0);
+        String[] says = getResources().getStringArray(R.array.signs);
+        for (int k = 0; k < Symbol.ALL; k++) {
+            Bitmap b = Bitmap.createBitmap(dp(34), dp(34), Bitmap.Config.ARGB_8888);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFFFFF1D6);
+            Canvas c = new Canvas(b);
+            c.drawCircle(dp(17), dp(17), dp(17), p);
+            p.setColor(k <= Symbol.NOTE ? 0xFFB3261E : 0xFF3A3640);
+            Symbol.draw(c, p, k, dp(17), dp(17), dp(20));
+            ImageView sign = new ImageView(this);
+            sign.setImageBitmap(b);
+            TextView t = new TextView(this);
+            t.setText(says[k]);
+            t.setTextSize(16);
+            t.setPadding(dp(14), dp(8), 0, dp(8));
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(sign);
+            line.addView(t);
+            all.addView(line);
+        }
+        ScrollView v = new ScrollView(this);
+        v.addView(all);
+        new AlertDialog.Builder(this).setTitle(R.string.signs).setView(v).setPositiveButton(android.R.string.ok, null).show();
     }
 
     /** Tries the loudspeaker, the microphone and the codec, one after the other. */
@@ -590,9 +688,15 @@ public final class MainActivity extends Activity {
         audible();
         AlertDialog d = new AlertDialog.Builder(this).setTitle(R.string.sound).setMessage(getString(R.string.sound_wait)).setCancelable(false).show();
         android.media.AudioManager a = getSystemService(android.media.AudioManager.class);
-        String volume = Build.MODEL + " " + Build.VERSION.RELEASE + " · volume " + a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) + "/" + a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+        String volume = Build.MODEL + " " + Build.VERSION.RELEASE + " · volume " + Loud.get(this) + "/" + Loud.MOST + ", phone " + a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) + "/" + a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
         new Thread(() -> {
-            String report = volume + " · " + Voice.check(() -> runOnUiThread(() -> d.setMessage(getString(R.string.sound_say))));
+            Loud.begin(r);
+            String report;
+            try {
+                report = volume + " · " + Voice.check(() -> runOnUiThread(() -> d.setMessage(getString(R.string.sound_say))));
+            } finally {
+                Loud.end(r);
+            }
             android.util.Log.i("lumbre", report);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -617,7 +721,9 @@ public final class MainActivity extends Activity {
         if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
         items.put(getString(blue ? R.string.blue_off : R.string.blue_on), () -> bluetooth(!blue));
         if (h != null) items.put(getString(R.string.rename), this::rename);
+        items.put(getString(R.string.loud), this::loud);
         if (h != null) items.put(getString(R.string.sound), this::sound);
+        if (h != null) items.put(getString(R.string.signs), this::signs);
         items.put(getString(R.string.sleep_ok), () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
         if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
         items.put(getString(R.string.stop), () -> {
@@ -1080,6 +1186,7 @@ public final class MainActivity extends Activity {
         root.addView(stage, new LinearLayout.LayoutParams(FILL, 0, 1));
         root.addView(foot);
         show(root, root);
+        if (player == null) Loud.begin(getApplicationContext());
         android.media.MediaPlayer p = player = new android.media.MediaPlayer();
         stage.setOnClickListener(x -> {
             if (player != p) return;

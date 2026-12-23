@@ -16,7 +16,7 @@ final class TribeTest {
     static long count, packets;
     static final List<Phone> air = new ArrayList<>();
 
-    static final class Phone implements Hearth.World {
+    static class Phone implements Hearth.World {
         final File dir;
         final byte[] key = Keys.random(32);
         final String label;

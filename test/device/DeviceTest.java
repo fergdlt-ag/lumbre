@@ -214,6 +214,57 @@ public final class DeviceTest extends Instrumentation {
             until("and again if asked", () -> radio().speaking != null);
             until("to the end", () -> radio().speaking == null);
         });
+        test("volume", () -> {
+            home();
+            android.media.AudioManager a = app.getSystemService(android.media.AudioManager.class);
+            int music = android.media.AudioManager.STREAM_MUSIC, most = a.getStreamMaxVolume(music), phone = most / 5;
+            a.setStreamVolume(music, phone, 0);
+            Loud.set(app, 9);
+            if (!radio().listening) click(R.string.listen);
+            until("listening", () -> radio().listening && radio().speaking == null);
+            Thread talk = new Thread(() -> {
+                try {
+                    say(luna, 40);
+                } catch (Exception e) {
+                    android.util.Log.e("lumbretest", "say", e);
+                }
+            });
+            talk.start();
+            until("a voice sounds as loud as Lumbre says", () -> radio().speaking != null && a.getStreamVolume(music) == Math.round(9 * most / 10f));
+            talk.join();
+            until("to the end", () -> radio().speaking == null);
+            until("and the phone has its own volume again", 5, () -> a.getStreamVolume(music) == phone);
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            until("the keys move the volume of Lumbre", 5, () -> Loud.get(app) == 8);
+            sees(R.string.loud);
+            check(a.getStreamVolume(music) == phone, "and not that of the phone");
+            until("the slider goes away by itself", 15, () -> find(app.getString(R.string.loud)) == null);
+        });
+        test("signs", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            until("at rest", () -> !radio().listening && radio().speaking == null);
+            luna.h.ears = true;
+            luna.h.hello();
+            until("an ear and the internet above Luna", () -> sign(luna, Symbol.EAR) == 1 && sign(luna, Symbol.NET) > 0 && sign(luna, Symbol.BLUE) == 0);
+            luna.h.ears = false;
+            luna.h.hello();
+            until("no ear when she rests", () -> sign(luna, Symbol.EAR) == 0);
+            int voices = sign(luna, Symbol.VOICE), notes = sign(ben, Symbol.NOTE);
+            say(luna, 10);
+            until("one more voice above Luna", () -> sign(luna, Symbol.VOICE) == voices + 1);
+            ben.h.write("¿estás?", Hearth.nobody());
+            until("one more message above Ben", () -> sign(ben, Symbol.NOTE) == notes + 1);
+            chat();
+            home();
+            until("nothing, once it is read", () -> sign(ben, Symbol.NOTE) == 0);
+            click(R.string.listen);
+            until("and Luna sees that we listen", () -> luna.h.tribe.get(radio().hearth.me).ears);
+            click(R.string.more);
+            click(R.string.signs);
+            sees(app.getResources().getStringArray(R.array.signs)[2]);
+            click(android.R.string.ok);
+        });
         test("photo-send", () -> {
             home();
             click(R.string.camera);
@@ -390,6 +441,7 @@ public final class DeviceTest extends Instrumentation {
                 type(R.string.write, "por el wifi");
                 click(R.string.send);
                 until("it goes over the Wi-Fi", () -> luna.texts().contains("por el wifi"));
+                until("and the fire knows that Luna is on it", () -> (radio().roads(luna.h.peers.me) & Roads.WIFI) != 0);
                 luna.h.write("te oigo", Hearth.nobody());
                 sees("te oigo");
             } finally {
@@ -835,6 +887,22 @@ public final class DeviceTest extends Instrumentation {
             Thread.sleep(300);
         }
         sees(R.string.write);
+    }
+
+    /** What the campfire shows above somebody. */
+    private int sign(Pal p, int kind) throws Exception {
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
+        f.setAccessible(true);
+        int[] out = {-1};
+        runOnMainSync(() -> {
+            try {
+                FireView fire = (FireView) f.get(screen);
+                if (fire != null) for (FireView.Seat s : fire.seats) if (s.id == p.h.me) out[0] = s.signs[kind];
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        });
+        return out[0];
     }
 
     private void pick(Pal p) throws Exception {

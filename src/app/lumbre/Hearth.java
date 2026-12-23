@@ -87,6 +87,7 @@ final class Hearth {
     int animal;
     volatile boolean forgotten; // this phone is being cleared: write nothing more
     boolean online, closed; // closed: this phone no longer speaks for anybody
+    volatile boolean ears;     // this phone is listening
     Approval approved;
 
     private final Set<Integer> doubts = new TreeSet<>();              // changed phones, and nobody here has said "it is them"
@@ -642,6 +643,7 @@ final class Hearth {
         p.audio = mail.describe();
         p.n = tribe.fingerprint();
         if (!key.same(current())) p.name = "";
+        else if (ears) p.voice[0] = 1; // only the family is told
         world.send(p, Keys.random(16), 0, key);
     }
 
@@ -682,6 +684,11 @@ final class Hearth {
             }
             boolean news = !who.awake(now) || !p.name.isEmpty() && (who.animal != p.animal || !who.name.equals(p.name));
             who.seen = p.type == Packet.BYE ? 0 : now;
+            if (p.type == Packet.BYE || p.type == Packet.HELLO && !p.name.isEmpty()) {
+                boolean ears = p.type == Packet.HELLO && p.voice[0] == 1;
+                news |= ears != who.ears;
+                who.ears = ears;
+            }
             if (now - who.heard > 10 * 60_000) dirtyTribe = true; // written down now and then, not at every word
             who.heard = now;
             if (!p.name.isEmpty() && !closed) {
@@ -1456,6 +1463,10 @@ final class Hearth {
 
     synchronized int fresh() {
         return story.fresh(null);
+    }
+
+    synchronized int[] waiting(int author) {
+        return story.waiting(author);
     }
 
     synchronized int fresh(long circle) {

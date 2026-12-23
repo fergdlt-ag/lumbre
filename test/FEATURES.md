@@ -13,6 +13,8 @@ A new feature starts with a new line here.
 | `private-message` | Write to one person only; nobody else, and no notification, shows the words |
 | `talk` | Hold to talk; the others hear live and end up with the whole recording |
 | `sound` | A note goes through the codecs and comes out the same; "Check the sound" tries loudspeaker, microphone and codec |
+| `volume` | Lumbre has its own volume: voices sound at it, the phone keeps its own, and the volume keys move that of Lumbre |
+| `signs` | Above each face: voices and messages that wait, an ear while they listen, and the roads that reach them |
 | `listen` | At rest it only rings; tapping plays what was said, and then what comes next; replay |
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
