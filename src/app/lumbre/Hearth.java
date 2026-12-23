@@ -589,6 +589,18 @@ final class Hearth {
         dirtyMail = true;
         send(n);
         keep();
+        world.later(() -> again(n, 15_000), 5000);
+    }
+
+    /** No receipt yet from somebody who should be there: the line may have broken just then. After two tries we wait for a greeting. */
+    private synchronized void again(Note n, long next) {
+        Tribe.Person p = tribe.byDevice(n.to);
+        if (closed || p == null || !p.awake(world.now()) || !mail.all().contains(n)) return;
+        if (world.now() - n.heard > 4000) {
+            n.heard = world.now();
+            send(n);
+        }
+        if (next > 0) world.later(() -> again(n, 0), next);
     }
 
     /** An envelope for a phone that is right here. Nobody keeps it. */

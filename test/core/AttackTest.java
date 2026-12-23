@@ -72,6 +72,7 @@ final class AttackTest {
         together();
         receipts();
         pairs();
+        again();
         history();
         nonsense();
         floods();
@@ -193,6 +194,36 @@ final class AttackTest {
         tell(luna, forged(Packet.NOTE, ana, copy.pack()));
         pass(3_600_000);
         check(between(luna, ana).contains("importante") && i.reached.contains(luna.number()), "and the message still arrives, with a true receipt");
+    }
+
+    /** A message that falls into a broken line goes out again by itself, without waiting for the next greeting. */
+    static void again() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0);
+        pass(300_000);
+        ana.on = false;
+        luna.h.write("¿me oyes?", to(ana));
+        ana.on = true;
+        silence(10_000);
+        check(ana.texts(luna.h.circle(to(ana))).contains("¿me oyes?"), "a message lost on the way comes again in seconds");
+        ana.on = false;
+        pass(60_000);
+        luna.said.clear();
+        luna.h.write("¿sigues ahí?", to(ana));
+        silence(600_000);
+        check(luna.said.getOrDefault(Packet.NOTE, 0) <= 3, "but nobody shouts at a phone that is off");
+    }
+
+    /** Time goes by, and nobody greets. */
+    static void silence(long ms) {
+        long end = now + ms;
+        while (!plans.isEmpty() && (long) plans.peek()[0] <= end) {
+            Object[] e = plans.poll();
+            now = Math.max(now, (long) e[0]);
+            ((Runnable) e[2]).run();
+        }
+        now = end;
     }
 
     static void pairs() throws Exception {
