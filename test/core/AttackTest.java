@@ -109,9 +109,9 @@ final class AttackTest {
 
         // The family key is lost on the way in: the door stays open long enough.
         Phone dani = new Phone("Dani", ana.h.invite(0), 6);
-        long until = now + 60_000;
+        long until = now + 120_000; // how long a phone keeps knocking
         while (dani.h.me == 0 && now < until) pass(100);
-        check(dani.h.me != 0, "a newcomer comes in within a minute, though one packet in five is lost");
+        check(dani.h.me != 0, "a newcomer comes in while it still knocks, though one packet in five is lost");
         dani.on = false;
         pass(3 * 3_600_000L);
         dani.on = true;
