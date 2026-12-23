@@ -282,8 +282,8 @@ final class AttackTest {
         check(ana.h.circles().isEmpty(), "messages from impossible times are refused");
         String zero = Story.place(0, 0);
         tell(ben2, forged(Packet.DIRECT, ana, envelope(ana, ben2, inside(5, new byte[0])).pack()));
-        for (String to : new String[]{String.join("", Collections.nCopies(32, "!")), String.join("", Collections.nCopies(16, "\u00ff\u00fe")), zero.replace('0', 'G')})
-            tell(ben2, forged(Packet.DIRECT, ana, envelope(ana, ben2, inside(7, ByteBuffer.allocate(68).put(zero.getBytes()).put(to.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)).putInt(0).array())).pack()));
+        for (String to : new String[]{String.join("", Collections.nCopies(32, "!")), String.join("", Collections.nCopies(16, "\u00ff\u00fe")), zero.replace('0', 'G')}) for (int count : new int[]{-1, 0})
+            tell(ben2, forged(Packet.DIRECT, ana, envelope(ana, ben2, inside(7, ByteBuffer.allocate(68).put(zero.getBytes()).put(to.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)).putInt(count).array())).pack()));
         ben2.restart();
         Random r = new Random(11);
         for (int n = 0; n < 60_000; n++) {
