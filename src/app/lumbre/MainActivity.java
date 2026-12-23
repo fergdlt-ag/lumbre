@@ -543,7 +543,7 @@ public final class MainActivity extends Activity {
             if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
             else ask(h);
         }
-        if (h != null && Radio.screen && (chat != null || fire != null) && r.offer(false)) offer();
+        if (h != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer();
         if (fire == null) return;
         fire.seats.clear();
         if (r == null || h.me == 0) badge.show(0);
