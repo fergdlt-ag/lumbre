@@ -64,7 +64,7 @@ final class FireView extends View {
     }
 
     private float unit() {
-        return Math.min(getWidth(), (getHeight() - foot) * .68f);
+        return Math.min(getWidth(), (getHeight() - foot) * .74f);
     }
 
     @Override
