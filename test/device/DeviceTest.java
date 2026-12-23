@@ -327,15 +327,21 @@ public final class DeviceTest extends Instrumentation {
                 check(n == jpeg.length && Arrays.equals(Arrays.copyOf(saved, n), jpeg), "the very same one");
             }
         });
-        test("search-delete", () -> {
+        test("delete-everywhere", () -> {
             chat();
             click(R.string.search);
             type(R.string.search, "CENAMOS");
             until("only what was looked for", () -> find("¿cenamos?") != null && find("hola mamá") == null);
-            longClick("¿cenamos?");
+            back();
+            home();
+            chat();
+            type(R.string.write, "withdraw this");
+            click(R.string.send);
+            until("Ben has the text", () -> ben.texts().contains("withdraw this"));
+            longClick("withdraw this");
             click(R.string.delete);
-            sees(R.string.not_found);
-            check(ben.texts().contains("¿cenamos?"), "the others keep theirs");
+            sees(R.string.message_deleted);
+            until("Ben sees a marker", () -> !ben.texts().contains("withdraw this") && ben.latest(Item.DELETED) != null);
         });
         test("gallery", () -> {
             File file = new File(dir("gallery"), "marked.jpg");

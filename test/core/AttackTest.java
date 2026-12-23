@@ -72,12 +72,64 @@ final class AttackTest {
         together();
         receipts();
         pairs();
+        deletion();
         signs();
         again();
         history();
         nonsense();
         floods();
         backlog();
+        fresh();
+    }
+
+    static void deletion() throws Exception {
+        fresh();
+        Phone ana = new Phone("Ana", null, 1), ben = join(ana, "Ben", 2, 0), eve = join(ana, "Eve", 3, 0);
+        pass(300_000);
+        ben.h.write("mine", to());
+        pass(300_000);
+        Item text = ben.h.circle(0, "mine").get(0);
+        ana.h.delete(ana.h.circle(0, "mine").get(0));
+        tell(eve, forged(Packet.DIRECT, ana, envelope(ana, eve, text.marker().pack()).pack()));
+        check(ana.texts(0).contains("mine") && eve.texts(0).contains("mine"), "even an admin cannot delete another person's message");
+        eve.on = false;
+        ben.h.delete(text);
+        pass(300_000);
+        check(ana.texts(0).isEmpty() && ana.h.fresh() == 0, "withdrawn text is no longer unread");
+        now += 3 * Keys.DAY;
+        eve.on = true;
+        eve.h.hello();
+        pass(600_000);
+        eve.restart();
+        check(eve.h.circle(0, "").get(0).kind == Item.DELETED, "offline removal survives restart");
+        Item late = words(ben, now, "late", ben, ana);
+        tell(ana, forged(Packet.DIRECT, ben, envelope(ben, ana, late.marker().pack()).pack()));
+        ana.restart();
+        tell(ana, forged(Packet.DIRECT, ben, envelope(ben, ana, late.pack()).pack()));
+        check(between(ana, ben).isEmpty() && ana.h.circle(late.circle(), "").size() == 1, "deletion wins even before delivery");
+        Item sound = speak(ben, to(ana), 20);
+        pass(300_000);
+        java.io.File file = new Disk(ana.dir, ana.key).file("voice-" + Voices.name(sound.voice));
+        check(file.exists(), "voice on disk before deletion");
+        ben.h.delete(sound);
+        pass(300_000);
+        check(!file.exists() && eve.h.circles().size() == 1, "private voice removed without a third person's marker");
+        Item photo = ben.h.share(Item.PHOTO, new java.io.ByteArrayInputStream(new byte[5000]), 5000, 100, 100, to(ana));
+        pass(300_000);
+        java.io.File image = new Disk(ana.dir, ana.key).file("media-" + Voices.name(photo.voice));
+        check(image.exists(), "photo on disk before deletion");
+        ben.h.delete(photo);
+        pass(300_000);
+        check(!image.exists(), "withdrawn photo removed from disk");
+        ben.h.write("before moving", to());
+        pass(300_000);
+        ben.on = false;
+        Phone next = join(ana, "new", 1, ben.number());
+        pass(600_000);
+        check(!next.texts(0).contains("mine"), "history does not restore withdrawn text");
+        next.h.delete(next.h.circle(0, "before moving").get(0));
+        pass(600_000);
+        check(ana.h.circle(0, "before moving").isEmpty(), "new phone can withdraw previous words");
         fresh();
     }
 

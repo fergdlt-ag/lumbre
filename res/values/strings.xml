@@ -118,9 +118,10 @@
     <string name="reached_all">Everybody has it</string>
     <string name="voice_gone">Voice from more than a month ago</string>
     <string name="voice_coming">Voice on its way…</string>
-    <string name="delete">Delete</string>
-    <string name="delete_sure">Delete it from this phone? The others keep theirs.</string>
-    <string name="memory_help">What is said here is kept on the phones of the people it is for, and nowhere else.\n\nVoice and videos are kept for a month. Words and photos, until each one deletes them.</string>
+    <string name="delete">Delete for everyone</string>
+    <string name="message_deleted">Message deleted</string>
+    <string name="delete_sure">Delete this message for everyone? Older or modified apps and saved copies may keep it.</string>
+    <string name="memory_help">What is said here is kept on the phones of the people it is for, and nowhere else.\n\nVoice and videos are kept for a month. Words and photos, until their author deletes them.</string>
     <string name="family">Family</string>
     <string name="check">Check the connection</string>
     <string name="new_phone">New phone</string>

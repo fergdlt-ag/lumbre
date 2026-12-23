@@ -40,6 +40,8 @@ final class Hearth {
 
         void arrived(Item i);
 
+        default void removed(Item i) { }
+
         void piece(Item i, int n, byte[] audio);
 
         void over(Item i);
@@ -415,6 +417,10 @@ final class Hearth {
             closed = true;
             world.news(p.gone ? EXPELLED : REPLACED, p);
         } else if (me != 0 && what == Tribe.MOVED) {
+            for (Item i : story.markers) if (i.author == me && i.sent.remove(id)) {
+                i.reached.remove(id);
+                story.touch(i);
+            }
             if (mine) trust(p);
             else doubts.add(id);
             world.news(MOVED, p);
@@ -504,6 +510,7 @@ final class Hearth {
     }
 
     synchronized void piece(Item i, int n, byte[] audio, byte[] stream) {
+        if (i.withdrawn) return;
         byte[] sealed = crypt(true, i.key, n, audio);
         voices.put(i.voice, n, sealed, world.now());
         world.send(spoken(i.voice, n, sealed), stream, n, current());
@@ -511,6 +518,7 @@ final class Hearth {
     }
 
     synchronized void over(Item i, int n, byte[] stream) {
+        if (i.withdrawn) return;
         voices.end(i.voice, n);
         i.length = n;
         i.whole = true;
@@ -713,6 +721,8 @@ final class Hearth {
                 world.changed();
             }
         }
+        if ((p.type == Packet.TALK || p.type == Packet.OVER || p.type == Packet.WANT || p.type == Packet.PIECE)
+                && retired(p.voice)) return;
         switch (p.type) {
             case Packet.HELLO:
                 if (away) hello(key);
@@ -793,6 +803,15 @@ final class Hearth {
         }
         Tribe.Person p = tribe.byDevice(device);
         if (p == null || closed) return;
+        // A withdrawal can outlive both the original and the envelope carrying it.
+        if (!story.markers.isEmpty()) {
+            Set<Long> pending = new HashSet<>();
+            for (Note n : mail.all()) if (n.from == peers.me && n.to == device) pending.add(n.item);
+            for (Item i : story.markers) if (i.author == me && i.isFor(p.id) && !i.reached.contains(p.id) && !pending.contains(i.id)) {
+                i.sent.remove(p.id);
+                deliver(i);
+            }
+        }
         for (Item i : story.since(world.now() - Mail.KEEP)) if (i.author == me && i.isFor(p.id)) deliver(i);
         if (sources.containsKey(device)) askHistory(device, 6);
     }
@@ -817,7 +836,8 @@ final class Hearth {
         world.later(() -> {
             synchronized (this) {
                 int sent = 0;
-                for (Note n : first) if (n.heard < now && sent++ < 40) { // unless another phone was quicker
+                Set<Note> pending = new HashSet<>(mail.all());
+                for (Note n : first) if (n.heard < now && pending.contains(n) && sent++ < 40) { // unless another phone was quicker
                     n.heard = world.now();
                     send(Packet.NOTE, n.pack(), late == null ? current() : late);
                 }
@@ -948,7 +968,16 @@ final class Hearth {
             if (k != null) consider(k, n.time);
         }
         else if (from == null || me == 0) return false; // not until an admin says who that is
-        else if (kind == Item.TEXT || kind == Item.VOICE || kind == Item.PHOTO || kind == Item.VIDEO) take(Item.unpack(raw), from);
+        else if (kind == Item.TEXT || kind == Item.VOICE || kind == Item.PHOTO || kind == Item.VIDEO || kind == Item.DELETED) {
+            Item entry = Item.unpack(raw);
+            if (entry != null) {
+                n.item = entry.id;
+                take(entry, from);
+                Item kept = story.get(entry.id);
+                if (kept != null && kept.kind == Item.DELETED && kept.author == entry.author)
+                    mail.done(n, n.proof);
+            }
+        }
         else if (kind == OFFER && !sources.containsKey(n.from)) {
             if (!first.returning() || world.now() - welcomed > Mail.KEEP) return true; // we have lost nothing: nobody has a past to give us
             sources.put(n.from, Story.place(0, 0));
@@ -1025,6 +1054,18 @@ final class Hearth {
         if (history && !sources.containsKey(from.device)) return;
         if (i.time > world.now() + Keys.SKEW) return;
         if (sources.containsKey(from.device)) batch.computeIfAbsent(from.device, k -> new TreeSet<>()).add(Story.place(i.time, i.id));
+        Item previous = story.get(i.id);
+        if (i.kind == Item.DELETED) {
+            // History sources may supply old words, never revoke another person's words.
+            if (from.id != i.author || i.author == me) return;
+            if (previous != null && (previous.author != from.id || previous.kind == Item.DELETED
+                    || previous.time != i.time || previous.family != i.family || !Arrays.equals(previous.list, i.list))) return;
+            if (previous == null && i.voice != null && story.byVoice(i.voice) != null) return;
+            erase(previous, previous == null ? i : previous.marker());
+            return;
+        }
+        if (previous != null && previous.kind == Item.DELETED && previous.author != i.author && from.id == i.author)
+            story.delete(previous);
         history |= i.time < world.now() - Mail.KEEP || sources.containsKey(from.device);
         if (history) for (int p : i.list) { // long since delivered
             i.sent.add(p);
@@ -1123,6 +1164,7 @@ final class Hearth {
     }
 
     private void fetchMore(Item i, int left) {
+        if (i.withdrawn) return;
         Voices.Clip c = voices.clip(i.voice);
         int has = c.have.cardinality();
         if (c.whole()) {
@@ -1387,7 +1429,7 @@ final class Hearth {
         if (lacks.isEmpty() && (c.end < 0 || p.n == c.end)) return;
         world.later(() -> {
             synchronized (this) {
-                if (c.heard > now) return; // another phone is already answering
+                if (retired(p.voice) || c.heard > now) return; // another phone is already answering
                 byte[] stream = Keys.random(16);
                 int sent = 0;
                 for (int n = lacks.nextSetBit(0); n >= 0 && sent < 60; n = lacks.nextSetBit(n + 1)) {
@@ -1425,7 +1467,7 @@ final class Hearth {
         if (!trusted.contains(p.device)) return;
         String at = place(b);
         if (at == null) return;
-        List<Item> some = story.with(p.id, at, BATCH);
+        List<Item> some = story.with(p.id, at, BATCH, me);
         for (Item i : some) hand(p.device, i.pack());
         Item last = some.isEmpty() ? null : some.get(some.size() - 1);
         hand(p.device, inside(END, ByteBuffer.allocate(64 + 4).put(at.getBytes(UTF_8))
@@ -1496,11 +1538,39 @@ final class Hearth {
     }
 
     synchronized void delete(Item i) {
-        story.delete(i);
-        tries.remove(i.id);
-        if (i.kind == Item.VOICE) voices.delete(i.voice);
-        if (i.media()) media.delete(i.voice);
-        keep();
+        if (closed || me == 0 || i.author != me || story.get(i.id) != i || i.kind == Item.DELETED) return;
+        Item marker = i.marker();
+        erase(i, marker);
+        deliver(marker);
+        save();
+    }
+
+    private boolean retired(byte[] voice) {
+        Item i = story.byVoice(voice);
+        return i != null && i.kind == Item.DELETED;
+    }
+
+    // Keep the marker as long as the conversation. History has no age limit.
+    private void erase(Item old, Item marker) {
+        if (old != null) {
+            old.withdrawn = true;
+            if (pulling == old) stop();
+            if (old.voice != null && Arrays.equals(fetching, old.voice)) fetching = null;
+            story.delete(old);
+            for (Note n : mail.all()) if (n.item == old.id && (n.from == peers.me || n.to == peers.me))
+                mail.done(n, n.proof);
+            dirtyMail = true;
+            world.removed(old);
+        }
+        story.add(marker);
+        tries.remove(marker.id);
+        wished.remove(marker.id);
+        if (marker.voice != null) {
+            strange.remove(Voices.name(marker.voice));
+            voices.delete(marker.voice);
+            media.delete(marker.voice);
+        }
+        save();
         world.changed();
     }
 

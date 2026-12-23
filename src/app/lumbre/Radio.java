@@ -517,7 +517,21 @@ public final class Radio extends Service implements Hearth.World {
     }
 
     /** Words meant only for some never show outside the app. */
+    private long announced, ringing;
+
+    @Override
+    public void removed(Item i) {
+        synchronized (ears) { ears.remove(i.id); }
+        if (last == i) last = null;
+        if (air != null && air.item == i) air = null;
+        Pictures.SMALL.remove(i.id);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (announced == i.id) nm.cancel(2);
+        if (ringing == i.id) nm.cancel(3);
+    }
+
     private void announce(Item i) {
+        announced = i.id;
         tell(2, "notes", called(i.author), !i.family ? getString(R.string.private_note) : i.kind == Item.PHOTO ? getString(R.string.photo) : i.kind == Item.VIDEO ? getString(R.string.video) : i.text, "notes " + i.circle());
     }
 
@@ -529,6 +543,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** Somebody speaks while we rest. */
     private void ring(Item i) {
+        ringing = i.id;
         getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "air")
                 .setSmallIcon(R.drawable.fire).setContentTitle(getString(i.family ? R.string.speaks : R.string.speaks_private, called(i.author)))
                 .setContentText(getString(R.string.tap_listen)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(FRESH)
@@ -569,13 +584,13 @@ public final class Radio extends Service implements Hearth.World {
         speaker.execute(() -> {
             try {
                 while (recording) Thread.sleep(50);
-                if (hush) return;
+                if (hush || ear.item.withdrawn) return;
                 wake.acquire(90_000);
                 speaking = ear;
                 changed();
                 Loud.begin(this);
                 try {
-                    Voice.play(ear, () -> recording, () -> hush);
+                    Voice.play(ear, () -> recording, () -> hush || ear.item.withdrawn);
                 } finally {
                     Loud.end(this);
                 }
