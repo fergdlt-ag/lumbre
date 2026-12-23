@@ -973,10 +973,10 @@ public final class DeviceTest extends Instrumentation {
         }
     }
 
-    private Set<?> chosen() throws Exception {
+    private java.util.Set<?> chosen() throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("chosen");
         f.setAccessible(true);
-        return (Set<?>) f.get(screen);
+        return (java.util.Set<?>) f.get(screen);
     }
 
     /** The two others, in the order of the app. */
