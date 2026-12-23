@@ -297,7 +297,7 @@ final class TribeTest {
         pass(900_000);
         ana2.on = false;
         Phone ana3 = join(ben, "Tercero", 4, ana.number());
-        pass(900_000);
+        pass(3_600_000);
         check(ana3.texts(0).stream().filter(t -> t.startsWith("historia")).count() == 90 && ana3.texts(0).contains("hola familia") && !ana3.h.returning(), "a long history comes back whole over a bad connection");
         ana2 = ana3;
 

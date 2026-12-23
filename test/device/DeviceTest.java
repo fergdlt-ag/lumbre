@@ -78,6 +78,7 @@ public final class DeviceTest extends Instrumentation {
         } catch (Throwable e) {
             failed++;
             say("FAILED setup " + e);
+            say("    on the screen: " + words(root(), new StringBuilder()));
         }
         finish(failed == 0 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, new Bundle());
     }
@@ -1034,6 +1035,8 @@ public final class DeviceTest extends Instrumentation {
     private void home() throws Exception {
         if (!Radio.screen) open();
         for (int n = 0; n < 6 && find(app.getString(R.string.more)) == null; n++) {
+            answer(""); // a question may be in front, ours or Android's
+            if (find(app.getString(R.string.more)) != null) break;
             back();
             long end = SystemClock.elapsedRealtime() + 4000; // a slow phone needs a moment, and a second "back" would leave
             while (Radio.screen && find(app.getString(R.string.more)) == null && find(app.getString(R.string.navigate_back)) == null && SystemClock.elapsedRealtime() < end) Thread.sleep(200);

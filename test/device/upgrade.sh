@@ -15,7 +15,7 @@ run() { adb shell am instrument -w -r -e phase "$1" app.lumbre.test/app.lumbre.D
 adb uninstall app.lumbre > /dev/null 2>&1 || true
 adb uninstall app.lumbre.test > /dev/null 2>&1 || true
 adb install -r $D/Lumbre.apk; adb install -r $D/build/device/LumbreTests.apk
-for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
+for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
 echo "== a family with $LAST"; run light | grep -c '^ok'
 adb install -r Lumbre.apk; adb install -r build/device/LumbreTests.apk
 echo "== this version takes over"; run again | tee build/upgrade.txt
