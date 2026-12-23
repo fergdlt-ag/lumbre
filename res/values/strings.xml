@@ -31,6 +31,11 @@
     <string name="sleep_ok">Listen while the phone sleeps</string>
     <string name="battery_help">Android may silence the radio when the phone sleeps. Allow Lumbre to keep listening?</string>
     <string name="later">Not now</string>
+    <string name="sound">Check the sound</string>
+    <string name="sound_wait">Listen: two notes should sound now.</string>
+    <string name="sound_say">Now say something, for three seconds. Then you will hear it twice.</string>
+    <string name="sound_off">Android does not let us raise the volume. Do it yourself, please.</string>
+    <string name="sound_done">You should have heard two notes, and then your own voice twice.\n\nIf something was missing, send these words to whoever looks after Lumbre:\n\n%1$s</string>
     <string name="stop">Switch off</string>
     <string name="leave">Leave the family</string>
     <string name="leave_sure">This phone forgets the family and all its conversations. An admin can give you your place back with a QR.</string>
