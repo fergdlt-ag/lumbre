@@ -117,9 +117,10 @@
     <string name="reached_all">Llegó a todos</string>
     <string name="voice_gone">Voz de hace más de un mes</string>
     <string name="voice_coming">Voz en camino…</string>
-    <string name="delete">Borrar</string>
-    <string name="delete_sure">¿Borrarlo de este móvil? Los demás conservan el suyo.</string>
-    <string name="memory_help">Lo que se dice aquí se guarda en los móviles de las personas a las que va dirigido, y en ningún otro sitio.\n\nLa voz y los vídeos se guardan un mes. El texto y las fotos, hasta que cada uno los borre.</string>
+    <string name="delete">Borrar para todos</string>
+    <string name="message_deleted">Mensaje borrado</string>
+    <string name="delete_sure">¿Borrar este mensaje para todos? Las versiones antiguas o modificadas y las copias guardadas pueden conservarlo.</string>
+    <string name="memory_help">Lo que se dice aquí se guarda en los móviles de las personas a las que va dirigido, y en ningún otro sitio.\n\nLa voz y los vídeos se guardan un mes. El texto y las fotos, hasta que su autor los borre.</string>
     <string name="family">Familia</string>
     <string name="check">Comprobar la conexión</string>
     <string name="new_phone">Nuevo móvil</string>

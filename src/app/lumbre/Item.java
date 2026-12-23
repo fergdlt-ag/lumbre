@@ -12,7 +12,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * whoever joins later does not see it, and there is no way to show it to them.
  */
 final class Item {
-    static final int TEXT = 1, VOICE = 2, PHOTO = 9, VIDEO = 10; // the numbers between are taken, see Hearth
+    static final int TEXT = 1, VOICE = 2, PHOTO = 9, VIDEO = 10, DELETED = 12; // the numbers between are taken, see Hearth
     private static final int HEAD = 1 + 8 + 4 + 8 + 1 + 1;
     private static final long EPOCH = 1_600_000_000_000L; // nobody used Lumbre before 2020
     static final int PEOPLE = 24, MOST = 30 << 20; // 30 MB
@@ -31,6 +31,20 @@ final class Item {
     int length;                                    // of a recording, in tenths of a second
     final Set<Integer> sent = new TreeSet<>();     // people we have sealed an envelope for
     final Set<Integer> reached = new TreeSet<>();  // people who have it
+
+    volatile boolean withdrawn; // invalidates queued playback of an earlier instance
+
+    Item marker() {
+        Item m = new Item();
+        m.kind = DELETED;
+        m.author = author;
+        m.time = time;
+        m.id = id;
+        m.family = family;
+        m.list = list.clone();
+        m.voice = voice; // opaque transfer id only, never the media key
+        return m;
+    }
 
     boolean media() {
         return kind == PHOTO || kind == VIDEO;
@@ -64,7 +78,9 @@ final class Item {
         ByteBuffer b = ByteBuffer.allocate(Note.INSIDE).put((byte) kind).putLong(id).putInt(author).putLong(time)
                 .put((byte) (family ? 1 : 0)).put((byte) list.length);
         for (int p : list) b.putInt(p);
-        if (kind != TEXT) b.put(voice).put(key);
+        if (kind == DELETED) {
+            if (voice != null) b.put((byte) 1).put(voice);
+        } else if (kind != TEXT) b.put(voice).put(key);
         if (media()) b.putInt(size).putShort((short) wide).putShort((short) high);
         if (kind == TEXT) b.put(text.getBytes(UTF_8));
         return b.array();
@@ -80,14 +96,16 @@ final class Item {
         i.time = b.getLong();
         i.family = b.get() == 1;
         int n = b.get();
-        if (i.kind != TEXT && i.kind != VOICE && !i.media() || n < 1 || n > PEOPLE) return null;
+        if (i.kind != TEXT && i.kind != VOICE && !i.media() && i.kind != DELETED || n < 1 || n > PEOPLE) return null;
         i.list = new int[n];
         for (int k = 0; k < n; k++) {
             i.list[k] = b.getInt();
             if (k > 0 && i.list[k] <= i.list[k - 1]) return null;
         }
         if (!i.isFor(i.author) || i.time < EPOCH) return null;
-        if (i.kind != TEXT) {
+        if (i.kind == DELETED) {
+            if (b.get() == 1) b.get(i.voice = new byte[16]);
+        } else if (i.kind != TEXT) {
             i.voice = new byte[16];
             i.key = new byte[32];
             b.get(i.voice).get(i.key);

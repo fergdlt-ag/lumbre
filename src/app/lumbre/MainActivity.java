@@ -1377,7 +1377,7 @@ public final class MainActivity extends Activity {
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.reached.size()).append(' ').append(i.length).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -1393,6 +1393,11 @@ public final class MainActivity extends Activity {
 
     private View bubble(Radio r, Item i, java.text.DateFormat clock) {
         Hearth h = r.hearth;
+        if (i.kind == Item.DELETED) {
+            TextView line = words(R.string.message_deleted, 14, false);
+            line.setPadding(dp(16), dp(10), dp(16), dp(10));
+            return line;
+        }
         boolean mine = i.author == h.me;
         StringBuilder under = new StringBuilder(mine ? "" : r.called(i.author) + "  ").append(clock.format(new java.util.Date(i.time)));
         if (mine) {
@@ -1422,7 +1427,7 @@ public final class MainActivity extends Activity {
             audible();
             r.play(i); // what there is of it
         });
-        bubble.setOnLongClickListener(v -> {
+        if (mine) bubble.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.delete, (d, w) -> h.delete(i)).show();
             return true;

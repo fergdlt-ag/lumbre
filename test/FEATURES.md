@@ -24,7 +24,7 @@ A new feature starts with a new line here.
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
-| `search-delete` | Search a conversation, delete on this phone only |
+| `delete-everywhere` | Search, then withdraw your own message on both phones |
 | `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |
 | `quiet-rest` | After ten quiet minutes a voice rings instead of bursting out |
 | `last-heard` | When somebody's phone was last heard |

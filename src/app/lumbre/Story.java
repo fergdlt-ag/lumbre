@@ -21,6 +21,7 @@ final class Story {
     private final Map<String, Item> byVoice = new HashMap<>();
     private final Set<Long> dirty = new HashSet<>();
     private final Set<Item> partial = new HashSet<>(); // photos and videos that are not here yet
+    final Set<Item> markers = new HashSet<>();
     private final Set<Item> news = new HashSet<>(); // not looked at yet
 
     Story(Disk disk) {
@@ -58,9 +59,10 @@ final class Story {
     private void put(Item i) {
         all.put(place(i.time, i.id), i);
         byId.put(i.id, i);
+        if (i.kind == Item.DELETED) markers.add(i);
         if (i.fresh) news.add(i);
         if (i.media() && !i.whole) partial.add(i);
-        if (i.kind != Item.TEXT) byVoice.put(Voices.name(i.voice), i);
+        if (i.voice != null) byVoice.put(Voices.name(i.voice), i);
     }
 
     boolean add(Item i) {
@@ -79,9 +81,10 @@ final class Story {
     void delete(Item i) {
         all.remove(place(i.time, i.id));
         byId.remove(i.id);
+        markers.remove(i);
         news.remove(i);
         partial.remove(i);
-        if (i.kind != Item.TEXT) byVoice.remove(Voices.name(i.voice));
+        if (i.voice != null) byVoice.remove(Voices.name(i.voice));
         touch(i);
     }
 
@@ -103,11 +106,11 @@ final class Story {
     }
 
     /** Some messages that a person took part in, right after a given place. For giving a history back. */
-    List<Item> with(int person, String after, int most) {
+    List<Item> with(int person, String after, int most, int me) {
         List<Item> out = new ArrayList<>();
         for (Item i : all.tailMap(after, false).values()) {
             if (out.size() == most) break;
-            if (i.isFor(person)) out.add(i);
+            if (i.isFor(person) && (i.kind != Item.DELETED || i.author == me)) out.add(i);
         }
         return out;
     }
