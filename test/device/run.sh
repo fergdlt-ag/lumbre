@@ -16,6 +16,7 @@ phase() {
     echo "== $1"
     adb shell am instrument -w -r -e phase "$1" app.lumbre.test/app.lumbre.DeviceTest > $O/$1.txt 2>&1 || true
     sed -n 's/^INSTRUMENTATION_STATUS: stream=//p; /shortMsg/p; /longMsg/p; /Process crashed/p' $O/$1.txt
+    adb shell true || { tail -5 $O/$1.txt; echo "the emulated phone has died:"; tail -40 emulator.log; free -m; exit 1; }
 }
 adb logcat -c || true
 adb uninstall app.lumbre > /dev/null 2>&1 || true
