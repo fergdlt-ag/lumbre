@@ -516,8 +516,7 @@ public final class Radio extends Service implements Hearth.World {
         return p == null || p.name.isEmpty() ? "?" : p.name;
     }
 
-    /** Words meant only for some never show outside the app. */
-    private long announced, ringing;
+    private long announced, ringing; // what the notifications on the screen are about
 
     @Override
     public void removed(Item i) {
@@ -530,6 +529,7 @@ public final class Radio extends Service implements Hearth.World {
         if (ringing == i.id) nm.cancel(3);
     }
 
+    /** Words meant only for some never show outside the app. */
     private void announce(Item i) {
         announced = i.id;
         tell(2, "notes", called(i.author), !i.family ? getString(R.string.private_note) : i.kind == Item.PHOTO ? getString(R.string.photo) : i.kind == Item.VIDEO ? getString(R.string.video) : i.text, "notes " + i.circle());

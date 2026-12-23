@@ -507,7 +507,7 @@ final class AttackTest {
         }
         ana.h.write("para todos", to());
         pass(300_000);
-        check(ben.texts(0).contains("para todos"), "somebody who is off does not hold up the others");
+        check(ben.texts(0).contains("para todos"), "somebody who is off does not hold up the others" + (ben.texts(0).contains("para todos") ? "" : " (Ben is " + ben.h.me + ", knows " + ben.h.others().size() + ", pair " + ana.h.peers.ready(ben.h.peers.me) + ben.h.peers.ready(ana.h.peers.me) + ", keys " + ana.h.ring().size() + ben.h.ring().size() + ", same " + ana.h.ring().get(0).same(ben.h.ring().get(0)) + ")"));
         ana.restart();
         check(new Disk(ana.dir, ana.key).load("mail").length < 300_000, "and does not fill this phone with envelopes");
         ben.on = false;

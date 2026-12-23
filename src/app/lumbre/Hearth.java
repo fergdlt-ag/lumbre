@@ -704,7 +704,8 @@ final class Hearth {
             }
             boolean news = !who.awake(now) || !p.name.isEmpty() && (who.animal != p.animal || !who.name.equals(p.name));
             who.seen = p.type == Packet.BYE ? 0 : now;
-            if (p.type == Packet.BYE || p.type == Packet.HELLO && !p.name.isEmpty()) {
+            if ((p.type == Packet.BYE || p.type == Packet.HELLO && !p.name.isEmpty()) && p.time >= who.told) { // greetings may overtake each other
+                who.told = p.time;
                 boolean ears = p.type == Packet.HELLO && p.voice[0] == 1;
                 news |= ears != who.ears;
                 who.ears = ears;
