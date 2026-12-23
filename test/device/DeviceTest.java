@@ -97,6 +97,11 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.alone);
             check(radio().hearth.name.equals("Ana") && radio().hearth.animal == 3, "name and animal");
         });
+        test("alone-first", () -> {
+            open();
+            sees(R.string.alone);
+            sees(R.string.invite);
+        });
         test("invite-qr", () -> {
             luna = new Pal(dir("luna"), "Luna", AT, invitation(null));
             until("Luna is in", () -> luna.h.me != 0 && radio().hearth.others().size() == 1);
@@ -104,12 +109,51 @@ public final class DeviceTest extends Instrumentation {
             ben = new Pal(dir("ben"), "Ben", AT, invitation(null));
             until("Ben is in, and knows Luna", () -> ben.h.others().size() == 2 && luna.h.others().size() == 2 && ben.h.peers.ready(luna.h.peers.me));
         });
+        test("family-first", () -> {
+            open();
+            sees(R.string.everybody);
+            sees(R.string.write);
+        });
+        test("chat-back", () -> {
+            click(R.string.navigate_back);
+            sees(R.string.more);
+            click(R.string.messages);
+            sees(R.string.write);
+            back();
+            sees(R.string.more);
+        });
+        test("unread-badge", () -> {
+            android.content.res.Configuration config = new android.content.res.Configuration(app.getResources().getConfiguration());
+            config.fontScale = 2f;
+            config.screenWidthDp = 320;
+            android.content.Context narrow = app.createConfigurationContext(config);
+            runOnMainSync(() -> {
+                RoundButton.Badge badge = new RoundButton.Badge(narrow);
+                int side = Math.round(32 * narrow.getResources().getDisplayMetrics().density);
+                badge.layout(0, 0, side, side);
+                for (int n : new int[]{1, 12, 100}) {
+                    badge.show(n);
+                    Bitmap image = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+                    badge.draw(new android.graphics.Canvas(image));
+                    check(badge.label.equals(n > 99 ? "99+" : Integer.toString(n)), "badge label");
+                    check(narrow.getString(R.string.unread_badge, n).contentEquals(badge.getContentDescription()), "full count spoken");
+                    boolean ink = false;
+                    for (int y = 0; y < side; y++) for (int x = 0; x < side; x++)
+                        if (image.getPixel(x, y) == 0xFF2B2230) {
+                            ink = true;
+                            check(Math.hypot(x - side/2f, y - side/2f) < side*.49, "digits fit");
+                        }
+                    check(ink, "digits drawn");
+                }
+            });
+        });
         test("text-everybody", () -> {
             chat();
             type(R.string.write, "hola familia");
             click(R.string.send);
             until("it reaches both", () -> luna.texts().contains("hola familia") && ben.texts().contains("hola familia"));
             sees(R.string.reached_all);
+            if (Build.VERSION.SDK_INT >= 30) previews();
             click(R.string.im_ok);
             until("the quick answer too", () -> ben.texts().contains(app.getString(R.string.im_ok)));
         });
@@ -131,13 +175,26 @@ public final class DeviceTest extends Instrumentation {
             type(R.string.write, "solo para ti");
             click(R.string.send);
             until("Luna reads it", () -> luna.texts().contains("solo para ti"));
+            home();
             away();
             luna.h.write("secreto", Collections.singleton(radio().hearth.me));
             until("a notification", () -> notified(2).contains(app.getString(R.string.private_note)));
             check(!notified(2).contains("secreto"), "private words stay out of the notification");
             Thread.sleep(3000);
             check(!ben.texts().contains("solo para ti") && !ben.texts().contains("secreto"), "Ben sees nothing");
-            open();
+        });
+        test("private-notification", () -> {
+            android.app.PendingIntent tap = null;
+            for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
+                if (n.getId() == 2) tap = n.getNotification().contentIntent;
+            check(tap != null, "notification opens a conversation");
+            app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            until("activity visible", () -> Radio.screen);
+            home();
+            tap.send();
+            sees("secreto");
+            sees("solo para ti");
+            check(find("hola familia") == null, "only the private conversation");
         });
         test("talk", () -> {
             home();
@@ -204,6 +261,7 @@ public final class DeviceTest extends Instrumentation {
             until("it rings", () -> notified(3).contains("Luna"));
             check(radio().speaking == null, "but stays silent");
             open();
+            home();
             click(R.string.listen);
             until("what was said is played", () -> radio().speaking != null);
             until("to the end", () -> radio().speaking == null);
@@ -480,6 +538,7 @@ public final class DeviceTest extends Instrumentation {
             until("it is on", () -> Vault.prefs(app).getBoolean("blue", false));
             Thread.sleep(4000);
             open();
+            home();
             click(R.string.more);
             click(R.string.blue_off);
             until("it is off", () -> !Vault.prefs(app).getBoolean("blue", true) && !radio().blueOn());
@@ -661,6 +720,7 @@ public final class DeviceTest extends Instrumentation {
             ben.close();
         });
         test("scan-photo", () -> {
+            home();
             click(R.string.more);
             click(R.string.leave);
             click(R.string.leave);
@@ -842,6 +902,44 @@ public final class DeviceTest extends Instrumentation {
     }
 
     // ---------------------------------------------------------------- the screen
+
+    // Temporary review images: only the app view in the synthetic family test.
+    @SuppressWarnings("deprecation")
+    private void previews() throws Exception {
+        android.content.res.Resources res = screen.getResources();
+        android.content.res.Configuration original = new android.content.res.Configuration(res.getConfiguration());
+        java.lang.reflect.Method chat = MainActivity.class.getDeclaredMethod("messages", java.util.Set.class);
+        chat.setAccessible(true);
+        for (String lang : new String[]{"en", "es", ""}) {
+            android.content.res.Configuration cfg = new android.content.res.Configuration(original);
+            if (!lang.isEmpty()) cfg.setLocale(new java.util.Locale(lang));
+            runOnMainSync(() -> {
+                res.updateConfiguration(cfg, res.getDisplayMetrics());
+                try { chat.invoke(screen, Hearth.nobody()); }
+                catch (Exception e) { throw new IllegalStateException(e); }
+            });
+            waitForIdleSync();
+            Thread.sleep(500);
+            if (lang.isEmpty()) break;
+            Bitmap[] bitmap = new Bitmap[1];
+            runOnMainSync(() -> {
+                View v = screen.findViewById(android.R.id.content);
+                float scale = 480f / v.getWidth();
+                bitmap[0] = Bitmap.createBitmap(480, Math.round(v.getHeight()*scale), Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas c = new android.graphics.Canvas(bitmap[0]);
+                c.scale(scale, scale);
+                v.draw(c);
+            });
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bitmap[0].compress(Bitmap.CompressFormat.JPEG, 90, out);
+            String data = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+            for (int i = 0; i < data.length(); i += 2500) {
+                Bundle part = new Bundle();
+                part.putString("stream", "preview-" + lang + " " + data.substring(i, Math.min(i+2500, data.length())) + "\n");
+                sendStatus(0, part);
+            }
+        }
+    }
 
     private void open() throws Exception {
         screen = startActivitySync(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));

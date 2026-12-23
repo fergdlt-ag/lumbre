@@ -175,4 +175,6 @@
         <item>Within reach over the same Wi-Fi</item>
         <item>Within reach over the internet</item>
     </string-array>
+    <string name="navigate_back">Back</string>
+    <string name="unread_badge">Unread messages: %1$d</string>
 </resources>

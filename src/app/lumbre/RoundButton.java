@@ -11,6 +11,61 @@ import java.util.function.Consumer;
 
 /** The controls: a small loudspeaker to listen, a big red microphone to talk while held, and a small camera. */
 final class RoundButton extends View {
+    static final class Back extends View {
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Back(Context c, OnClickListener tap) {
+            super(c);
+            setContentDescription(c.getString(R.string.navigate_back));
+            setOnClickListener(tap);
+            setFocusable(true);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float u = Math.min(getWidth(), getHeight()) / 48f;
+            ink.setColor(0xFF17384A);
+            c.drawCircle(24*u, 24*u, 21*u, ink);
+            ink.setColor(FireView.CREAM);
+            ink.setStrokeCap(Paint.Cap.ROUND);
+            ink.setStrokeWidth(3*u);
+            c.drawLine(13*u, 24*u, 35*u, 24*u, ink);
+            c.drawLine(13*u, 24*u, 23*u, 14*u, ink);
+            c.drawLine(13*u, 24*u, 23*u, 34*u, ink);
+        }
+    }
+
+    static final class Badge extends View {
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int count = -1;
+        String label;
+
+        Badge(Context c) {
+            super(c);
+            ink.setTextAlign(Paint.Align.CENTER);
+            ink.setFakeBoldText(true);
+            show(0);
+        }
+
+        void show(int n) {
+            if (n == count) return;
+            count = n;
+            label = n > 99 ? "99+" : Integer.toString(n);
+            setVisibility(n > 0 ? VISIBLE : GONE);
+            setContentDescription(getContext().getString(R.string.unread_badge, n));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float x = getWidth()/2f, y = getHeight()/2f, r = Math.min(x, y);
+            ink.setColor(0xFFFFD08A);
+            c.drawCircle(x, y, r, ink);
+            ink.setColor(0xFF2B2230);
+            ink.setTextSize(r);
+            ink.setTextSize(r * Math.min(1f, 1.55f*r / ink.measureText(label)));
+            c.drawText(label, x, y - (ink.ascent() + ink.descent())/2, ink);
+        }
+    }
+
     boolean on;
     Consumer<Boolean> onChange = b -> { };
 

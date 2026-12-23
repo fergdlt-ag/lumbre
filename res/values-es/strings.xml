@@ -174,4 +174,6 @@
         <item>Se puede llegar por la misma Wi-Fi</item>
         <item>Se puede llegar por internet</item>
     </string-array>
+    <string name="navigate_back">Volver</string>
+    <string name="unread_badge">Mensajes sin leer: %1$d</string>
 </resources>

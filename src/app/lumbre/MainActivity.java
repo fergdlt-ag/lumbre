@@ -48,6 +48,10 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private FireView fire;
     private ScanView scan;
+    private Long pendingChat;
+    private boolean returnChat, restoreChat;
+    private FireView backdrop;
+    private RoundButton.Badge badge;
     private Button replay, first, more, warning;
     private RoundButton speaker, mic;
     private LinearLayout chat;
@@ -73,8 +77,18 @@ public final class MainActivity extends Activity {
         if (b == null) film().delete();
         if (b != null && b.getIntArray("chosen") != null) for (int p : b.getIntArray("chosen")) chosen.add(p);
         if (Vault.load(this) == null) welcome();
-        else home();
-        if (b == null) obey(getIntent());
+        else {
+            home();
+            if (b != null) {
+                restoreChat = b.getBoolean("chat");
+                if (b.containsKey("pending")) pendingChat = b.getLong("pending");
+            } else {
+                String action = getIntent().getAction();
+                if (!prefs.getBoolean("off", false) && (action == null || Intent.ACTION_MAIN.equals(action) || "open".equals(action)))
+                    pendingChat = 0L;
+                obey(getIntent());
+            }
+        }
     }
 
     /** If Android closes us while the gallery is open, a photo for one person must not end up with everybody. */
@@ -85,6 +99,8 @@ public final class MainActivity extends Activity {
         int n = 0;
         for (int p : chosen) all[n++] = p;
         b.putIntArray("chosen", all);
+        b.putBoolean("chat", chat != null || viewing && returnChat || restoreChat);
+        if (pendingChat != null) b.putLong("pending", pendingChat);
     }
 
     /** Only our own notifications know this word, so no other app can give us orders. */
@@ -99,7 +115,11 @@ public final class MainActivity extends Activity {
     private void obey(Intent i) {
         String a = String.valueOf(i.getAction());
         if (Vault.load(this) == null || !pass(this).equals(i.getStringExtra("pass"))) return;
-        if (a.startsWith("notes ")) open(Long.parseLong(a.substring(6)));
+        if (a.startsWith("notes ")) {
+            pendingChat = Long.parseLong(a.substring(6));
+            restoreChat = false;
+            refresh();
+        }
         else if (a.equals("review") && Radio.on != null && Radio.on.hearth.admin()) review();
         else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
     }
@@ -131,7 +151,7 @@ public final class MainActivity extends Activity {
             Radio.on.visible(false);
         }
         if (scan != null) welcome();
-        if (camera != null || player != null) messages(chosen); // let go of the camera and the sound
+        if (camera != null || player != null) returnFromMedia(); // let go of the camera and the sound
         super.onPause();
     }
 
@@ -142,7 +162,7 @@ public final class MainActivity extends Activity {
         else if (naming) welcome();
         else if (viewing) {
             film().delete();
-            messages(chosen);
+            returnFromMedia();
         }
         else if (inviting || chat != null) home();
         else super.onBackPressed();
@@ -150,7 +170,29 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- 1. welcome, and who are you
 
+    private void returnFromMedia() {
+        if (returnChat && Radio.on != null) messages(chosen);
+        else home();
+    }
+
+    private View backArrow() {
+        View arrow = new RoundButton.Back(this, v -> onBackPressed());
+        arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        return arrow;
+    }
+
+    private void overlayArrow(FrameLayout root) {
+        View arrow = backArrow();
+        root.addView(arrow, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.LEFT));
+        arrow.setOnApplyWindowInsetsListener((v, i) -> {
+            v.setTranslationX(dp(8) + i.getSystemWindowInsetLeft());
+            v.setTranslationY(dp(8) + i.getSystemWindowInsetTop());
+            return i;
+        });
+    }
+
     private void leaveAll() {
+        backdrop = null;
         closeScan();
         if (camera != null) camera.close();
         camera = null;
@@ -290,14 +332,23 @@ public final class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, dp(46), 1);
         third.setMargins(dp(4), 0, dp(4), 0);
-        row.addView(first = quiet(R.string.invite, v -> {
+        FrameLayout inbox = new FrameLayout(this);
+        inbox.addView(first = quiet(R.string.invite, v -> {
             Radio r = Radio.on;
             if (r == null) return;
             if (r.hearth.me == 0) startOver();
             else if (r.hearth.others().isEmpty()) invite(0);
             else if (chosen.isEmpty()) pick();
             else messages(chosen);
-        }), third);
+        }), new FrameLayout.LayoutParams(FILL, dp(46), Gravity.BOTTOM));
+        first.setPadding(dp(3), 0, dp(3), 0);
+        first.setMaxLines(1);
+        first.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+        inbox.addView(badge = new RoundButton.Badge(this), new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP | Gravity.RIGHT));
+        row.setGravity(Gravity.BOTTOM);
+        LinearLayout.LayoutParams corner = new LinearLayout.LayoutParams(0, dp(70), 1);
+        corner.setMargins(dp(4), 0, dp(4), 0);
+        row.addView(inbox, corner);
         row.addView(replay = quiet(R.string.replay, v -> {
             audible();
             if (Radio.on != null) Radio.on.replay();
@@ -393,7 +444,7 @@ public final class MainActivity extends Activity {
     }
 
     private void open(long circle) {
-        if (Radio.on == null || circle == 0) messages(Hearth.nobody());
+        if (circle == 0) messages(Hearth.nobody());
         else for (Item i : Radio.on.hearth.circles()) if (i.circle() == circle) messages(partners(i));
     }
 
@@ -415,6 +466,16 @@ public final class MainActivity extends Activity {
             over(r);
             return;
         }
+        if (h != null && (pendingChat != null || restoreChat)) {
+            Long target = pendingChat;
+            pendingChat = null;
+            restoreChat = false;
+            if (h.me != 0 && !h.others().isEmpty()) {
+                if (target == null) messages(chosen);
+                else open(target);
+                if (chat != null) return;
+            }
+        }
         if (inviting && r != null && r.entries > entries) {
             Toast.makeText(this, getString(R.string.joined, r.entered), Toast.LENGTH_LONG).show();
             home();
@@ -425,9 +486,19 @@ public final class MainActivity extends Activity {
             speaker.show(ears, getString(ears ? R.string.rest : R.string.listen));
             mic.show(talk, getString(talk ? R.string.talking : R.string.hold));
         }
-        if (chat != null) drawChat();
+        if (chat != null) {
+            if (h == null || h.me == 0 || h.others().isEmpty() || chosen.stream().anyMatch(id -> h.tribe.get(id) == null || h.tribe.get(id).gone)) {
+                home();
+                return;
+            }
+            backdrop.listening = r.listening;
+            backdrop.invalidate();
+            drawChat();
+            if (!h.doubts().isEmpty()) ask(h);
+        }
         if (fire == null) return;
         fire.seats.clear();
+        if (r == null || h.me == 0) badge.show(0);
         String title, detail;
         if (r == null) {
             seat(0, prefs.getString("name", ""), animal, false, false);
@@ -453,7 +524,8 @@ public final class MainActivity extends Activity {
             }
             int fresh = h.fresh();
             boolean alone = others.isEmpty(), missed = who != 0 && r.speaking == null;
-            first.setText(alone ? getString(R.string.invite) : getString(R.string.messages) + (fresh > 0 ? " (" + fresh + ")" : ""));
+            first.setText(alone ? R.string.invite : R.string.messages);
+            badge.show(alone ? 0 : fresh);
             title = r.recording ? getString(R.string.talking) : who != 0 ? getString(now.item.family ? R.string.speaks : R.string.speaks_private, r.called(who))
                     : !chosen.isEmpty() ? getString(R.string.only_for, names(chosen))
                     : getString(alone ? R.string.alone : r.listening ? R.string.listening : R.string.resting);
@@ -883,10 +955,13 @@ public final class MainActivity extends Activity {
         box.setPadding(dp(16), dp(8), dp(16), 0);
         box.setBackgroundColor(DEEP);
         EditText f = field(getString(R.string.your_name), prefs.getString("name", ""));
+        AlertDialog.Builder rename = new AlertDialog.Builder(this);
+        RoundButton.Back arrow = new RoundButton.Back(this, v -> { });
+        box.addView(arrow, new LinearLayout.LayoutParams(dp(48), dp(48)));
         box.addView(animals(), centered());
         box.addView(f, wide(0));
         box.addView(new View(this), wide(16));
-        new AlertDialog.Builder(this).setView(box)
+        AlertDialog dialog = rename.setView(box)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
                     if (!introduce(f) || Radio.on == null) return;
@@ -895,6 +970,7 @@ public final class MainActivity extends Activity {
                     Radio.on.later(Radio.on.hearth::hello, 0);
                     refresh();
                 }).show();
+        arrow.setOnClickListener(v -> dialog.cancel());
     }
 
     // ---------------------------------------------------------------- 5. the messages
@@ -911,8 +987,8 @@ public final class MainActivity extends Activity {
         drawn = "";
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(DEEP);
-        root.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.setBackgroundColor(0xAB081B2A);
+        root.setPadding(dp(8), dp(8), dp(8), dp(4));
         TextView head = words(R.string.everybody, 24, true);
         if (!people.isEmpty()) head.setText(names(people));
         EditText find = field(getString(R.string.search), "");
@@ -932,6 +1008,10 @@ public final class MainActivity extends Activity {
         });
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER);
+        top.addView(backArrow());
+        head.setMaxLines(2);
+        head.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
         top.addView(head, new LinearLayout.LayoutParams(0, WRAP, 1));
         Button look = quiet(R.string.search, v -> {
             boolean open = find.getVisibility() == View.VISIBLE;
@@ -939,7 +1019,8 @@ public final class MainActivity extends Activity {
             find.setVisibility(open ? View.GONE : View.VISIBLE);
             if (!open) find.requestFocus();
         });
-        top.addView(look, new LinearLayout.LayoutParams(WRAP, dp(46)));
+        look.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+        top.addView(look, new LinearLayout.LayoutParams(dp(90), dp(48)));
         root.addView(top);
         root.addView(find, wide(8));
 
@@ -954,6 +1035,8 @@ public final class MainActivity extends Activity {
             Button b = quiet(text, v -> post(getString(text)));
             LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, dp(52), 1);
             third.setMargins(dp(3), dp(8), dp(3), dp(8));
+            b.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+            b.setPadding(dp(3), 0, dp(3), 0);
             quick.addView(b, third);
         }
         root.addView(quick);
@@ -972,7 +1055,17 @@ public final class MainActivity extends Activity {
         }), end);
         root.addView(line);
         root.addView(controls());
-        show(root, root);
+        FrameLayout layers = new FrameLayout(this);
+        backdrop = new FireView(this);
+        backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        layers.addView(backdrop, new FrameLayout.LayoutParams(FILL, FILL));
+        layers.addView(root, new FrameLayout.LayoutParams(FILL, FILL));
+        FireView fireBehind = backdrop;
+        line.addOnLayoutChangeListener((v, l, t, right, bottom, a, b, c, d) -> {
+            fireBehind.foot = Math.min(layers.getHeight()/2, layers.getHeight() - t + dp(68));
+            fireBehind.invalidate();
+        });
+        show(layers, root);
         refresh();
     }
 
@@ -984,6 +1077,7 @@ public final class MainActivity extends Activity {
 
     /** Tap for a photo, hold for a video. Nothing is sent before the person has seen it. */
     private void camera() {
+        returnChat = chat != null;
         if (Radio.on == null || Radio.on.hearth.me == 0) return;
         if (!allowed(Manifest.permission.CAMERA) || !allowed(Manifest.permission.RECORD_AUDIO)) {
             requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 5);
@@ -1039,6 +1133,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(0xFF000000);
         root.addView(cam, new FrameLayout.LayoutParams(FILL, FILL));
         root.addView(foot, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
+        overlayArrow(root);
         show(root, foot);
     }
 
@@ -1126,12 +1221,12 @@ public final class MainActivity extends Activity {
         foot.addView(who);
         foot.addView(button(R.string.send, true, v -> {
             sending = to;
-            messages(to);
+            returnFromMedia();
             send.run();
         }), wide(8));
         foot.addView(button(R.string.discard, false, v -> {
             drop.run();
-            messages(to);
+            returnFromMedia();
         }), wide(8));
         full(b, foot);
     }
@@ -1145,6 +1240,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(DEEP);
         root.addView(v, new LinearLayout.LayoutParams(FILL, 0, 1));
         root.addView(foot);
+        root.addView(backArrow(), 0);
         show(root, root);
     }
 
@@ -1162,6 +1258,7 @@ public final class MainActivity extends Activity {
                 }
                 leaveAll();
                 viewing = true;
+                returnChat = true;
                 LinearLayout foot = new LinearLayout(this);
                 foot.setPadding(dp(12), dp(12), dp(12), dp(12));
                 LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, WRAP, 1);
@@ -1188,6 +1285,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(DEEP);
         root.addView(stage, new LinearLayout.LayoutParams(FILL, 0, 1));
         root.addView(foot);
+        root.addView(backArrow(), 0);
         show(root, root);
         if (player == null) Loud.begin(getApplicationContext());
         android.media.MediaPlayer p = player = new android.media.MediaPlayer();
@@ -1262,12 +1360,19 @@ public final class MainActivity extends Activity {
         return Radio.on != null && Radio.on.hearth.write(text, new TreeSet<>(chosen));
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && chat != null) drawChat();
+    }
+
     private void drawChat() {
         Radio r = Radio.on;
         if (r == null || chat == null) return;
         Hearth h = r.hearth;
-        h.read(circle);
-        getSystemService(android.app.NotificationManager.class).cancel(2);
+        if (Radio.screen && hasWindowFocus() && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) {
+            h.read(circle);
+            if (h.fresh() == 0) getSystemService(android.app.NotificationManager.class).cancel(2);
+        }
         List<Item> all = h.circle(circle, search);
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
@@ -1303,7 +1408,7 @@ public final class MainActivity extends Activity {
         text.setTextColor(mine ? INK : FireView.CREAM);
         small.setText(under);
         small.setTextSize(13);
-        small.setTextColor(mine ? 0xCC2B2230 : 0xCCFFF1D6);
+        small.setTextColor(mine ? INK : FireView.CREAM);
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(dp(16), dp(10), dp(16), dp(10));
@@ -1363,6 +1468,7 @@ public final class MainActivity extends Activity {
         square.setMargins(0, dp(24), 0, dp(24));
 
         LinearLayout page = page();
+        page.addView(backArrow());
         TextView title = words(R.string.invite_title, 28, true);
         if (person != 0) title.setText(getString(R.string.back_title, r.called(person)));
         page.addView(title);
@@ -1396,6 +1502,7 @@ public final class MainActivity extends Activity {
         foot.addView(hint);
         foot.addView(button(R.string.scan_photo, false, v -> startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 2)));
         root.addView(foot, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
+        overlayArrow(root);
         show(root, foot);
     }
 
@@ -1452,7 +1559,7 @@ public final class MainActivity extends Activity {
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         int l = inner.getPaddingLeft(), t = inner.getPaddingTop(), r = inner.getPaddingRight(), b = inner.getPaddingBottom();
-        boolean bottomOnly = root != inner && !(root instanceof ScrollView);
+        boolean bottomOnly = root != inner && !(root instanceof ScrollView) && backdrop == null;
         root.setOnApplyWindowInsetsListener((v, i) -> {
             inner.setPadding(l, t + (bottomOnly ? 0 : i.getSystemWindowInsetTop()), r, b + i.getSystemWindowInsetBottom());
             return i;
