@@ -20,7 +20,7 @@ Every message is born with its list of people, and that list never changes: whoe
 (videos up to 30 MB). You see it, and whom it is for, before it goes. Photos arrive by themselves; videos only over Wi-Fi, or when you tap them.
 The place where they were taken, which phones like to write inside, is removed.
 
-**Memory.** Voice and videos are kept for a month, words and photos until each one deletes them. Everything lives only on the phones of the people it was for.
+**Memory.** Voice and videos are kept for a month, words and photos until the author deletes them. Long press your own message to request deletion for everyone. Older or modified apps and saved copies can keep it. A deletion marker stays for the life of the conversation because history has no expiry. Everything lives only on the phones of the people it was for.
 A phone that was off gets what it missed later, from any relative who has it.
 
 **Light on the battery.** Without coverage, the phone does not try: it waits for Android to say that there is a network.

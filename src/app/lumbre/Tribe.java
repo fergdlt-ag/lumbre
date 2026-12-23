@@ -22,6 +22,7 @@ final class Tribe {
         long seen;              // not part of the list, just what we notice. 0 after a goodbye
         long heard;             // the last sign of life, whatever it was
         boolean ears;           // they are listening: what we say sounds there at once
+        long told;              // when they said so, by their clock
 
         boolean awake(long now) {
             return now - seen < 30 * 60_000;
@@ -64,6 +65,7 @@ final class Tribe {
             n.seen = n.device == o.device ? o.seen : 0;
             n.heard = n.device == o.device ? o.heard : 0;
             n.ears = n.device == o.device && o.ears;
+            n.told = n.device == o.device ? o.told : 0;
             if (!o.name.isEmpty()) { // names come fresh from their owners
                 n.name = o.name;
                 n.animal = o.animal;
