@@ -498,6 +498,7 @@ final class Hearth {
         byte[] sealed = crypt(true, i.key, n, audio);
         voices.put(i.voice, n, sealed, world.now());
         world.send(spoken(i.voice, n, sealed), stream, n, current());
+        if (n == 2 || n == 8) for (Note e : mail.all()) if (e.item == i.id) send(e); // without the key nobody hears it live, so it goes again
     }
 
     synchronized void over(Item i, int n, byte[] stream) {

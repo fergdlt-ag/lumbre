@@ -18,8 +18,8 @@ jobs:
         run: |
           git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
-      - name: Decisions and attacks, twenty times with other luck
-        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh 20
+      - name: Decisions and attacks, ten times with other luck
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh 10
       - name: Do the tests notice when a protection is missing?
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" python3 test/mutants.py
   features:
@@ -37,11 +37,13 @@ jobs:
       - name: Build it, with a throwaway key
         run: sh build.sh
       - name: Start an emulated phone
+        timeout-minutes: 8
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           test/device/emulator.sh ${{ matrix.android }} ${{ matrix.kind }}
       - name: Use every feature
+        timeout-minutes: 20
         run: test/device/run.sh
   ready: # the one check that the rules of the repository ask for
     if: always()

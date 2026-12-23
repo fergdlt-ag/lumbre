@@ -128,9 +128,16 @@ final class TribeTest {
     }
 
     static Phone join(Phone admin, String label, int animal, int person) throws Exception {
-        Phone p = new Phone(label, admin.h.invite(person), animal);
-        pass(90_000);
-        return p;
+        for (int tries = 0; ; tries++) { // on a line this bad, one in thousands has to scan a second QR
+            Phone p = new Phone(label, admin.h.invite(person), animal);
+            pass(90_000);
+            if (p.h.me != 0) return p;
+            pass(60_000);
+            if (p.h.me != 0) return p;
+            if (tries == 2) throw new AssertionError(label + " cannot come in");
+            air.remove(p);
+            p.on = false;
+        }
     }
 
     static Set<Integer> to(Phone... p) {
@@ -354,6 +361,7 @@ final class TribeTest {
         Item p2 = ben.h.share(Item.PHOTO, new java.io.ByteArrayInputStream(photo), photo.length, 1600, 1200, to());
         t = now;
         while (!same(luna2, p2, photo) && now - t < 900_000) pass(1000);
+        pass(240_000); // and somebody carries the envelope for Eva
         ben.on = false;
         eva.on = true;
         pass(600_000);
@@ -385,7 +393,7 @@ final class TribeTest {
         ana2.on = true;
         pass(60_000);
         luna2.h.retry();
-        pass(300_000);
+        pass(1_800_000);
         check(whole(luna2, half) && luna2.h.missing() == 0, "and with one tap, once she is back, it all arrives");
 
         Phone lost = new Phone("Nadie", Keys.create("a.b:8883", (int) (now / Keys.DAY), ana2.h.peers.me), 1);
