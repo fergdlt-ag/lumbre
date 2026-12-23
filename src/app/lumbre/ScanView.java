@@ -10,23 +10,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-/**
- * The camera, looking for an invitation. It examines the very picture that is on the screen, a few times a second: some
- * phones never deliver pictures in any other way, and what the person sees is what Lumbre sees. Nothing is kept.
- */
-@SuppressWarnings("deprecation") // the old camera API does this in 40 lines instead of 300
+/** Reads the preview texture in memory, one frame at a time. */
+@SuppressWarnings("deprecation")
 final class ScanView extends TextureView implements TextureView.SurfaceTextureListener {
     Runnable onOld = () -> { };  // an invitation of another version of Lumbre
     Runnable onSlow = () -> { }; // ten seconds, and nothing yet
-    int looks;                   // how many pictures have been examined
+    volatile int looks;                   // how many pictures have been examined
 
     private final Consumer<Keys> found;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private Camera camera;
-    private Bitmap picture;
-    private int[] pixels;
-    private byte[] grey;
-    private boolean steady;
+    private Session session;
 
     ScanView(Context c, Consumer<Keys> found) {
         super(c);
@@ -36,6 +29,8 @@ final class ScanView extends TextureView implements TextureView.SurfaceTextureLi
 
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) {
+        close();
+        looks = 0;
         try {
             int back = 0;
             Camera.CameraInfo info = new Camera.CameraInfo();
@@ -53,7 +48,7 @@ final class ScanView extends TextureView implements TextureView.SurfaceTextureLi
             p.setPreviewSize(size.width, size.height);
             List<String> focus = p.getSupportedFocusModes();
             String always = Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE;
-            steady = focus == null || focus.contains(always) || !focus.contains(Camera.Parameters.FOCUS_MODE_AUTO);
+            boolean steady = focus == null || focus.contains(always) || !focus.contains(Camera.Parameters.FOCUS_MODE_AUTO);
             if (focus != null && focus.contains(always)) p.setFocusMode(always);
             else if (!steady) p.setFocusMode(Camera.Parameters.FOCUS_MODE_AUTO);
             camera.setParameters(p);
@@ -63,42 +58,67 @@ final class ScanView extends TextureView implements TextureView.SurfaceTextureLi
             float fill = Math.max(w / (float) wide, h / (float) tall);
             setScaleX(wide * fill / w);                          // fill the screen without stretching
             setScaleY(tall * fill / h);
-            picture = Bitmap.createBitmap(wide, tall, Bitmap.Config.ARGB_8888);
-            pixels = new int[wide * tall];
-            grey = new byte[wide * tall];
             camera.setPreviewTexture(s);
             camera.startPreview();
-            postDelayed(this::look, 300);
-            postDelayed(() -> {
-                if (camera != null) onSlow.run();
-            }, 10_000);
+            session = new Session(wide, tall, steady);
+            postDelayed(session, 300);
+            postDelayed(session.slow, 10_000);
         } catch (java.io.IOException | RuntimeException e) {
             android.util.Log.w("lumbre", "camera", e);
             close();
         }
     }
 
-    private void look() {
-        if (camera == null) return;
-        if (!steady && looks % 12 == 0) try {
-            camera.autoFocus((yes, c) -> { });
-        } catch (RuntimeException e) {
-            // It is still busy with the last time.
+    // A surface may disappear during decode and return on this same view.
+    // The old worker keeps its own buffers until it finishes.
+    private final class Session implements Runnable {
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        final Bitmap picture;
+        final int[] pixels;
+        final byte[] grey;
+        final boolean steady;
+        final Runnable slow = () -> {
+            if (session == this) onSlow.run();
+        };
+
+        Session(int w, int h, boolean steady) {
+            picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            pixels = new int[w * h];
+            grey = new byte[w * h];
+            this.steady = steady;
         }
-        getBitmap(picture);
-        worker.execute(() -> {
+
+        @Override
+        public void run() {
+            if (session != this) return;
+            if (!steady && looks % 12 == 0) try {
+                camera.autoFocus((yes, c) -> { });
+            } catch (RuntimeException e) {
+                // It is still busy with the last time.
+            }
+            if (!isAvailable()) return;
+            try {
+                getBitmap(picture);
+            } catch (IllegalStateException e) {
+                postDelayed(this, 80);
+                return;
+            }
+            worker.execute(this::decode);
+        }
+
+        private void decode() {
             byte[] raw = null;
             try {
                 int w = picture.getWidth(), h = picture.getHeight();
                 picture.getPixels(pixels, 0, w, 0, 0, w, h);
                 raw = Qr.read(Pictures.grey(pixels, grey), w, w, h);
             } catch (RuntimeException e) {
-                android.util.Log.w("lumbre", "scan", e); // the next picture may do
+                android.util.Log.w("lumbre", "scan", e);
             }
             Keys k = Keys.fromBytes(raw);
             boolean old = k == null && Keys.ours(raw);
             post(() -> {
-                if (camera == null) return;
+                if (session != this) return;
                 looks++;
                 if (k != null) {
                     close();
@@ -106,17 +126,29 @@ final class ScanView extends TextureView implements TextureView.SurfaceTextureLi
                     return;
                 }
                 if (old) onOld.run();
-                postDelayed(this::look, 80);
+                postDelayed(this, 80);
             });
-        });
+        }
     }
 
     void close() {
-        worker.shutdown();
-        if (camera == null) return;
-        camera.stopPreview();
-        camera.release();
+        Session previous = session;
+        session = null;
+        if (previous != null) {
+            removeCallbacks(previous);
+            removeCallbacks(previous.slow);
+            previous.worker.shutdown();
+        }
+        Camera old = camera;
         camera = null;
+        if (old == null) return;
+        try {
+            old.stopPreview();
+        } catch (RuntimeException e) {
+            android.util.Log.w("lumbre", "stop preview", e);
+        } finally {
+            old.release();
+        }
     }
 
     @Override
