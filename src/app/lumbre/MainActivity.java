@@ -1549,7 +1549,10 @@ public final class MainActivity extends Activity {
             audible();
             r.play(i); // what there is of it
         });
+<<<<<<< HEAD
         if (text.getText().toString().startsWith("\u25b6")) text.setTextSize(24);
+=======
+>>>>>>> refs/remotes/origin/main
         if (mine) bubble.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.delete, (d, w) -> h.delete(i)).show();
