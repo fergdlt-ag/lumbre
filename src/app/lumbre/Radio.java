@@ -250,7 +250,7 @@ public final class Radio extends Service implements Hearth.World {
         sender.execute(relay::hurry);
         main.postDelayed(() -> { // a dead line shows up as an unanswered pulse
             if (on == this) sender.execute(relay::beat);
-        }, 5000);
+        }, 6000); // Relay allows five seconds for the answer
     }
 
     private void openLan() {

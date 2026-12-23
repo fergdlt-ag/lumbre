@@ -24,8 +24,8 @@ final class Broker {
 
     void serve(Socket s) {
         subs.put(s, ConcurrentHashMap.newKeySet());
-        try {
-            DataInputStream in = new DataInputStream(s.getInputStream());
+        try (Socket client = s) {
+            DataInputStream in = new DataInputStream(client.getInputStream());
             while (true) {
                 int type = in.readUnsignedByte(), size = 0, mul = 1, b;
                 do { b = in.readUnsignedByte(); size += (b & 127) * mul; mul *= 128; } while (b > 127);
@@ -44,17 +44,23 @@ final class Broker {
                 } else if (type == 0xC0) { if (!mute) reply(s, 0xD0, 0); }
                 else if (type == 0x30) {
                     String t = v.readUTF();
+                    ByteArrayOutputStream o = new ByteArrayOutputStream();
+                    o.write(type); int n = size; do { o.write(n > 127 ? n & 127 | 128 : n); n >>= 7; } while (n > 0);
+                    o.write(d);
+                    byte[] frame = o.toByteArray();
                     for (Map.Entry<Socket, Set<String>> e : subs.entrySet()) if (e.getValue().contains(t)) {
-                        ByteArrayOutputStream o = new ByteArrayOutputStream();
-                        o.write(type); int n = size; do { o.write(n > 127 ? n & 127 | 128 : n); n >>= 7; } while (n > 0);
-                        o.write(d);
-                        try { synchronized (e.getKey()) { e.getKey().getOutputStream().write(o.toByteArray()); } }
-                        catch (IOException gone) { e.getKey().close(); } // that one has left. Whoever is speaking stays
+                        Socket target = e.getKey();
+                        try {
+                            synchronized (target) { target.getOutputStream().write(frame); }
+                        } catch (IOException gone) {
+                            subs.remove(target);
+                            try { target.close(); } catch (IOException ignored) { }
+                        }
                     }
                 } else throw new IOException("type " + type);
             }
         } catch (IOException e) { if (String.valueOf(e.getMessage()).startsWith("bad")) e.printStackTrace(); }
-        finally { subs.remove(s); try { s.close(); } catch (IOException e) { /* already gone */ } }
+        finally { subs.remove(s); }
     }
 
     static void reply(Socket s, int type, int... rest) throws IOException {
