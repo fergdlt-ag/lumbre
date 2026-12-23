@@ -211,6 +211,27 @@ final class AttackTest {
         pass(600_000);
         check(between(ben, luna).contains("hola Ben") && between(luna, ben).contains("hola Luna"), "forged pieces of a key do not keep two people apart");
 
+        // The same without any luck: the forged half is always the first to arrive.
+        Peers one = new Peers(null), two = new Peers(null);
+        for (byte[] x : one.ask(two.me)) for (byte[] y : two.hear(x, now)) one.hear(y, now);
+        byte[] false1 = Keys.random(Kem.CIPHER);
+        int size = Packet.CHUNK - 26;
+        for (int n = 0; n * size < false1.length; n++)
+            one.hear(ByteBuffer.allocate(Packet.CHUNK).put((byte) 3).put((byte) n).putLong(two.me).putLong(one.me).putLong(Peers.id(false1))
+                    .put(Arrays.copyOfRange(false1, n * size, Math.min(false1.length, (n + 1) * size))).array(), now);
+        for (int round = 0; round < 20; round++) {
+            now += 3000;
+            Deque<byte[]> out = new ArrayDeque<>(one.ask(two.me));
+            out.addAll(two.ask(one.me));
+            while (!out.isEmpty()) {
+                byte[] x = out.poll();
+                now += 20;
+                out.addAll(one.hear(x, now));
+                out.addAll(two.hear(x, now));
+            }
+        }
+        check(one.ready(two.me) && two.ready(one.me), "not even when the forged one always comes first");
+
         // A phone dies at any moment of the exchange, with whatever it had written down until then.
         int moments = 0;
         for (boolean more = true; more; ) {
