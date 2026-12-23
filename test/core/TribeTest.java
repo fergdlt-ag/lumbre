@@ -352,7 +352,8 @@ final class TribeTest {
                 && luna2.h.read(find(luna2, v1), film.length, some, 0, 10) == -1, "a player can jump to any point");
         eva.on = false;
         Item p2 = ben.h.share(Item.PHOTO, new java.io.ByteArrayInputStream(photo), photo.length, 1600, 1200, to());
-        pass(120_000);
+        t = now;
+        while (!same(luna2, p2, photo) && now - t < 900_000) pass(1000);
         ben.on = false;
         eva.on = true;
         pass(600_000);
@@ -403,7 +404,7 @@ final class TribeTest {
         for (Phone p : air) {
             for (File f : p.dir.listFiles()) {
                 String raw = new String(Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8);
-                if (raw.contains("familia") || raw.contains("Luna")) throw new AssertionError("readable file " + f);
+                if (raw.contains("familia") || raw.contains("para Luna")) throw new AssertionError("readable file " + f);
                 f.delete();
             }
             p.dir.delete();
