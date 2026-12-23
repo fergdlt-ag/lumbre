@@ -10,7 +10,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-/** Reads the preview texture in memory, one frame at a time. */
+/**
+ * The camera, looking for an invitation. It examines the very picture that is on the screen, a few times a second: some
+ * phones never deliver pictures in any other way, and what the person sees is what Lumbre sees. Nothing is kept.
+ */
 @SuppressWarnings("deprecation")
 final class ScanView extends TextureView implements TextureView.SurfaceTextureListener {
     Runnable onOld = () -> { };  // an invitation of another version of Lumbre
