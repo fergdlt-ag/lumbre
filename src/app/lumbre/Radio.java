@@ -53,7 +53,9 @@ public final class Radio extends Service implements Hearth.World {
     private volatile Blue blue;
     private volatile boolean blocked;   // Bluetooth is off, or not allowed
     private final Reach reach = new Reach(SystemClock.elapsedRealtime());
-    private volatile Relay relay;
+    private final Map<String, Relay> relays = new java.util.concurrent.ConcurrentHashMap<>(); // one, or two while the family moves: see Server
+    private final Set<String> reached = java.util.concurrent.ConcurrentHashMap.newKeySet();    // those that answer now
+    private volatile long mute = SystemClock.elapsedRealtime(), glance; // none of our own places answers since then, or 0. Looking at the spare until
     private final Roads roads = new Roads();
     private Network network;
     private PowerManager.WakeLock wake;
@@ -106,24 +108,18 @@ public final class Radio extends Service implements Hearth.World {
         Loud.restore(this);
         hearth = new Hearth(this, Vault.disk(this), keys, p.getString("name", ""), p.getInt("animal", 0));
         if (!keys.isBlank() && hearth.holdsKeys()) Vault.save(this, keys = keys.blank()); // the secret lives on in the sealed files, and moves forward there
-        relay = new Relay(keys.relay, this::topics, x -> hear(x, relay), up -> {
-            linked = up;
-            reach.link(up, SystemClock.elapsedRealtime());
-            if (!up) wake.acquire(Reach.CALM + 3000);
-            else told = false;
-            main.postDelayed(this::look, (up ? Reach.STAY : Reach.CALM) + 500);
-            Hearth h = hearth;
-            h.online = up;
-            if (up) h.hello();
-            changed();
-        });
+        if (getSystemService(ConnectivityManager.class).getActiveNetwork() == null) covered = false;
+        tune();
         networks = new ConnectivityManager.NetworkCallback() {
             @Override
             public void onAvailable(Network n) {
-                if (network != null && !network.equals(n)) sender.execute(relay::reconnect); // Wi-Fi to mobile, or back
+                if (network != null && !network.equals(n)) sender.execute(() -> each(Relay::reconnect)); // Wi-Fi to mobile, or back
                 boolean back = network == null;
                 network = n;
-                sender.execute(() -> relay.network(true));
+                sender.execute(() -> {
+                    covered = true;
+                    each(r -> r.network(true));
+                });
                 openLan();
                 if (back) beat();
             }
@@ -131,12 +127,14 @@ public final class Radio extends Service implements Hearth.World {
             @Override
             public void onLost(Network n) {
                 network = null; // no coverage: hang up, and stop trying until Android finds some
-                sender.execute(() -> relay.network(false));
+                sender.execute(() -> {
+                    covered = false;
+                    each(r -> r.network(false));
+                });
                 openLan();
             }
         };
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks, main);
-        if (getSystemService(ConnectivityManager.class).getActiveNetwork() == null) relay.network(false);
         main.postDelayed(this::look, Reach.CALM + 500);
         if (screen) visible(true);
         else beat();
@@ -161,9 +159,9 @@ public final class Radio extends Service implements Hearth.World {
         work.getLooper().quitSafely();
         getSystemService(AlarmManager.class).cancel(beatIntent());
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
-        Relay r = relay;
         sender.execute(() -> {
-            r.close();
+            each(Relay::close);
+            relays.clear();
             if (lan != null) lan.close();
             if (blue != null) blue.close();
         });
@@ -219,7 +217,9 @@ public final class Radio extends Service implements Hearth.World {
     /** A light pulse every few minutes. Between pulses the phone is free to sleep. */
     private void beat() {
         wake.acquire(3000);
-        sender.execute(Keys.today() == topicsDay ? relay::beat : relay::reconnect); // new day, new meeting point
+        sender.execute(() -> each(Keys.today() == topicsDay ? Relay::beat : Relay::reconnect)); // new day, new meeting point
+        if (mute == 0 && beats % 3 == 0 && silent()) glance = SystemClock.elapsedRealtime() + 40_000; // the others may be waiting in the spare place
+        tune();
         boolean lost = reach.lost(SystemClock.elapsedRealtime());
         if (linked && silent()) { // they may be near and without coverage. A short look costs little
             reach.look(SystemClock.elapsedRealtime(), Reach.PEEK);
@@ -267,10 +267,93 @@ public final class Radio extends Service implements Hearth.World {
         openLan();
         beats = 0;
         beat();
-        sender.execute(relay::hurry);
+        sender.execute(() -> each(Relay::hurry));
         main.postDelayed(() -> { // a dead line shows up as an unanswered pulse
-            if (on == this) sender.execute(relay::beat);
+            if (on == this) sender.execute(() -> each(Relay::beat));
         }, 6000); // Relay allows five seconds for the answer
+    }
+
+    private boolean covered = true; // is there any network? Only for "sender"
+
+    private void each(java.util.function.Consumer<Relay> what) {
+        for (Relay r : relays.values()) what.accept(r);
+    }
+
+    /** Connects where the family meets now, and hangs up everywhere else. */
+    private void tune() {
+        sender.execute(() -> {
+            if (on != this) return;
+            Server s = hearth.server();
+            List<String> wanted = s.places();
+            long now = SystemClock.elapsedRealtime();
+            if (!s.spare().isEmpty() && covered && (mute > 0 && now - mute > 3 * 60_000 || now < glance)) wanted.add(s.spare());
+            for (String place : new ArrayList<>(relays.keySet())) if (!wanted.contains(place)) {
+                relays.remove(place).close();
+                answers(place, false);
+            }
+            for (String place : wanted) if (!relays.containsKey(place)) {
+                Relay[] r = {null};
+                r[0] = new Relay(place, this::topics, x -> hear(x, r[0]), up -> sender.execute(() -> {
+                    if (relays.get(place) == r[0]) answers(place, up);
+                }));
+                relays.put(place, r[0]);
+                if (!covered) r[0].network(false);
+            }
+        });
+    }
+
+    @Override
+    public void places() {
+        tune();
+    }
+
+    /** A server answers, or no longer does. We are connected while any of them does. */
+    private void answers(String place, boolean up) {
+        boolean before = !reached.isEmpty();
+        if (up) reached.add(place);
+        else reached.remove(place);
+        boolean after = !reached.isEmpty();
+        long now = SystemClock.elapsedRealtime();
+        boolean ours = false;
+        for (String p : hearth.server().places()) ours |= reached.contains(p);
+        if (ours) mute = 0;
+        else if (mute == 0) {
+            mute = now;
+            main.postDelayed(this::tune, 3 * 60_000 + 500);
+        }
+        if (before != after) {
+            linked = after;
+            reach.link(after, now);
+            if (!after) wake.acquire(Reach.CALM + 3000);
+            else told = false;
+            main.postDelayed(this::look, (after ? Reach.STAY : Reach.CALM) + 500);
+            hearth.online = after;
+        }
+        if (up) {
+            hearth.reached(place);
+            hearth.hello();
+        }
+        changed();
+    }
+
+    /** Moves the family, once the new place has answered. */
+    void move(String place, java.util.function.Consumer<Boolean> told) {
+        new Thread(() -> {
+            java.util.concurrent.CountDownLatch up = new java.util.concurrent.CountDownLatch(1);
+            Relay r = new Relay(place, this::topics, x -> { }, yes -> {
+                if (yes) up.countDown();
+            });
+            boolean works = false;
+            try {
+                works = up.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                // Then it does not.
+            }
+            r.close();
+            if (works) hearth.move(place);
+            boolean ok = works;
+            main.post(() -> told.accept(ok));
+        }, "move").start();
     }
 
     private void openLan() {
@@ -462,7 +545,7 @@ public final class Radio extends Service implements Hearth.World {
     @Override
     public void keys() {
         sender.execute(() -> {
-            if (relay != null) relay.reconnect(); // to listen at the new meeting points
+            each(Relay::reconnect); // to listen at the new meeting points
         });
         openBlue();
     }
@@ -475,14 +558,13 @@ public final class Radio extends Service implements Hearth.World {
             int day = (int) (p.time / Keys.DAY);
             Lan l = lan;
             Blue b = blue;
-            Relay r = relay;
             if (p.big() && !p.near) { // photos and videos take one road only
-                if (r != null) r.send(k.topic(day, p.voice), sealed);
+                each(r -> r.send(k.topic(day, p.voice), sealed));
                 return;
             }
             if (l != null) l.send(sealed);
             if (b != null) b.send(sealed, null);
-            if (r != null && !p.big()) r.send(k.topic(day), sealed);
+            if (!p.big()) each(r -> r.send(k.topic(day), sealed));
         });
     }
 
@@ -502,7 +584,7 @@ public final class Radio extends Service implements Hearth.World {
             if (on != this) return;
             for (Keys k : ring) if ((p = (key = k).open(sealed, now())) != null) break;
             if (p == null || p.member == hearth.peers.me) return;
-            int road = from == relay ? Roads.NET : from == lan ? Roads.WIFI : Roads.BLUE; // counts even if another road was quicker
+            int road = from instanceof Relay ? Roads.NET : from == lan ? Roads.WIFI : Roads.BLUE; // counts even if another road was quicker
             if (!p.big() && p.type != Packet.BYE && roads.heard(p.member, road, now())) changed();
             if (!gate.fresh(p.stream, p.seq, now())) return;
             wake.acquire(3000);
@@ -515,12 +597,12 @@ public final class Radio extends Service implements Hearth.World {
     /** Every phone is a bridge: from the internet to Bluetooth, from Bluetooth to more Bluetooth, and back. */
     private void passOn(byte[] sealed, Packet p, Keys key, Object from) {
         Blue b = blue;
-        if (b != null && !(p.big() && from == relay)) b.send(sealed, from);
-        if (!p.offline || p.big() || from == relay) return;
+        if (b != null && !(p.big() && from instanceof Relay)) b.send(sealed, from);
+        if (!p.offline || p.big() || from instanceof Relay) return;
         sender.execute(() -> {
             Lan l = lan;
             if (l != null && from != l) l.send(sealed);
-            relay.send(key.topic(p.day), sealed);
+            each(r -> r.send(key.topic(p.day), sealed));
         });
     }
 
@@ -538,7 +620,7 @@ public final class Radio extends Service implements Hearth.World {
         follows.removeIf(m -> java.util.Arrays.equals(m, media));
         if (yes) follows.add(media);
         Keys k = hearth.ring().get(0);
-        sender.execute(() -> relay.follow(k.topic(Math.max(Keys.today(), k.day), media), yes));
+        sender.execute(() -> each(r -> r.follow(k.topic(Math.max(Keys.today(), k.day), media), yes)));
     }
 
     @Override

@@ -11,6 +11,7 @@ final class TribeTest {
     static final long START = System.currentTimeMillis();
     static long now = START;
     static double loss = .2;
+    static final Set<String> dead = new HashSet<>(); // servers that answer nobody
     static final Random luck = new Random(3);
     static final PriorityQueue<Object[]> plans = new PriorityQueue<>((a, b) -> (long) a[0] != (long) b[0] ? Long.compare((long) a[0], (long) b[0]) : Long.compare((long) a[1], (long) b[1]));
     static long count, packets;
@@ -55,6 +56,25 @@ final class TribeTest {
 
         public void later(Runnable r, long ms) { plans.add(new Object[]{now + ms, count++, r}); }
 
+        final Set<String> gone = new HashSet<>(); // servers that this phone cannot reach
+
+        /** Where it is connected at this moment. The spare is only tried when nothing else answers. */
+        Set<String> at() {
+            Set<String> s = new HashSet<>();
+            if (h == null) s.add(first.relay);
+            else {
+                s.addAll(h.server().places());
+                s.removeAll(gone);
+                s.removeAll(dead);
+                if (s.isEmpty()) s.add(h.server().spare());
+            }
+            s.removeAll(gone);
+            s.removeAll(dead);
+            return s;
+        }
+
+        public void places() { later(() -> { if (on) for (String s : at()) h.reached(s); }, 2000); }
+
         public void keys() { }
 
         public void send(Packet p, byte[] stream, int seq, Keys key) {
@@ -62,7 +82,8 @@ final class TribeTest {
             if (!on) return;
             byte[] raw = p.pack();
             String where = topic(key);
-            for (Phone o : air) if (o != this && o.on && (!p.big() || o.follows.contains(Voices.name(p.voice))) && (can == null || can.contains(o.label)) && (o.can == null || o.can.contains(label)) && luck.nextDouble() >= loss) {
+            Set<String> here = at();
+            for (Phone o : air) if (o != this && o.on && !Collections.disjoint(here, o.at()) && (!p.big() || o.follows.contains(Voices.name(p.voice))) && (can == null || can.contains(o.label)) && (o.can == null || o.can.contains(label)) && luck.nextDouble() >= loss) {
                 packets++;
                 plans.add(new Object[]{now + 20 + luck.nextInt(60), count++, (Runnable) () -> o.receive(raw, where)});
             }
@@ -117,7 +138,7 @@ final class TribeTest {
         long end = now + ms;
         for (Phone p : air) {
             long at = now + luck.nextInt(3000);
-            for (; at < end; at += 60_000) plans.add(new Object[]{at, count++, (Runnable) () -> { if (p.on && p.h.me != 0) p.h.hello(); }});
+            for (; at < end; at += 60_000) plans.add(new Object[]{at, count++, (Runnable) () -> { if (p.on && p.h.me != 0) { for (String s : p.at()) p.h.reached(s); p.h.hello(); } }});
         }
         while (!plans.isEmpty() && (long) plans.peek()[0] <= end) {
             Object[] e = plans.poll();

@@ -19,7 +19,8 @@ M = [
 ('no envelope limit','Hearth.java',' || mail.pending(p.device) >= Mail.EACH',''),
 ('qr day','Keys.java',' || Math.abs((long) day - today()) > 4000',''),
 ('no maker rule','Hearth.java','if (!newer && !better) {','if (!newer) {'),
-('door leaks family','Hearth.java','        Keys door = first.door(today(), peers.me, ticket(person));','        Keys door = Keys.fromBytes(current().toBytes());'),
+('anybody moves the family','Hearth.java','else if (kind == SERVER && boss) {','else if (kind == SERVER) {'),
+('door leaks family','Hearth.java','        Keys door = first.door(today(), peers.me, ticket(person), server.now);','        Keys door = Keys.fromBytes(current().toBytes());'),
 ]
 
 SEED = str(time.time_ns())

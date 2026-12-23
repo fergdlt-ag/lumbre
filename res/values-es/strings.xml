@@ -194,4 +194,9 @@
         <item>Bluetooth siempre encendido (más batería)</item>
         <item>No usar Bluetooth</item>
     </string-array>
+    <string name="move">Cambiar de servidor</string>
+    <string name="move_help">La familia se encontrará ahí a partir de ahora. Nadie más tiene que hacer nada: cada móvil escucha en los dos sitios hasta que todos se hayan mudado.</string>
+    <string name="moving">La última mudanza no ha terminado: algún móvil tiene que venir todavía de %1$s.</string>
+    <string name="move_ok">Hecho. Los móviles se mudarán solos, también los que ahora están apagados.</string>
+    <string name="move_bad">Ese servidor no contesta. No ha cambiado nada.</string>
 </resources>

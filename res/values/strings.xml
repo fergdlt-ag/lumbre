@@ -195,4 +195,9 @@
         <item>Bluetooth always on (more battery)</item>
         <item>Never use Bluetooth</item>
     </string-array>
+    <string name="move">Move to another server</string>
+    <string name="move_help">The family will meet there from now on. Nobody else has to do anything: every phone listens in both places until all have moved.</string>
+    <string name="moving">The last move is not over: some phones still have to come from %1$s.</string>
+    <string name="move_ok">Done. The phones will move by themselves, also those that are off now.</string>
+    <string name="move_bad">That server does not answer. Nothing has changed.</string>
 </resources>

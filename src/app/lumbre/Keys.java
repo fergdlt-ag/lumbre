@@ -57,7 +57,7 @@ final class Keys {
     }
 
     /** What an admin shows to somebody who joins: a key for the door alone, which opens nothing of the family's. */
-    Keys door(int today, long me, byte[] ticket) {
+    Keys door(int today, long me, byte[] ticket, String relay) {
         return new Keys(today, random(32), me, ticket, relay);
     }
 

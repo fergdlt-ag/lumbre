@@ -108,6 +108,12 @@ It is a pipe, not a cloud: packets are sent as "deliver now or drop", and Lumbre
 The default, `broker.hivemq.com`, is a free public **test** server with no promise of staying up. For everyday use, run your own
 (Mosquitto on any small server, with TLS) and enter it under **Use my own relay** when starting the family.
 
+**Moving to another server.** An admin enters it in **More > Family > Move to another server**, and that is all that anybody has to do.
+Lumbre first checks that it answers. Every phone then listens in both places until all have moved, also one that was off for weeks or
+has an older version. Afterwards the old server stays as a spare, for a day when the new one does not answer.
+If a later version of Lumbre proposes another server than `broker.hivemq.com`, families who never chose their own follow by themselves.
+An address of your own, such as `relay.example.org`, is best: then the machine behind it can change and no phone notices.
+
 ## Supply chain
 
 - **In the app:** nothing from third parties. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
@@ -124,7 +130,7 @@ After changing the code on purpose, refresh the list:
 
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
-`Relay` internet · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
+`Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
 `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
 
 ## Licence

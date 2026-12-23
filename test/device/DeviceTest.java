@@ -551,6 +551,33 @@ public final class DeviceTest extends Instrumentation {
             until("all thirty digits", () -> words(root(), new StringBuilder()).replaceAll("\\s+", " ").contains(code.replaceAll("\\s+", " ")));
             click(android.R.string.ok);
         });
+        test("server-move", () -> {
+            home();
+            click(R.string.more);
+            click(R.string.family);
+            click(R.string.move);
+            type("host:port", "127.0.0.1:1");
+            click(android.R.string.ok);
+            sees(R.string.move_bad);
+            click(android.R.string.ok);
+            check(radio().hearth.server().number == 0 && radio().linked, "a server that does not answer changes nothing");
+            click(R.string.more);
+            click(R.string.family);
+            click(R.string.move);
+            type("host:port", "localhost:1883");
+            click(android.R.string.ok);
+            sees(R.string.move_ok);
+            click(android.R.string.ok);
+            until("Luna hears of it by herself", () -> luna.h.server().now.equals("localhost:1883") && luna.h.server().number == 1);
+            chat();
+            type(R.string.write, "en la mudanza");
+            click(R.string.send);
+            until("words go on", () -> luna.texts().contains("en la mudanza") && ben.texts().contains("en la mudanza"));
+            until("and the old place is left when all have moved", 150, () -> radio().hearth.server().done && radio().hearth.server().places().size() == 1);
+            Thread.sleep(3000);
+            luna.h.write("ya estamos", Hearth.nobody());
+            sees("ya estamos");
+        });
         test("wifi-only", () -> {
             luna.nearby();
             broker.close();
@@ -972,7 +999,7 @@ public final class DeviceTest extends Instrumentation {
         byte[] grey = new byte[w * w];
         for (int y = 0; y < w; y++) for (int x = 0; x < w; x++) grey[y * w + x] = (byte) (b.getPixel(x / s, y / s) & 255);
         Keys k = Keys.fromBytes(Qr.read(grey, w, w, w));
-        check(k != null && k.relay.equals(AT), "the QR can be read");
+        check(k != null && k.relay.endsWith(":1883"), "the QR can be read");
         return k;
     }
 

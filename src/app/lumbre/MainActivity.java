@@ -41,7 +41,7 @@ import java.util.TreeSet;
 /** The screens: welcome, who are you, the fire, the invitation, the scanner, the messages. */
 public final class MainActivity extends Activity {
     /** A public test relay, so the app works on first launch. Any MQTT server can replace it. */
-    static final String RELAY = "broker.hivemq.com:8883";
+    static final String RELAY = Server.OURS[Server.OURS.length - 1];
     private static final int FILL = LayoutParams.MATCH_PARENT, WRAP = LayoutParams.WRAP_CONTENT;
     private static final int DEEP = 0xFF17405A, INK = 0xFF2B2230, FLAME = 0xFFF99A2E;
 
@@ -320,6 +320,30 @@ public final class MainActivity extends Activity {
         }
         prefs.edit().putString("name", n).putInt("animal", animal).commit();
         return true;
+    }
+
+    /** The family goes to another server. Only the one who does it has anything to do. */
+    private void move() {
+        Radio r = Radio.on;
+        if (r == null) return;
+        Server s = r.hearth.server();
+        EditText f = field("host:port", s.now);
+        f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        String more = s.done ? "" : "\n\n" + getString(R.string.moving, s.before);
+        new AlertDialog.Builder(this).setTitle(R.string.move).setMessage(getString(R.string.move_help) + more).setView(f)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String place = f.getText().toString().trim();
+                    if (!place.matches(Keys.RELAY)) {
+                        toast(R.string.relay_bad);
+                        return;
+                    }
+                    if (place.equals(r.hearth.server().now)) return;
+                    toast(R.string.up_wait);
+                    r.move(place, ok -> {
+                        if (!isFinishing()) tell(ok ? R.string.move_ok : R.string.move_bad);
+                    });
+                }).show();
     }
 
     private void askRelay() {
@@ -655,7 +679,10 @@ public final class MainActivity extends Activity {
         Hearth h = Radio.on.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
         for (Tribe.Person p : h.others()) items.put(p.name + (p.admin ? "  \u2605" : "") + "\n" + heard(p), () -> person(p));
-        if (h.admin()) items.put(getString(R.string.invite), () -> invite(0));
+        if (h.admin()) {
+            items.put(getString(R.string.invite), () -> invite(0));
+            items.put(getString(R.string.move), this::move);
+        }
         menu(R.string.family, items);
     }
 

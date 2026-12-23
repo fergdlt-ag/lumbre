@@ -42,6 +42,9 @@ final class Hearth {
 
         default void removed(Item i) { }
 
+        /** The family meets somewhere else, or has finished moving: see "places". */
+        default void places() { }
+
         void piece(Item i, int n, byte[] audio);
 
         void over(Item i);
@@ -58,7 +61,7 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11;
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13;
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
@@ -91,6 +94,8 @@ final class Hearth {
     boolean online, closed; // closed: this phone no longer speaks for anybody
     volatile boolean ears;     // this phone is listening
     Approval approved;
+    private Server server;
+    private final Map<Long, Long> toldServer = new HashMap<>();
 
     private final Set<Integer> doubts = new TreeSet<>();              // changed phones, and nobody here has said "it is them"
     private final Set<Long> trusted = new HashSet<>();                // new phones that may have their history back
@@ -123,6 +128,12 @@ final class Hearth {
         story = new Story(disk);
         mail = new Mail(peers.me);
         mail.fromBytes(disk.load("mail"));
+        byte[] place = disk.load("server");
+        server = place == null ? null : Server.fromBytes(place);
+        if (server == null) {
+            server = new Server(0, first.relay, "", world.now());
+            server.arrived = server.done = true;
+        }
         openRing(disk.load("keys"));
         for (String n : voices.oldest()) strange.add(n);
         strange.removeIf(story::knows);
@@ -168,7 +179,7 @@ final class Hearth {
             ring.add(k);
         }
         if (!ring.isEmpty()) return;
-        Keys k = first.isBlank() ? Keys.create(first.relay, today(), peers.me) : first;
+        Keys k = first.isBlank() ? Keys.create(server.now, today(), peers.me) : first;
         if (inviter == peers.me) k.epoch = (int) (world.now() / 1000);
         ring.add(k);
         saveRing();
@@ -214,7 +225,7 @@ final class Hearth {
 
     /** What the QR shows: for somebody new (0), or to give a person their identity back. The door leads only to us. */
     synchronized Keys invite(int person) {
-        Keys door = first.door(today(), peers.me, ticket(person));
+        Keys door = first.door(today(), peers.me, ticket(person), server.now);
         door.until = world.now() + TICKET + 60_000;
         for (int i = ring.size() - 1, doors = 0; i > 0; i--) if (ring.get(i).epoch == 0 && ++doors > 4) ring.remove(i);
         ring.add(door);
@@ -225,7 +236,7 @@ final class Hearth {
 
     /** A new family key, because somebody who knows the old one should no longer hear us. */
     private void rotate() {
-        Keys k = Keys.create(first.relay, today() - 1, peers.me);
+        Keys k = Keys.create(server.now, today() - 1, peers.me);
         k.epoch = (int) Math.max(world.now() / 1000, current().epoch + 1L);
         adopt(k);
         for (Tribe.Person o : others()) tellKey(o.device);
@@ -395,6 +406,7 @@ final class Hearth {
         for (int at = 0; at < all.length; at += most)
             post(device, inside(TRIBE, Arrays.copyOfRange(all, at, Math.min(all.length, at + most))), 0, door);
         if (approved != null) post(device, inside(UPDATE, ByteBuffer.allocate(36).putInt(approved.version).put(bytes(approved.hash)).array()), 0, false);
+        tellServer(device);
     }
 
     /** One decision of an admin reaches this phone. */
@@ -451,6 +463,69 @@ final class Hearth {
         trusted.add(p.device);
         dirtyTribe = true;
         if (peers.ready(p.device)) post(p.device, inside(OFFER, new byte[0]), 0, false);
+    }
+
+    // ---------------------------------------------------------------- where the family meets
+
+    /** An admin moves the family to another server. Nobody else has to do anything, or be there at the same time. */
+    synchronized void move(String place) {
+        if (!admin() || !place.matches(Keys.RELAY) || place.equals(server.now)) return;
+        go(new Server(server.number + 1, place, server.now, world.now()));
+        for (Tribe.Person o : others()) tellServer(o.device);
+    }
+
+    private void go(Server s) {
+        s.arrived = s.now.equals(server.now) && server.arrived;
+        server = s;
+        toldServer.clear();
+        disk.save("server", s.toBytes());
+        world.places();
+        if (s.arrived) hello();
+        settled();
+    }
+
+    /** This phone has been connected there. */
+    synchronized void reached(String place) {
+        if (server.arrived || !place.equals(server.now)) return;
+        server.arrived = true;
+        disk.save("server", server.toBytes());
+        hello();
+        settled();
+    }
+
+    /** When everybody has arrived, one connection is enough again. Never before we have seen that the new place works. */
+    private void settled() {
+        if (server.done || !server.arrived || me == 0) return;
+        for (Tribe.Person o : others()) if (o.server != (server.number & 255) && world.now() - Math.max(o.heard, server.since) < Server.PATIENCE) return; // somebody with an older version is not left behind
+        world.later(() -> {
+            synchronized (this) { // a last greeting has gone out in both places
+                if (server.done || !server.arrived) return;
+                server.done = true;
+                disk.save("server", server.toBytes());
+                world.places();
+            }
+        }, 60_000);
+    }
+
+    private void tellServer(long device) {
+        if (!admin() || server.number == 0 || !peers.ready(device)) return;
+        Long told = toldServer.get(device);
+        if (told != null && world.now() - told < Keys.DAY) return;
+        toldServer.put(device, world.now());
+        post(device, inside(SERVER, server.pack()), 0, false);
+    }
+
+    synchronized Server server() {
+        return server;
+    }
+
+    /** Lumbre itself proposes another server from this version on. Families with one of their own stay there. */
+    private void follow() {
+        String latest = Server.OURS[Server.OURS.length - 1];
+        for (String old : Server.OURS) if (old.equals(server.now) && !old.equals(latest)) {
+            move(latest);
+            return;
+        }
     }
 
     synchronized void approve(Approval a) {
@@ -663,7 +738,10 @@ final class Hearth {
         p.audio = mail.describe();
         p.n = tribe.fingerprint();
         if (!key.same(current())) p.name = "";
-        else if (ears) p.voice[0] = 1; // only the family is told
+        else { // only the family is told
+            if (ears) p.voice[0] = 1;
+            if (server.arrived) p.voice[1] = (byte) server.number;
+        }
         world.send(p, Keys.random(16), 0, key);
     }
 
@@ -709,6 +787,11 @@ final class Hearth {
                 boolean ears = p.type == Packet.HELLO && p.voice[0] == 1;
                 news |= ears != who.ears;
                 who.ears = ears;
+                if (p.type == Packet.HELLO) {
+                    who.server = p.voice[1] & 255;
+                    if (who.server != (server.number & 255)) tellServer(p.member); // an older version does not listen, but may be newer tomorrow
+                    else settled();
+                }
             }
             if (now - who.heard > 10 * 60_000) dirtyTribe = true; // written down now and then, not at every word
             who.heard = now;
@@ -993,6 +1076,10 @@ final class Hearth {
             askHistory(n.from, 6);
         } else if (kind == ASK) giveHistory(from, b);
         else if (kind == END) nextHistory(n.from, b);
+        else if (kind == SERVER && boss) {
+            Server s = Server.unpack(b, world.now());
+            if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
+        }
         else if (kind == UPDATE && boss) {
             byte[] hash = new byte[32];
             Approval a = new Approval(b.getInt(), hex(read(b, hash)));
@@ -1604,6 +1691,8 @@ final class Hearth {
     }
 
     synchronized void daily() {
+        follow();
+        settled();
         long old = world.now() - Voices.KEEP;
         voices.forgetOld(world.now());
         for (Item i : story.since(old - 10 * Keys.DAY)) if (i.kind == Item.VIDEO && i.time < old) media.delete(i.voice);
