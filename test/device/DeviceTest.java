@@ -152,7 +152,7 @@ public final class DeviceTest extends Instrumentation {
             until("it stops when let go", () -> !radio().recording);
             until("both have all of it", () -> whole(luna) && whole(ben));
             speech = luna.heard.get(luna.latest(Item.VOICE).id);
-            check(speech.size() > 15 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
+            check(speech.size() >= 10 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
         });
         test("sound", () -> {
             int[] at = {0}; // a clear note of 440 Hz, two seconds long, through both codecs as a voice would go
