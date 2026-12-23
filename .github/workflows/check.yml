@@ -45,6 +45,11 @@ jobs:
       - name: Use every feature
         timeout-minutes: 20
         run: test/device/run.sh
+      - name: Read a QR with the camera
+        timeout-minutes: 10
+        run: |
+          test/device/emulator.sh ${{ matrix.android }} ${{ matrix.kind }} scan
+          test/device/scan.sh
   ready: # the one check that the rules of the repository ask for
     if: always()
     needs: [decisions, features]

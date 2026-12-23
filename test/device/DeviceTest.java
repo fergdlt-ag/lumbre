@@ -71,6 +71,7 @@ public final class DeviceTest extends Instrumentation {
             broker = new Broker();
             if (phase.equals("light")) light();
             else if (phase.equals("again")) again();
+            else if (phase.equals("scan")) scan();
             else join();
         } catch (Throwable e) {
             failed++;
@@ -408,8 +409,8 @@ public final class DeviceTest extends Instrumentation {
 
     // ---------------------------------------------------------------- somebody else's fire
 
-    private void join() throws Exception {
-        luna = new Pal(dir("luna"), "Luna", AT, null);
+    /** Only where the camera looks at an invitation on the wall. */
+    private void scan() throws Exception {
         test("scanner", () -> {
             open();
             click(R.string.join);
@@ -432,6 +433,11 @@ public final class DeviceTest extends Instrumentation {
             back();
             sees(R.string.light);
         });
+    }
+
+    private void join() throws Exception {
+        luna = new Pal(dir("luna"), "Luna", AT, null);
+        open();
         test("join", () -> {
             Keys qr = Keys.fromBytes(luna.h.invite(0).toBytes());
             runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
