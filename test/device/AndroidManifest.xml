@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tests that run on a phone. They live in an app of their own, so nothing of them ends up in Lumbre. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.lumbre.test">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <application android:label="Lumbre tests" android:debuggable="true" />
+    <instrumentation android:name="app.lumbre.DeviceTest" android:targetPackage="app.lumbre" />
+</manifest>

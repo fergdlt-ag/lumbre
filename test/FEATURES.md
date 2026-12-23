@@ -1,0 +1,53 @@
+# What Lumbre does, and the test that proves it
+
+Each line is one feature, used on an emulated phone the way a person would. The rest of the family are other phones
+without a screen, running the same code over real sockets. **A pull request cannot pass if one of these tests fails or is missing.**
+A new feature starts with a new line here.
+
+| Test | Feature |
+|---|---|
+| `start-family` | Start a family: name, animal, own relay |
+| `invite-qr` | Invite with a QR read from the screen; everybody meets everybody |
+| `text-everybody` | Write to the whole family, quick answers, "everybody has it" |
+| `text-receive` | Receive words, and a notification when Lumbre is not on the screen |
+| `private-message` | Write to one person only; nobody else, and no notification, shows the words |
+| `talk` | Hold to talk; the others hear live and end up with the whole recording |
+| `listen` | At rest it only rings; tapping plays what was said, and then what comes next; replay |
+| `photo-send` | Take a photo, look at it, send it |
+| `video-send` | Hold for a video, send it; no open copy stays behind |
+| `photo-receive` | A photo arrives by itself, is shown, and can be saved |
+| `search-delete` | Search a conversation, delete on this phone only |
+| `rename` | Change name and animal |
+| `second-admin` | Appoint an admin and take it back |
+| `check-connection` | Compare the thirty digits |
+| `wifi-only` | Without the relay, over the same Wi-Fi |
+| `no-coverage` | Without a network it does not try, and goes on by itself afterwards |
+| `bluetooth-switch` | Bluetooth mode goes on and off (see below) |
+| `orders-from-other-apps` | Other apps cannot make it listen |
+| `rubbish` | Thousands of broken packets do not stop it |
+| `new-phone` | A person gets identity and history back on a new phone; the old one falls silent |
+| `remove` | Remove somebody; the family key changes |
+| `wakes-after-update` | After an update it goes back to waiting by itself |
+| `survives-update` | Nothing is lost in an update |
+| `sealed-files` | No file on the phone can be read |
+| `switch-off` | Switch off, and on again |
+| `leave` | Leave the family; nothing stays on the phone |
+| `scanner` | The camera opens to scan, and closes |
+| `join` | Join somebody else's family |
+| `used-qr` | A used QR lets nobody in |
+| `removed` | What a removed phone shows, and clearing it |
+| `come-back` | The QR that gives an identity back asks for nothing |
+
+## The layers
+
+1. **Decisions** (`./test.sh`, seconds): cryptography, and a simulated family with phones that are off, lost and stolen, on a
+   network that loses one packet in five. `./test.sh 20` repeats it with other luck and at other hours: a fault that shows once in fifty counts.
+2. **Attacks** (`AttackTest`): one test for every fault that was ever found, plus rubbish on every input.
+3. **Do the tests notice?** (`test/mutants.py`): takes away one protection at a time and expects the tests to fail.
+4. **Features** (`test/device/`): the table above, on the oldest and the newest Android we support.
+
+## What only real phones can tell
+
+Voice and pictures between two real phones over **Bluetooth**, how loud and clear the sound is, a real camera reading a QR
+from another screen, the battery over a day, and what each maker does to apps in the background. Try these by hand before giving a version to the family.
+Installing an approved update from GitHub (`Guard updates`) is not covered here either: it needs a second published version.

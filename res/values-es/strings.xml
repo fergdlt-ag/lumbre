@@ -81,6 +81,7 @@
     <string name="guard_change">Ha cambiado el código de Lumbre</string>
     <string name="guard_strange">Cuidado: un cambio desconocido</string>
     <string name="guard_ask">¿Lo pediste tú? Si no, no instales nada.</string>
+    <string name="guard_gap">Hay más cambios de los que caben aquí, o alguien ha reescrito el historial. Míralos en GitHub antes de seguir.</string>
     <string name="guard_none">Sin cambios desde la última versión que aprobaste.</string>
     <string name="guard_here">En este móvil: 1.%1$d\nCódigo: %2$s</string>
     <string name="guard_latest">En GitHub: 1.%1$d</string>

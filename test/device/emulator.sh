@@ -1,0 +1,26 @@
+#!/bin/sh
+# Starts an emulated phone with the given Android (26, 30, 35...), from Google's own SDK, and waits until it is ready.
+set -eu
+API=$1; KIND=${2:-default}
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$ANDROID_AVD_HOME"
+ldconfig -p | grep -q libpulse.so.0 || { sudo apt-get update -qq; sudo apt-get install -y -qq libpulse0; } > /dev/null # the emulator wants it even without sound
+T="$ANDROID_HOME/cmdline-tools/latest/bin"
+IMAGE="system-images;android-$API;$KIND;x86_64"
+yes 2> /dev/null | "$T/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
+"$ANDROID_HOME/emulator/emulator" -version | head -1
+echo no | "$T/avdmanager" create avd --force --name test --package "$IMAGE" --device pixel > /dev/null
+printf 'hw.camera.back=emulated\nhw.camera.front=emulated\nhw.ramSize=2560\nhw.keyboard=yes\ndisk.dataPartition.size=3G\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+    -gpu swiftshader_indirect -camera-back emulated -camera-front emulated > emulator.log 2>&1 &
+adb() { timeout 20 "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
+started=$(date +%s)
+until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+    [ $(($(date +%s) - started)) -lt 300 ] || { tail -30 emulator.log; exit 1; }
+    sleep 2
+done
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+adb shell settings put secure show_ime_with_hard_keyboard 0
+adb shell input keyevent 82
+sleep 10
+echo "Android $(adb shell getprop ro.build.version.release) is ready after $(($(date +%s) - started)) s"

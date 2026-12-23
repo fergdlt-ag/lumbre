@@ -3,7 +3,7 @@
 #   ANDROID_HOME must point to an SDK with "build-tools" and "platforms;android-35" or newer.
 set -eu
 cd "$(dirname "$0")"
-newest() { ls -d "$ANDROID_HOME/$1"/$2 | sort -V | tail -1; }
+newest() { ls -d "$ANDROID_HOME/$1"/$2 | grep -vE 'beta|rc|ext' | sort -V | tail -1; }
 BT=$(newest build-tools '[0-9]*'); LIB=$(newest platforms 'android-[0-9]*')/android.jar
 O=build; rm -rf $O; mkdir -p $O/classes $O/gen
 

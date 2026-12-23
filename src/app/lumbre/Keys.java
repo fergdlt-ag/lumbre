@@ -13,7 +13,8 @@ import javax.crypto.spec.SecretKeySpec;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * All the cryptography. One random 256-bit secret travels by QR code, never over a network.
+ * The family's own encryption, around everything it sends. A QR code only holds a key for the door: the family key
+ * comes afterwards, sealed for the phone that was let in. It is replaced whenever a phone is removed.
  * Only HMAC-SHA256 and AES-256-GCM are used: there is no public-key step for a quantum computer to break.
  * Private conversations add a second layer on top: see Peers.
  *
@@ -26,16 +27,24 @@ final class Keys {
     static final int HEAD = 4 + 16 + 4, SEALED = HEAD + Packet.SIZE + 16, SEALED_BIG = HEAD + Packet.SIZE_BIG + 16;
     static final String RELAY = "[A-Za-z0-9.-]{1,24}:[0-9]{1,5}";
     static final SecureRandom RANDOM = new SecureRandom();
-    private static final byte[] MAGIC = {'L', 'B', 'R', 4};
+    private static final byte[] MAGIC = {'L', 'B', 'R', 5};
 
     final int day;
     final long inviter;  // the phone of the admin who showed the QR, or our own if we lit the fire
     final byte[] ticket; // works once and for ten minutes, so an old photo of the QR lets nobody in
     final String relay;
     private final byte[] chain;
+    private final long mark;          // the same for one key on all its days, on this phone only
+    int epoch;                        // when the family began to use it, in seconds. 0: a key for the door
+    long until = Long.MAX_VALUE;      // when to forget it
     static volatile long wrongClock; // when we last heard a relative whose clock is far from ours
 
     private Keys(int day, byte[] chain, long inviter, byte[] ticket, String relay) {
+        this(day, chain, inviter, ticket, relay, RANDOM.nextLong());
+    }
+
+    private Keys(int day, byte[] chain, long inviter, byte[] ticket, String relay, long mark) {
+        this.mark = mark;
         this.inviter = inviter;
         this.ticket = ticket;
         this.day = day;
@@ -47,10 +56,39 @@ final class Keys {
         return new Keys(today, random(32), me, new byte[6], relay);
     }
 
-    /** What an admin shows to somebody who joins today: nothing in it opens earlier days. */
-    Keys invitation(int today, long me, byte[] ticket) {
+    /** What an admin shows to somebody who joins: a key for the door alone, which opens nothing of the family's. */
+    Keys door(int today, long me, byte[] ticket) {
+        return new Keys(today, random(32), me, ticket, relay);
+    }
+
+    /** The family key as an admin sends it, inside a sealed envelope. */
+    byte[] parcel(int today) {
         Keys k = from(today);
-        return new Keys(k.day, k.chain, me, ticket, relay);
+        return ByteBuffer.allocate(48).putInt(epoch).putInt(k.day).put(k.chain).putLong(inviter).array();
+    }
+
+    /** Null if it makes no sense. The "inviter" of a family key is whoever made it. */
+    Keys unparcel(ByteBuffer b, long now) {
+        int epoch = b.getInt(), day = b.getInt();
+        byte[] chain = new byte[32];
+        b.get(chain);
+        if (epoch < 1 || epoch > now / 1000 + 86_400 || Math.abs(day - now / DAY) > 60) return null;
+        Keys k = new Keys(day, chain, b.getLong(), ticket, relay);
+        k.epoch = epoch;
+        return k;
+    }
+
+    boolean same(Keys k) {
+        return k.mark == mark;
+    }
+
+    /** Where to connect and who invited us, without the secret: that has moved to the sealed files. */
+    Keys blank() {
+        return new Keys(day, new byte[32], inviter, ticket, relay);
+    }
+
+    boolean isBlank() {
+        return Arrays.equals(chain, new byte[32]);
     }
 
     /** Does this QR give somebody their identity back? */
@@ -70,9 +108,13 @@ final class Keys {
 
     /** The same family from a later day on. Everything older becomes unreadable. */
     Keys from(int later) {
+        if (later <= day) return this;
         byte[] c = chain;
         for (int d = day; d < later; d++) c = hmac(c, "next".getBytes(UTF_8));
-        return new Keys(Math.max(day, later), c, inviter, ticket, relay);
+        Keys k = new Keys(later, c, inviter, ticket, relay, mark);
+        k.epoch = epoch;
+        k.until = until;
+        return k;
     }
 
     /** The contents of the QR code, and of the encrypted vault. */
@@ -84,8 +126,9 @@ final class Keys {
     static Keys fromBytes(byte[] raw) {
         if (raw == null || raw.length < 54 || !Arrays.equals(MAGIC, Arrays.copyOf(raw, 4))) return null;
         String relay = new String(raw, 54, raw.length - 54, UTF_8);
-        if (!relay.matches(RELAY)) return null;
-        return new Keys(ByteBuffer.wrap(raw, 4, 4).getInt(), Arrays.copyOfRange(raw, 8, 40), ByteBuffer.wrap(raw, 40, 8).getLong(),
+        int day = ByteBuffer.wrap(raw, 4, 4).getInt();
+        if (!relay.matches(RELAY) || Math.abs((long) day - today()) > 4000) return null; // a silly date would keep us busy for hours
+        return new Keys(day, Arrays.copyOfRange(raw, 8, 40), ByteBuffer.wrap(raw, 40, 8).getLong(),
                 Arrays.copyOfRange(raw, 48, 54), relay);
     }
 

@@ -12,27 +12,36 @@ jobs:
     runs-on: ubuntu-24.04
     environment: release # holds the signing key. Give it a required reviewer, so no push can use the key by itself
     env:
-      GH_TOKEN: ${{ github.token }}
-      ANDROID_SIGNING_KEY_BASE64: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
-      ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
       VERSION: ${{ github.run_number }}
     steps:
       - name: Get exactly this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .
           git checkout -q "$GITHUB_SHA"
-      - name: Use the permanent signing key
-        if: env.ANDROID_SIGNING_KEY_BASE64 != ''
-        run: |
-          printf %s "$ANDROID_SIGNING_KEY_BASE64" | base64 -d > lumbre.jks
-          printf %s "$ANDROID_SIGNING_KEY_PASSWORD" > lumbre.pass
       - name: Test, with a Java that can check our ML-KEM
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh
+      - name: Use the permanent signing key, which no step before this one has seen
+        id: key
+        env:
+          ANDROID_SIGNING_KEY_BASE64: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_SIGNING_KEY_BASE64" || exit 0
+          printf %s "$ANDROID_SIGNING_KEY_BASE64" | base64 -d > lumbre.jks
+          printf %s "$ANDROID_SIGNING_KEY_PASSWORD" > lumbre.pass
+          echo permanent=yes >> "$GITHUB_OUTPUT"
       - run: sh build.sh
+      - run: rm -f lumbre.jks lumbre.pass
       - name: Without the permanent key, publish only a test version
-        if: env.ANDROID_SIGNING_KEY_BASE64 == ''
+        if: steps.key.outputs.permanent != 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release create "test-$VERSION" Lumbre.apk --prerelease --target "$GITHUB_SHA" --title "Lumbre test $VERSION" --notes "Only for testing. Signed with a throwaway key, so it must be uninstalled before the next version. SHA-256 $(sha256sum < Lumbre.apk)"
       - name: Publish the APK
-        if: env.ANDROID_SIGNING_KEY_BASE64 != ''
+        if: steps.key.outputs.permanent == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.$VERSION" Lumbre.apk --target "$GITHUB_SHA" --title "Lumbre" --notes "SHA-256 $(sha256sum < Lumbre.apk)"

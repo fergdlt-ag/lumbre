@@ -60,8 +60,9 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 | Those keys | Agreed with ML-KEM-1024 (NIST FIPS 203), the strongest standard against quantum computers. No elliptic curves |
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
 | Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
-| Around it all | A family key, shared by QR, that moves forward every day and cannot be turned back. AES-256-GCM |
-| The QR | Works once and for ten minutes. An old photo of it lets nobody in |
+| Around it all | A family key that moves forward every day and cannot be turned back, and is replaced whenever a phone is removed or changed. AES-256-GCM |
+| The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing |
+| Receipts | Only the phone that opened an envelope can prove that it arrived |
 | Who is who | Only admins decide, and every phone checks it for itself |
 | Traffic analysis | All packets have the same size, except pieces of photos and videos. The voice codec has a constant rate. The meeting point changes daily |
 | On the phone | Files are sealed with a key locked by Android Keystore. Backups are off |
@@ -71,7 +72,9 @@ What it does **not** protect against:
 - **An unlocked phone.** Whoever holds it can read everything on it. An admin can cut it off, but not erase it from afar.
 - **A dishonest admin.** They could take over somebody's place. Everybody is told, and private conversations do not move until the
   other person says yes. But new messages do go to the new phone: if in doubt, ask in person.
-- **A relative returning your history** could, with a modified app, alter what others said in it.
+- **A relative returning your history** could, with a modified app, alter what others said in it. Only a phone that got its identity back
+  accepts one, and only for a month.
+- **A dishonest relative** has the family key, so they can disturb: change the name others see, or flood the family with packets. Remove them, and the key changes.
 - **Stolen keys keep working** until that phone is replaced or removed: the private keys between two phones do not renew themselves yet.
 - **Who talks to whom.** Family phones carry envelopes they cannot open, but see whom they are for. The relay sees internet
   addresses and times, never voices, words or names.
@@ -107,8 +110,8 @@ The default, `broker.hivemq.com`, is a free public **test** server with no promi
 - **To build:** only a JDK and Google's Android SDK. No Gradle, no plugins, no GitHub actions by others.
 - `build.sh` stops if a file differs from `SHA256SUMS`, if anything but Android and Java is imported,
   if the code could load other code, or if the APK asks for a permission that the manifest does not list.
-- `test.sh` checks the encryption, compares ML-KEM with Java's own, and simulates a whole family with phones that are off,
-  lost and stolen, on a network that drops one packet in five.
+- Every pull request is tested: `test.sh` checks the encryption, compares ML-KEM with Java's own, and simulates a whole family;
+  then each feature is used on emulated phones with Android 8, 11 and 15. See [what is tested](test/FEATURES.md).
 
 After changing the code on purpose, refresh the list:
 `find src res AndroidManifest.xml -type f | sort | xargs sha256sum > SHA256SUMS`

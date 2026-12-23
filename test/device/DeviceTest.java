@@ -1,0 +1,828 @@
+package app.lumbre;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.app.NotificationManager;
+import android.app.UiAutomation;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.media.MediaMetadataRetriever;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.service.notification.StatusBarNotification;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.ImageView;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Callable;
+
+/**
+ * One functional test for each thing Lumbre does, on a real Android. The screen is used as a person would, through what
+ * it says; the rest of the family are Pals. Nothing but Android itself is needed. test/FEATURES.md lists them all.
+ */
+public final class DeviceTest extends Instrumentation {
+    interface Job {
+        void run() throws Exception;
+    }
+
+    private static final String AT = "127.0.0.1:1883";
+    private Context app;
+    private UiAutomation ui;
+    private Activity screen;
+    private Broker broker;
+    private Pal luna, ben;
+    private String phase;
+    private int failed;
+    private List<byte[]> speech;
+
+    @Override
+    public void onCreate(Bundle b) {
+        super.onCreate(b);
+        phase = b.getString("phase", "light");
+        start();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        try {
+            app = getTargetContext();
+            ui = getUiAutomation();
+            android.accessibilityservice.AccessibilityServiceInfo all = ui.getServiceInfo();
+            all.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            ui.setServiceInfo(all);
+            broker = new Broker();
+            if (phase.equals("light")) light();
+            else if (phase.equals("again")) again();
+            else join();
+        } catch (Throwable e) {
+            failed++;
+            say("FAILED setup " + e);
+        }
+        finish(failed == 0 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, new Bundle());
+    }
+
+    // ---------------------------------------------------------------- the family starts here
+
+    private void light() throws Exception {
+        test("start-family", () -> {
+            open();
+            click(R.string.light);
+            type(R.string.your_name, "Ana");
+            click("Owl");
+            click(R.string.own_relay);
+            type("host:port", AT);
+            click(android.R.string.ok);
+            click(R.string.enter);
+            until("the fire is lit", () -> radio() != null && radio().hearth.admin() && radio().linked);
+            sees(R.string.alone);
+            check(radio().hearth.name.equals("Ana") && radio().hearth.animal == 3, "name and animal");
+        });
+        test("invite-qr", () -> {
+            luna = new Pal(dir("luna"), "Luna", AT, invitation(null));
+            until("Luna is in", () -> luna.h.me != 0 && radio().hearth.others().size() == 1);
+            until("the screen goes back to the fire", () -> find(app.getString(R.string.invite_title)) == null);
+            ben = new Pal(dir("ben"), "Ben", AT, invitation(null));
+            until("Ben is in, and knows Luna", () -> ben.h.others().size() == 2 && luna.h.others().size() == 2 && ben.h.peers.ready(luna.h.peers.me));
+        });
+        test("text-everybody", () -> {
+            chat();
+            type(R.string.write, "hola familia");
+            click(R.string.send);
+            until("it reaches both", () -> luna.texts().contains("hola familia") && ben.texts().contains("hola familia"));
+            sees(R.string.reached_all);
+            click(R.string.im_ok);
+            until("the quick answer too", () -> ben.texts().contains(app.getString(R.string.im_ok)));
+        });
+        test("text-receive", () -> {
+            luna.h.write("hola mamá", Hearth.nobody());
+            sees("hola mamá");
+            away();
+            ben.h.write("¿cenamos?", Hearth.nobody());
+            until("a notification with the words", () -> notified(2).contains("¿cenamos?"));
+            open();
+            chat();
+            sees("¿cenamos?");
+        });
+        test("private-message", () -> {
+            home();
+            pick(luna);
+            sees(app.getString(R.string.only_for, "Luna"));
+            click(R.string.messages);
+            type(R.string.write, "solo para ti");
+            click(R.string.send);
+            until("Luna reads it", () -> luna.texts().contains("solo para ti"));
+            away();
+            luna.h.write("secreto", Collections.singleton(radio().hearth.me));
+            until("a notification", () -> notified(2).contains(app.getString(R.string.private_note)));
+            check(!notified(2).contains("secreto"), "private words stay out of the notification");
+            Thread.sleep(3000);
+            check(!ben.texts().contains("solo para ti") && !ben.texts().contains("secreto"), "Ben sees nothing");
+            open();
+        });
+        test("talk", () -> {
+            home();
+            View mic = viewOf(R.string.hold);
+            touch(mic, MotionEvent.ACTION_DOWN);
+            long press = SystemClock.elapsedRealtime();
+            until("it records while held", 5, () -> radio().recording);
+            until("the first words arrive", 30, () -> luna.latest(Item.VOICE) != null && luna.heard.get(luna.latest(Item.VOICE).id) != null);
+            long first = SystemClock.elapsedRealtime() - press;
+            Thread.sleep(3000);
+            touch(mic, MotionEvent.ACTION_UP);
+            say("   voice reaches the others " + first + " ms after the button is pressed");
+            until("it stops when let go", () -> !radio().recording);
+            until("both have all of it", () -> whole(luna) && whole(ben));
+            speech = luna.heard.get(luna.latest(Item.VOICE).id);
+            check(speech.size() > 15 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
+        });
+        test("listen", () -> {
+            click(R.string.rest);
+            until("at rest", () -> !radio().listening);
+            away();
+            say(luna, 25);
+            until("it rings", () -> notified(3).contains("Luna"));
+            check(radio().speaking == null, "but stays silent");
+            open();
+            click(R.string.listen);
+            until("what was said is played", () -> radio().speaking != null);
+            until("to the end", () -> radio().speaking == null);
+            say(ben, 15);
+            until("and the next one by itself", () -> radio().speaking != null && radio().speaking.item.author == ben.h.me);
+            until("to the end", () -> radio().speaking == null);
+            click(R.string.replay);
+            until("and again if asked", () -> radio().speaking != null);
+            until("to the end", () -> radio().speaking == null);
+        });
+        test("photo-send", () -> {
+            home();
+            click(R.string.camera);
+            sees(R.string.gallery);
+            Thread.sleep(3000);
+            click(R.string.camera);
+            click(R.string.send);
+            until("Luna has the photo", () -> luna.latest(Item.PHOTO) != null && luna.latest(Item.PHOTO).whole);
+            byte[] jpeg = bytes(luna, luna.latest(Item.PHOTO));
+            Bitmap b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+            check(b != null && b.getWidth() > 300, "and it is a picture");
+        });
+        test("video-send", () -> {
+            home();
+            click(R.string.camera);
+            sees(R.string.gallery);
+            Thread.sleep(3000);
+            View shutter = viewOf(R.string.camera);
+            touch(shutter, MotionEvent.ACTION_DOWN);
+            Thread.sleep(4000);
+            touch(shutter, MotionEvent.ACTION_UP);
+            click(R.string.send);
+            until("Luna has the video", 120, () -> luna.latest(Item.VIDEO) != null && luna.latest(Item.VIDEO).whole);
+            File f = new File(dir("film"), "film.mp4");
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(bytes(luna, luna.latest(Item.VIDEO)));
+            }
+            MediaMetadataRetriever m = new MediaMetadataRetriever();
+            m.setDataSource(f.getPath());
+            int ms = Integer.parseInt(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            check(ms > 1500 && "yes".equals(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)), "and it plays, " + ms + " ms");
+            check(!new File(app.getCacheDir(), "film.mp4").exists(), "no open copy stays behind");
+        });
+        test("photo-receive", () -> {
+            chat();
+            Bitmap b = Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888);
+            b.eraseColor(0xFF3366CC);
+            byte[] jpeg = Pictures.jpeg(b);
+            Item sent = ben.h.share(Item.PHOTO, new ByteArrayInputStream(jpeg), jpeg.length, 1200, 900, Hearth.nobody());
+            until("it comes by itself", () -> mine(sent.id) != null && mine(sent.id).whole);
+            Hearth h = radio().hearth;
+            byte[] got = new byte[jpeg.length];
+            check(h.read(mine(sent.id), 0, got, 0, got.length) == got.length && Arrays.equals(got, jpeg), "every byte");
+            Bitmap shown = Pictures.show(h, mine(sent.id), 480);
+            check(shown != null && Math.abs((shown.getPixel(50, 50) & 255) - 0xCC) < 12, "and it can be seen");
+            if (Build.VERSION.SDK_INT < 29) return;
+            until("the picture is in the conversation", () -> Pictures.SMALL.get(sent.id) != null);
+            Pictures.save(app, h, mine(sent.id));
+            try (android.database.Cursor c = app.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null, null, null)) {
+                check(c != null && c.getCount() > 0, "a copy in the gallery");
+            }
+        });
+        test("search-delete", () -> {
+            chat();
+            click(R.string.search);
+            type(R.string.search, "CENAMOS");
+            until("only what was looked for", () -> find("¿cenamos?") != null && find("hola mamá") == null);
+            longClick("¿cenamos?");
+            click(R.string.delete);
+            sees(R.string.not_found);
+            check(ben.texts().contains("¿cenamos?"), "the others keep theirs");
+        });
+        test("rename", () -> {
+            home();
+            click(R.string.more);
+            click(R.string.rename);
+            type(R.string.your_name, "Mamá");
+            click(android.R.string.ok);
+            until("the others see the new name", () -> luna.h.tribe.get(radio().hearth.me).name.equals("Mamá"));
+        });
+        test("second-admin", () -> {
+            Hearth h = radio().hearth;
+            click(R.string.more);
+            click(R.string.family);
+            click("Ben");
+            click(R.string.admin_on);
+            until("Ben can invite", () -> ben.h.admin());
+            click(R.string.more);
+            click(R.string.family);
+            click("Ben");
+            click(R.string.admin_off);
+            until("and then no longer", () -> !ben.h.admin() && h.others().size() == 2);
+        });
+        test("check-connection", () -> {
+            click(R.string.more);
+            click(R.string.family);
+            click("Luna");
+            click(R.string.check);
+            String code = luna.h.peers.code(radio().hearth.peers.me);
+            sees(code.substring(0, 5));
+            click(android.R.string.ok);
+        });
+        test("wifi-only", () -> {
+            luna.nearby();
+            broker.close();
+            until("the relay is gone", () -> !radio().linked);
+            try {
+                chat();
+                type(R.string.write, "por el wifi");
+                click(R.string.send);
+                until("it goes over the Wi-Fi", () -> luna.texts().contains("por el wifi"));
+                luna.h.write("te oigo", Hearth.nobody());
+                sees("te oigo");
+            } finally {
+                broker = new Broker();
+            }
+            until("and Ben gets it once the relay is back", 150, () -> ben.texts().contains("por el wifi") && ben.texts().contains("te oigo"));
+        });
+        test("no-coverage", () -> {
+            luna.lan.close();
+            luna.lan = null;
+            network("disable");
+            until("Android says there is no network", 60, () -> !radio().linked);
+            Thread.sleep(3000);
+            int calls = broker.calls;
+            chat();
+            type(R.string.write, "sin cobertura");
+            click(R.string.send);
+            sees(R.string.waiting);
+            Thread.sleep(15_000);
+            check(broker.calls == calls, "it does not even try");
+            network("enable");
+            until("it goes by itself when there is coverage", 120, () -> luna.texts().contains("sin cobertura"));
+        });
+        test("bluetooth-switch", () -> {
+            if (Build.VERSION.SDK_INT < 29) {
+                home();
+                click(R.string.more);
+                click(R.string.blue_on);
+                check(!Vault.prefs(app).getBoolean("blue", false), "older phones say that they cannot");
+                return;
+            }
+            home();
+            click(R.string.more);
+            click(R.string.blue_on);
+            until("it is on", () -> Vault.prefs(app).getBoolean("blue", false));
+            Thread.sleep(4000);
+            open();
+            click(R.string.more);
+            click(R.string.blue_off);
+            until("it is off", () -> !Vault.prefs(app).getBoolean("blue", true) && !radio().blueOn());
+        });
+        test("orders-from-other-apps", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            until("at rest", () -> !radio().listening);
+            shell("am start -n app.lumbre/.MainActivity -a listen");
+            shell("am start -n app.lumbre/.MainActivity -a review");
+            shell("am start -n app.lumbre/.MainActivity --es pass x -a listen");
+            app.startActivity(new Intent(app, MainActivity.class).setAction("notes zzz").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Thread.sleep(3000);
+            check(!radio().listening, "nobody else can open our ears");
+        });
+        test("rubbish", () -> {
+            Keys k = luna.h.ring().get(0);
+            for (int n = 0; n < 3000; n++) {
+                Packet p = new Packet();
+                p.type = n % 10;
+                p.time = System.currentTimeMillis();
+                p.member = n % 2 == 0 ? luna.h.peers.me : Keys.RANDOM.nextLong();
+                p.audio = Keys.random(p.type == Packet.PIECE ? Packet.BIG : Packet.CHUNK);
+                p.voice = Keys.random(16);
+                p.n = Keys.RANDOM.nextInt();
+                luna.relay.send(k.topic(Keys.today()), n % 3 == 0 ? Keys.random(n % 1000) : k.seal(p, Keys.random(16), 0));
+            }
+            luna.h.write("¿sigues ahí?", Hearth.nobody());
+            until("it is still there", 90, () -> mine("¿sigues ahí?"));
+        });
+        test("new-phone", () -> {
+            int number = luna.h.me;
+            Pal old = luna;
+            luna = new Pal(dir("luna2"), "x", AT, invitation(old));
+            until("she is Luna again", 90, () -> luna.h.me == number && luna.h.name.equals("Luna"));
+            until("her conversations come back", 90, () -> luna.texts().contains("hola familia") && luna.texts().contains("solo para ti"));
+            until("the old phone falls silent", 90, () -> old.h.closed);
+            old.close();
+        });
+        test("remove", () -> {
+            Keys before = radio().hearth.ring().get(0);
+            click(R.string.more);
+            click(R.string.family);
+            click("Ben");
+            click(R.string.expel);
+            click(R.string.expel);
+            until("Ben is out", 90, () -> ben.h.closed && radio().hearth.others().size() == 1);
+            Keys after = radio().hearth.ring().get(0);
+            check(!after.same(before), "the family has another key");
+            until("Luna has it", 90, () -> luna.h.ring().get(0).topic(Keys.today()).equals(after.topic(Keys.today())));
+            chat();
+            type(R.string.write, "sin Ben");
+            click(R.string.send);
+            until("the family goes on", () -> luna.texts().contains("sin Ben"));
+            Thread.sleep(3000);
+            check(!ben.texts().contains("sin Ben"), "without him");
+        });
+    }
+
+    // ---------------------------------------------------------------- the same phone, after an update
+
+    private void again() throws Exception {
+        test("survives-update", () -> {
+            open();
+            until("it is in the family", () -> radio() != null && radio().hearth.me != 0 && radio().linked);
+            chat();
+            sees("sin Ben");
+            check(radio().hearth.admin() && radio().hearth.others().size() == 1 && mine("hola familia"), "with everything it had");
+        });
+        test("sealed-files", () -> {
+            int files = 0;
+            for (File f : everything(app.getDataDir())) {
+                String raw = new String(Files.readAllBytes(f.toPath()), "UTF-8");
+                files++;
+                for (String secret : new String[]{"hola familia", "sin Ben", "solo para ti"}) check(!raw.contains(secret), f + " can be read");
+            }
+            check(files > 5, "there were files to look at");
+        });
+        test("switch-off", () -> {
+            home();
+            click(R.string.more);
+            click(R.string.stop);
+            until("it is off", () -> radio() == null);
+            check(Vault.prefs(app).getBoolean("off", false), "and stays off after a restart of the phone");
+            open();
+            until("opening it lights the fire again", () -> radio() != null && radio().linked);
+        });
+        test("leave", () -> {
+            home();
+            click(R.string.more);
+            click(R.string.leave);
+            click(R.string.leave);
+            sees(R.string.light);
+            check(Vault.load(app) == null && new File(app.getFilesDir(), "hearth").list().length == 0, "nothing stays on the phone");
+        });
+    }
+
+    // ---------------------------------------------------------------- somebody else's fire
+
+    private void join() throws Exception {
+        luna = new Pal(dir("luna"), "Luna", AT, null);
+        test("scanner", () -> {
+            open();
+            click(R.string.join);
+            sees(R.string.scan_help);
+            Thread.sleep(3000);
+            back();
+            sees(R.string.light);
+        });
+        test("join", () -> {
+            Keys qr = Keys.fromBytes(luna.h.invite(0).toBytes());
+            runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
+            sees(R.string.who);
+            click(R.string.enter);
+            check(radio() == null, "not without a name");
+            type(R.string.your_name, "Eva");
+            click(R.string.enter);
+            until("she is in", 90, () -> radio() != null && radio().hearth.me != 0 && luna.h.others().size() == 1);
+            luna.h.write("bienvenida", Hearth.nobody());
+            until("and hears the family", () -> mine("bienvenida"));
+            check(luna.h.others().get(0).name.equals("Eva") && !radio().hearth.admin(), "under her name");
+        });
+        test("used-qr", () -> {
+            Pal thief = new Pal(dir("thief"), "Ladrón", AT, Keys.fromBytes(luna.h.ring().get(1).toBytes()));
+            Thread.sleep(20_000);
+            check(thief.h.me == 0 && luna.h.others().size() == 1, "the QR works once");
+            thief.close();
+        });
+        test("removed", () -> {
+            int eva = radio().hearth.me;
+            luna.h.expel(eva);
+            sees(R.string.expelled);
+            click(R.string.over_clear);
+            sees(R.string.light);
+        });
+        test("come-back", () -> {
+            Keys qr = Keys.fromBytes(luna.h.invite(0).toBytes());
+            runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
+            type(R.string.your_name, "Eva");
+            click(R.string.enter);
+            until("in again", 90, () -> radio() != null && radio().hearth.me != 0);
+            luna.h.write("te devuelvo esto", Hearth.nobody());
+            until("with a message", () -> mine("te devuelvo esto"));
+            int eva = radio().hearth.me;
+            click(R.string.more); // she loses everything
+            click(R.string.leave);
+            click(R.string.leave);
+            sees(R.string.light);
+            Keys back = Keys.fromBytes(luna.h.invite(eva).toBytes());
+            runOnMainSync(() -> ((MainActivity) screen).scanned(back));
+            until("the QR gives her place back, and asks for nothing", 90, () -> radio() != null && radio().hearth.me == eva && radio().hearth.name.equals("Eva"));
+            until("with her history", 90, () -> mine("te devuelvo esto"));
+        });
+    }
+
+    // ---------------------------------------------------------------- how a test is run
+
+    private void test(String name, Job job) throws Exception {
+        long start = SystemClock.elapsedRealtime();
+        try {
+            job.run();
+            say("ok " + name + " " + (SystemClock.elapsedRealtime() - start) / 1000 + "s");
+        } catch (Throwable e) {
+            failed++;
+            say("FAILED " + name + ": " + e);
+            StringBuilder at = new StringBuilder();
+            for (StackTraceElement s : e.getStackTrace()) if (s.getClassName().startsWith("app.lumbre")) at.append(s.getMethodName()).append(':').append(s.getLineNumber()).append(' ');
+            say("    at " + at);
+            say("    on the screen: " + words(root(), new StringBuilder()));
+            if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
+        }
+    }
+
+    private void say(String s) {
+        Bundle b = new Bundle();
+        b.putString("stream", s + "\n");
+        sendStatus(0, b);
+        android.util.Log.i("lumbretest", s);
+    }
+
+    private static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+    }
+
+    private void until(String what, Callable<Boolean> done) throws Exception {
+        until(what, 45, done);
+    }
+
+    private void until(String what, int seconds, Callable<Boolean> done) throws Exception {
+        long end = SystemClock.elapsedRealtime() + seconds * 1000L;
+        while (true) {
+            try {
+                if (done.call()) return;
+            } catch (NullPointerException | IllegalStateException e) {
+                // Not there yet.
+            }
+            if (SystemClock.elapsedRealtime() > end) throw new AssertionError("waited in vain: " + what);
+            Thread.sleep(150);
+        }
+    }
+
+    // ---------------------------------------------------------------- the family
+
+    private static Radio radio() {
+        return Radio.on;
+    }
+
+    private File dir(String name) {
+        File d = new File(app.getCacheDir(), "test-" + name + "-" + SystemClock.elapsedRealtime());
+        d.mkdirs();
+        return d;
+    }
+
+    private Item mine(long id) {
+        for (Item c : radio().hearth.circles()) for (Item i : radio().hearth.circle(c.circle(), "")) if (i.id == id) return i;
+        return null;
+    }
+
+    private boolean mine(String text) {
+        for (Item c : radio().hearth.circles()) for (Item i : radio().hearth.circle(c.circle(), "")) if (i.text.equals(text)) return true;
+        return false;
+    }
+
+    private static boolean whole(Pal p) {
+        Item i = p.latest(Item.VOICE);
+        return i != null && i.whole && i.length > 0;
+    }
+
+    private static int voices(Pal p) {
+        int n = 0;
+        for (Item c : p.h.circles()) for (Item i : p.h.circle(c.circle(), "")) if (i.kind == Item.VOICE) n++;
+        return n;
+    }
+
+    private static byte[] bytes(Pal p, Item i) {
+        byte[] all = new byte[i.size];
+        check(p.h.read(i, 0, all, 0, all.length) == all.length, "all the bytes");
+        return all;
+    }
+
+    private void say(Pal who, int tenths) throws Exception {
+        Item i = who.h.speak(Hearth.nobody());
+        byte[] stream = Keys.random(16);
+        for (int n = 0; n < tenths; n++) {
+            who.h.piece(i, n, speech.get(n % speech.size()), stream);
+            Thread.sleep(100);
+        }
+        who.h.over(i, tenths, stream);
+    }
+
+    /** Opens the invitation as an admin does, and reads the QR from the screen. */
+    private Keys invitation(Pal back) throws Exception {
+        home();
+        if (back == null && radio().hearth.others().isEmpty()) click(R.string.invite);
+        else {
+            click(R.string.more);
+            if (back == null) click(R.string.invite);
+            else {
+                click(R.string.family);
+                click("Luna");
+                click(R.string.new_phone);
+            }
+        }
+        until("the QR is there", () -> viewOf(R.string.invite_title) instanceof ImageView);
+        Bitmap b = ((BitmapDrawable) ((ImageView) viewOf(R.string.invite_title)).getDrawable()).getBitmap();
+        int s = 8, w = b.getWidth() * s;
+        byte[] grey = new byte[w * w];
+        for (int y = 0; y < w; y++) for (int x = 0; x < w; x++) grey[y * w + x] = (byte) (b.getPixel(x / s, y / s) & 255);
+        Keys k = Keys.fromBytes(Qr.read(grey, w, w, w));
+        check(k != null && k.relay.equals(AT), "the QR can be read");
+        return k;
+    }
+
+    // ---------------------------------------------------------------- the screen
+
+    private void open() throws Exception {
+        screen = startActivitySync(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        until("Lumbre is on the screen", () -> Radio.screen);
+    }
+
+    private void away() throws Exception {
+        ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
+        until("Lumbre is in the background", () -> !Radio.screen);
+        Thread.sleep(500);
+    }
+
+    private void back() {
+        ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+    }
+
+    private void home() throws Exception {
+        if (!Radio.screen) open();
+        for (int n = 0; n < 4 && find(app.getString(R.string.more)) == null; n++) {
+            back();
+            Thread.sleep(700);
+            if (!Radio.screen) open();
+        }
+        sees(R.string.more);
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("chosen");
+        f.setAccessible(true);
+        runOnMainSync(() -> {
+            try {
+                ((java.util.Set<?>) f.get(screen)).clear();
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        radio().changed();
+        waitForIdleSync();
+    }
+
+    /** The conversation with everybody. */
+    private void chat() throws Exception {
+        home();
+        clickStart(app.getString(R.string.messages));
+        long end = SystemClock.elapsedRealtime() + 3000; // with private conversations, a list comes first
+        while (find(app.getString(R.string.write)) == null && SystemClock.elapsedRealtime() < end) {
+            AccessibilityNodeInfo n = find(root(), app.getString(R.string.everybody), 2); // perhaps with a number behind
+            if (n != null) press(n, AccessibilityNodeInfo.ACTION_CLICK);
+            Thread.sleep(300);
+        }
+        sees(R.string.write);
+    }
+
+    private void pick(Pal p) throws Exception {
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
+        f.setAccessible(true);
+        FireView fire = (FireView) f.get(screen);
+        runOnMainSync(() -> fire.onPick.accept((long) p.h.me));
+    }
+
+    private AccessibilityNodeInfo root() {
+        AccessibilityNodeInfo r = ui.getRootInActiveWindow(); // none for a while after a dialog has closed
+        if (r == null) for (android.view.accessibility.AccessibilityWindowInfo w : ui.getWindows()) // the highest one first
+            if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && (r = w.getRoot()) != null) break;
+        if (r != null) r.refresh();
+        return r;
+    }
+
+    private static String text(AccessibilityNodeInfo n) {
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        return t != null && t.length() > 0 ? t.toString() : d != null ? d.toString() : "";
+    }
+
+    private static String words(AccessibilityNodeInfo n, StringBuilder s) {
+        if (n == null) return s.toString();
+        if (!text(n).isEmpty()) s.append('[').append(text(n)).append("] ");
+        for (int i = 0; i < n.getChildCount(); i++) words(n.getChild(i), s);
+        return s.toString();
+    }
+
+    private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, String what, int how) {
+        if (n == null) return null;
+        String t = text(n);
+        if (n.isVisibleToUser() && (how == 0 ? t.equalsIgnoreCase(what) || Build.VERSION.SDK_INT >= 26 && n.getHintText() != null && what.contentEquals(n.getHintText()) && n.isEditable()
+                : how == 1 ? t.contains(what) : t.startsWith(what))) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo f = find(n.getChild(i), what, how);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo find(String what) {
+        return find(root(), what, 0);
+    }
+
+    /** Lumbre asks a few things by itself, once. We answer them as they come. */
+    private void answer(String wanted) {
+        for (int q : new int[]{R.string.battery_help, R.string.second, R.string.memory_help}) {
+            if (app.getString(q).equals(wanted) || find(root(), app.getString(q).split("\n")[0], 1) == null) continue;
+            AccessibilityNodeInfo no = find(app.getString(q == R.string.memory_help ? android.R.string.ok : R.string.later));
+            if (no != null) press(no, AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        AccessibilityNodeInfo slow = find(root(), "isn't responding", 1); // the emulator, not us
+        if (slow != null && find("Wait") != null) press(find("Wait"), AccessibilityNodeInfo.ACTION_CLICK);
+    }
+
+    private AccessibilityNodeInfo wait(String what, int how) throws Exception {
+        AccessibilityNodeInfo[] n = {null};
+        until("\"" + what + "\" on the screen", () -> {
+            answer(what);
+            return (n[0] = find(root(), what, how)) != null;
+        });
+        return n[0];
+    }
+
+    private void sees(int text) throws Exception {
+        wait(app.getString(text), 1);
+    }
+
+    private void sees(String text) throws Exception {
+        wait(text, 1);
+    }
+
+    private static boolean press(AccessibilityNodeInfo n, int action) {
+        for (; n != null; n = n.getParent()) if (action == AccessibilityNodeInfo.ACTION_CLICK ? n.isClickable() : n.isLongClickable()) return n.performAction(action);
+        return false;
+    }
+
+    private void click(int text) throws Exception {
+        click(app.getString(text));
+    }
+
+    private void click(String text) throws Exception {
+        click(text, 0);
+    }
+
+    private void clickStart(String text) throws Exception {
+        click(text, 2);
+    }
+
+    private void click(String text, int how) throws Exception {
+        until("tap \"" + text + "\"", () -> {
+            answer(text);
+            AccessibilityNodeInfo n = find(root(), text, how);
+            if (n == null) n = find(root(), text + "  \u2605", how);
+            if (n == null) scroll(root());
+            return n != null && press(n, AccessibilityNodeInfo.ACTION_CLICK);
+        });
+        Thread.sleep(500);
+    }
+
+    private static boolean scroll(AccessibilityNodeInfo n) {
+        if (n == null) return false;
+        if (n.isScrollable() && n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return true;
+        for (int i = 0; i < n.getChildCount(); i++) if (scroll(n.getChild(i))) return true;
+        return false;
+    }
+
+    private void longClick(String text) throws Exception {
+        until("hold \"" + text + "\"", () -> press(find(text), AccessibilityNodeInfo.ACTION_LONG_CLICK));
+        Thread.sleep(500);
+    }
+
+    private void type(int hint, String text) throws Exception {
+        type(app.getString(hint), text);
+    }
+
+    /** Fills in the field with this hint, or the only one there is. */
+    private void type(String hint, String text) throws Exception {
+        Bundle b = new Bundle();
+        b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        until("write in \"" + hint + "\"", () -> {
+            answer(hint);
+            AccessibilityNodeInfo n = editable(root(), hint);
+            return n != null && n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+        });
+        Thread.sleep(300);
+    }
+
+    private static AccessibilityNodeInfo editable(AccessibilityNodeInfo n, String hint) {
+        if (n == null) return null;
+        if (n.isEditable() && n.isVisibleToUser() && n.getHintText() != null && hint.contentEquals(n.getHintText())) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo f = editable(n.getChild(i), hint);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private View viewOf(int description) {
+        return view(screen.getWindow().getDecorView(), app.getString(description));
+    }
+
+    private static View view(View v, String description) {
+        if (v.getContentDescription() != null && description.contentEquals(v.getContentDescription())) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View f = view(((ViewGroup) v).getChildAt(i), description);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private long down;
+
+    private void touch(View v, int action) {
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        if (action == MotionEvent.ACTION_DOWN) down = SystemClock.uptimeMillis();
+        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at[0] + v.getWidth() / 2f, at[1] + v.getHeight() / 2f, 0);
+        e.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        sendPointerSync(e);
+    }
+
+    private String notified(int id) {
+        for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
+            if (n.getId() == id) return n.getNotification().extras.getCharSequence("android.title") + ": " + n.getNotification().extras.getCharSequence("android.text");
+        return "";
+    }
+
+    private void network(String what) throws Exception {
+        String who = Build.VERSION.SDK_INT < 28 ? "su 0 " : ""; // Android 8 lets only root do it
+        shell(who + "svc wifi " + what);
+        shell(who + "svc data " + what);
+    }
+
+    private String shell(String command) throws Exception {
+        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command))) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            return out.toString();
+        }
+    }
+
+    private static List<File> everything(File dir) {
+        List<File> out = new java.util.ArrayList<>();
+        File[] all = dir.listFiles();
+        if (all != null) for (File f : all) {
+            if (f.getName().startsWith("test-") || Files.isSymbolicLink(f.toPath())) continue;
+            if (f.isDirectory()) out.addAll(everything(f));
+            else out.add(f);
+        }
+        return out;
+    }
+}

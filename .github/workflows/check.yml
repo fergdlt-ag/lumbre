@@ -1,0 +1,53 @@
+# Every pull request has to pass this. No secrets, no permission to change anything, no actions by others.
+name: Checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  decisions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &get
+        name: Get exactly this commit
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Decisions and attacks, ten times with other luck
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh 10
+      - name: Do the tests notice when a protection is missing?
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" python3 test/mutants.py
+  features:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 26, kind: default }
+          - { android: 30, kind: default }
+          - { android: 35, kind: google_apis }
+    steps:
+      - *get
+      - name: Build it, with a throwaway key
+        run: sh build.sh
+      - name: Start an emulated phone
+        timeout-minutes: 8
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          test/device/emulator.sh ${{ matrix.android }} ${{ matrix.kind }}
+      - name: Use every feature
+        timeout-minutes: 20
+        run: test/device/run.sh
+  ready: # the one check that the rules of the repository ask for
+    if: always()
+    needs: [decisions, features]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.decisions.result }} ${{ needs.features.result }}" = "success success"

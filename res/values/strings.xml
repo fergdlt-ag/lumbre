@@ -82,6 +82,7 @@
     <string name="guard_change">Lumbre\'s code has changed</string>
     <string name="guard_strange">Careful: an unknown change</string>
     <string name="guard_ask">Did you ask for this? If not, install nothing.</string>
+    <string name="guard_gap">There are more changes than fit here, or the history has been rewritten. Look at them on GitHub before going on.</string>
     <string name="guard_none">No changes since the last version you approved.</string>
     <string name="guard_here">On this phone: 1.%1$d\nCode: %2$s</string>
     <string name="guard_latest">On GitHub: 1.%1$d</string>
