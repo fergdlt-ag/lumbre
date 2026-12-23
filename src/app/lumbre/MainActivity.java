@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     private String around = "";              // the faces that are drawn
     private int along;                        // how far that row was moved
     private EditText write;
+    private Runnable swap = () -> { };        // microphone or "send", whichever makes sense now
     private final Map<Long, String> drafts = new java.util.HashMap<>(); // begun and not sent, one for each conversation
     private LinearLayout chat;
     private ScrollView chatScroll;
@@ -210,6 +211,7 @@ public final class MainActivity extends Activity {
         backdrop = null;
         if (write != null) drafts.put(circle, write.getText().toString());
         write = null;
+        swap = () -> { };
         hears = says = note = null;
         faces = null;
         around = "";
@@ -515,6 +517,7 @@ public final class MainActivity extends Activity {
             boolean talk = r != null && r.recording;
             String to = chosen.isEmpty() ? getString(R.string.hold) : getString(R.string.hold_to, names(chosen));
             mic.show(talk, talk ? getString(R.string.talking) : to);
+            swap.run();
             Item now = r == null || r.speaking == null ? null : r.speaking.item;
             says.setText(talk ? getString(R.string.release) : chat != null && now != null && now.author != h.me
                     ? getString(now.family ? R.string.speaks : R.string.speaks_private, r.called(now.author)) : to);
@@ -1081,15 +1084,14 @@ public final class MainActivity extends Activity {
         big.addView(mic, new FrameLayout.LayoutParams(FILL, FILL));
         big.addView(send, new FrameLayout.LayoutParams(FILL, FILL));
         RoundButton voice = mic;
-        java.util.function.Consumer<String> swap = words -> {
-            boolean empty = words.trim().isEmpty();
-            if (!empty && voice.on) return; // a finger is still on it
+        swap = () -> {
+            boolean empty = voice.on || line.getText().toString().trim().isEmpty(); // never from under a finger
             voice.setVisibility(empty ? View.VISIBLE : View.INVISIBLE);
             send.setVisibility(empty ? View.INVISIBLE : View.VISIBLE);
         };
-        line.addTextChangedListener(watch(swap));
-        swap.accept("");
+        line.addTextChangedListener(watch(words -> swap.run()));
         line.setText(drafts.getOrDefault(circle, ""));
+        swap.run();
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(plus, new LinearLayout.LayoutParams(dp(60), dp(60)));

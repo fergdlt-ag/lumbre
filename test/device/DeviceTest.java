@@ -211,19 +211,16 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.hold);
             ben.h.write("¿vienes?", Collections.singleton(radio().hearth.me));
             sees("Ben. " + app.getString(R.string.unread_badge, 1));
-            if (Build.VERSION.SDK_INT >= 30) picture("family");
             clickStart("Ben");
             sees("¿vienes?");
             sees(app.getString(R.string.hold_to, "Ben"));
             sees(app.getString(R.string.write_to, "Ben"));
-            if (Build.VERSION.SDK_INT >= 30) picture("private");
             clickStart("Luna");
             sees("a medias");
             type(app.getString(R.string.write_to, "Luna"), "");
             click(R.string.navigate_back);
             sees(R.string.tap_face);
             check(chosen().isEmpty(), "at the fire we speak to everybody");
-            if (Build.VERSION.SDK_INT >= 30) picture("fire");
             pick(luna);
             pick(ben);
             check(chosen().size() == 2, "hold to choose several");
@@ -865,7 +862,8 @@ public final class DeviceTest extends Instrumentation {
 
     private void until(String what, int seconds, Callable<Boolean> done) throws Exception {
         long end = SystemClock.elapsedRealtime() + seconds * 1000L;
-        while (true) {
+        for (int n = 1; true; n++) {
+            if (n % 20 == 0) ui.setServiceInfo(ui.getServiceInfo()); // Android 8 sometimes remembers an old screen
             try {
                 if (done.call()) return;
             } catch (NullPointerException | IllegalStateException e) {
@@ -949,29 +947,6 @@ public final class DeviceTest extends Instrumentation {
     }
 
     // ---------------------------------------------------------------- the screen
-
-    // TEMPORARY: pictures of the invented family, to look at them before merging
-    private void picture(String name) throws Exception {
-        waitForIdleSync();
-        Thread.sleep(1200);
-        Bitmap[] bitmap = new Bitmap[1];
-        runOnMainSync(() -> {
-            View v = screen.findViewById(android.R.id.content);
-            float scale = 480f / v.getWidth();
-            bitmap[0] = Bitmap.createBitmap(480, Math.round(v.getHeight() * scale), Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas c = new android.graphics.Canvas(bitmap[0]);
-            c.scale(scale, scale);
-            v.draw(c);
-        });
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        bitmap[0].compress(Bitmap.CompressFormat.JPEG, 90, out);
-        String data = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
-        for (int i = 0; i < data.length(); i += 2500) {
-            Bundle part = new Bundle();
-            part.putString("stream", "preview-" + name + " " + data.substring(i, Math.min(i + 2500, data.length())) + "\n");
-            sendStatus(0, part);
-        }
-    }
 
     private java.util.Set<?> chosen() throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("chosen");
