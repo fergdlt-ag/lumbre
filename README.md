@@ -138,3 +138,7 @@ After changing the code on purpose, refresh the list:
 **All rights reserved. The licence has not been decided yet.** The code is public so that anybody can read it and check it.
 Until there is a licence, please do not reuse, modify or redistribute it. For the same reason, code from other people cannot be accepted yet;
 ideas and reports of faults are welcome as tickets.
+
+**Security problems are not tickets.** Anything that could let somebody read, forge, block or take over a family's
+messages, keys or updates goes privately: **Security > Report a vulnerability** on this repository. Please do not
+describe it in a ticket, a pull request or anywhere public until a fix is out.
