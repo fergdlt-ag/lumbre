@@ -139,7 +139,7 @@ public final class DeviceTest extends Instrumentation {
                     check(narrow.getString(R.string.unread_badge, n).contentEquals(badge.getContentDescription()), "full count spoken");
                     boolean ink = false;
                     for (int y = 0; y < side; y++) for (int x = 0; x < side; x++)
-                        if (image.getPixel(x, y) == 0xFF2B2230) {
+                        if (image.getPixel(x, y) == 0xFFFFFFFF) {
                             ink = true;
                             check(Math.hypot(x - side/2f, y - side/2f) < side*.49, "digits fit");
                         }
@@ -153,7 +153,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.send);
             until("it reaches both", () -> luna.texts().contains("hola familia") && ben.texts().contains("hola familia"));
             sees(R.string.reached_all);
-            if (Build.VERSION.SDK_INT >= 30) previews();
+            click(R.string.plus);
             click(R.string.im_ok);
             until("the quick answer too", () -> ben.texts().contains(app.getString(R.string.im_ok)));
         });
@@ -172,7 +172,7 @@ public final class DeviceTest extends Instrumentation {
             pick(luna);
             sees(app.getString(R.string.only_for, "Luna"));
             click(R.string.messages);
-            type(R.string.write, "solo para ti");
+            type(app.getString(R.string.write_to, "Luna"), "solo para ti");
             click(R.string.send);
             until("Luna reads it", () -> luna.texts().contains("solo para ti"));
             home();
@@ -195,6 +195,43 @@ public final class DeviceTest extends Instrumentation {
             sees("secreto");
             sees("solo para ti");
             check(find("hola familia") == null, "only the private conversation");
+        });
+        test("faces", () -> {
+            home();
+            java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
+            f.setAccessible(true);
+            FireView fire = (FireView) f.get(screen);
+            runOnMainSync(() -> fire.onPick.accept((long) luna.h.me));
+            sees(app.getString(R.string.only_you, "Luna"));
+            type(app.getString(R.string.write_to, "Luna"), "a medias");
+            sees(R.string.send);
+            clickStart(app.getString(R.string.everybody));
+            sees(R.string.write);
+            check(find("a medias") == null, "words for one person do not follow us to everybody");
+            sees(R.string.hold);
+            ben.h.write("¿vienes?", Collections.singleton(radio().hearth.me));
+            sees("Ben. " + app.getString(R.string.unread_badge, 1));
+            if (Build.VERSION.SDK_INT >= 30) picture("family");
+            clickStart("Ben");
+            sees("¿vienes?");
+            sees(app.getString(R.string.hold_to, "Ben"));
+            sees(app.getString(R.string.write_to, "Ben"));
+            if (Build.VERSION.SDK_INT >= 30) picture("private");
+            clickStart("Luna");
+            sees("a medias");
+            type("a medias", "");
+            click(R.string.navigate_back);
+            sees(R.string.tap_face);
+            check(chosen().isEmpty(), "at the fire we speak to everybody");
+            if (Build.VERSION.SDK_INT >= 30) picture("fire");
+            pick(luna);
+            pick(ben);
+            check(chosen().size() == 2, "hold to choose several");
+            click(R.string.messages);
+            type(app.getString(R.string.write_to, names()), "a los dos");
+            click(R.string.send);
+            until("both have it, and it is not for the family", () -> luna.latest(Item.TEXT).text.equals("a los dos") && !luna.latest(Item.TEXT).family
+                    && ben.latest(Item.TEXT).text.equals("a los dos"));
         });
         test("talk", () -> {
             home();
@@ -268,6 +305,7 @@ public final class DeviceTest extends Instrumentation {
             say(ben, 15);
             until("and the next one by itself", () -> radio().speaking != null && radio().speaking.item.author == ben.h.me);
             until("to the end", () -> radio().speaking == null);
+            click(R.string.more);
             click(R.string.replay);
             until("and again if asked", () -> radio().speaking != null);
             until("to the end", () -> radio().speaking == null);
@@ -324,7 +362,8 @@ public final class DeviceTest extends Instrumentation {
             click(android.R.string.ok);
         });
         test("photo-send", () -> {
-            home();
+            chat();
+            click(R.string.plus);
             click(R.string.camera);
             sees(R.string.gallery);
             Thread.sleep(3000);
@@ -336,7 +375,8 @@ public final class DeviceTest extends Instrumentation {
             check(b != null && b.getWidth() > 300, "and it is a picture");
         });
         test("video-send", () -> {
-            home();
+            chat();
+            click(R.string.plus);
             click(R.string.camera);
             sees(R.string.gallery);
             Thread.sleep(3000);
@@ -387,6 +427,7 @@ public final class DeviceTest extends Instrumentation {
         });
         test("delete-everywhere", () -> {
             chat();
+            click(R.string.plus);
             click(R.string.search);
             type(R.string.search, "CENAMOS");
             until("only what was looked for", () -> find("¿cenamos?") != null && find("hola mamá") == null);
@@ -700,7 +741,7 @@ public final class DeviceTest extends Instrumentation {
             int number = ben.h.me;
             pick(ben);
             clickStart(app.getString(R.string.messages)); // perhaps with a number behind
-            type(R.string.write, "entre tú y yo");
+            type(app.getString(R.string.write_to, "Ben"), "entre tú y yo");
             click(R.string.send);
             until("Ben reads it", () -> ben.texts().contains("entre tú y yo"));
             home();
@@ -909,42 +950,38 @@ public final class DeviceTest extends Instrumentation {
 
     // ---------------------------------------------------------------- the screen
 
-    // Temporary review images: only the app view in the synthetic family test.
-    @SuppressWarnings("deprecation")
-    private void previews() throws Exception {
-        android.content.res.Resources res = screen.getResources();
-        android.content.res.Configuration original = new android.content.res.Configuration(res.getConfiguration());
-        java.lang.reflect.Method chat = MainActivity.class.getDeclaredMethod("messages", java.util.Set.class);
-        chat.setAccessible(true);
-        for (String lang : new String[]{"en", "es", ""}) {
-            android.content.res.Configuration cfg = new android.content.res.Configuration(original);
-            if (!lang.isEmpty()) cfg.setLocale(new java.util.Locale(lang));
-            runOnMainSync(() -> {
-                res.updateConfiguration(cfg, res.getDisplayMetrics());
-                try { chat.invoke(screen, Hearth.nobody()); }
-                catch (Exception e) { throw new IllegalStateException(e); }
-            });
-            waitForIdleSync();
-            Thread.sleep(500);
-            if (lang.isEmpty()) break;
-            Bitmap[] bitmap = new Bitmap[1];
-            runOnMainSync(() -> {
-                View v = screen.findViewById(android.R.id.content);
-                float scale = 480f / v.getWidth();
-                bitmap[0] = Bitmap.createBitmap(480, Math.round(v.getHeight()*scale), Bitmap.Config.ARGB_8888);
-                android.graphics.Canvas c = new android.graphics.Canvas(bitmap[0]);
-                c.scale(scale, scale);
-                v.draw(c);
-            });
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            bitmap[0].compress(Bitmap.CompressFormat.JPEG, 90, out);
-            String data = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
-            for (int i = 0; i < data.length(); i += 2500) {
-                Bundle part = new Bundle();
-                part.putString("stream", "preview-" + lang + " " + data.substring(i, Math.min(i+2500, data.length())) + "\n");
-                sendStatus(0, part);
-            }
+    // TEMPORARY: pictures of the invented family, to look at them before merging
+    private void picture(String name) throws Exception {
+        waitForIdleSync();
+        Thread.sleep(1200);
+        Bitmap[] bitmap = new Bitmap[1];
+        runOnMainSync(() -> {
+            View v = screen.findViewById(android.R.id.content);
+            float scale = 480f / v.getWidth();
+            bitmap[0] = Bitmap.createBitmap(480, Math.round(v.getHeight() * scale), Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bitmap[0]);
+            c.scale(scale, scale);
+            v.draw(c);
+        });
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bitmap[0].compress(Bitmap.CompressFormat.JPEG, 90, out);
+        String data = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        for (int i = 0; i < data.length(); i += 2500) {
+            Bundle part = new Bundle();
+            part.putString("stream", "preview-" + name + " " + data.substring(i, Math.min(i + 2500, data.length())) + "\n");
+            sendStatus(0, part);
         }
+    }
+
+    private Set<?> chosen() throws Exception {
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("chosen");
+        f.setAccessible(true);
+        return (Set<?>) f.get(screen);
+    }
+
+    /** The two others, in the order of the app. */
+    private String names() {
+        return luna.h.me < ben.h.me ? "Luna, Ben" : "Ben, Luna";
     }
 
     private void open() throws Exception {
@@ -1016,7 +1053,7 @@ public final class DeviceTest extends Instrumentation {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
         f.setAccessible(true);
         FireView fire = (FireView) f.get(screen);
-        runOnMainSync(() -> fire.onPick.accept((long) p.h.me));
+        runOnMainSync(() -> fire.onHold.accept((long) p.h.me));
     }
 
     private AccessibilityNodeInfo root() {

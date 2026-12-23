@@ -531,7 +531,8 @@ public final class MainActivity extends Activity {
             boolean cut = !r.linked && !r.near() && r.blueCount() == 0;
             note.setVisibility(cut || !chosen.isEmpty() ? View.VISIBLE : View.GONE);
             note.setText((chosen.isEmpty() ? "" : getString(R.string.only_you, names(chosen))) + (cut ? (chosen.isEmpty() ? "" : "\n") + getString(R.string.unlinked) : ""));
-            if (!h.doubts().isEmpty()) ask(h);
+            if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
+            else ask(h);
         }
         if (fire == null) return;
         fire.seats.clear();
