@@ -1,10 +1,12 @@
 #!/bin/sh
 # Runs the functional tests on the phone or emulator that adb sees. Erases any Lumbre that is on it.
-#   ./build.sh && test/device/run.sh
+#   ./build.sh && test/device/run.sh [use|life]
+#   use: everything that a person does. life: updates, restarts, leaving and coming back. Nothing: both
 set -eu
 cd "$(dirname "$0")/../.."
 test/device/build.sh .
-O=build/device
+O=build/device; PART=${1:-both}; rm -f $O/*.txt
+LIFE="wakes-after-update wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
 adb() { "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
 
 allow() { # what a person would allow when asked. Older phones do not know all of them
@@ -23,7 +25,8 @@ adb uninstall app.lumbre > /dev/null 2>&1 || true
 adb install -r Lumbre.apk
 adb install -r $O/LumbreTests.apk
 allow
-phase light
+[ $PART = life ] && phase seed || phase light
+if [ $PART != use ]; then
 echo "== update"
 adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 3
 adb shell input keyevent HOME; sleep 2
@@ -48,9 +51,16 @@ phase again
 adb shell pm clear app.lumbre
 allow
 phase join
+fi
 
 cat $O/*.txt | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sed -n 's/^ok \([a-z-]*\).*/\1/p' | sort > $O/passed
-sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | grep -v '^scanner$' | sort > $O/wanted # that one is for scan.sh
+sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | grep -v '^scanner$' | sort > $O/all # that one is for scan.sh
+printf '%s\n' $LIFE | sort > $O/life
+case $PART in # a new feature belongs to "use" until somebody says otherwise, so none can be forgotten
+    use) comm -23 $O/all $O/life > $O/wanted;;
+    life) cp $O/life $O/wanted; comm -12 $O/passed $O/life > $O/some; mv $O/some $O/passed;;
+    *) cp $O/all $O/wanted;;
+esac
 if ! diff $O/wanted $O/passed; then # a feature without its test, or a test that did not pass
     echo "== what Android says"
     adb logcat -d -v brief '*:S' lumbre:V lumbretest:V AndroidRuntime:E | tail -120
