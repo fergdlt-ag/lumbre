@@ -38,6 +38,10 @@
     <string name="invite_help">Scan this from another phone with Lumbre. It works once, for ten minutes.</string>
     <string name="joined">%1$s is at the fire!</string>
     <string name="done">Done</string>
+    <string name="scan_old">That invitation is from another version of Lumbre. Put the same version on both phones.</string>
+    <string name="scan_slow">Still looking (%1$d pictures examined). Fill most of the screen with the QR, turn up the brightness of the other phone, and hold still.</string>
+    <string name="scan_photo">Use a photo of the QR</string>
+    <string name="scan_none">There is no Lumbre invitation in that photo. Take it from the front, with the whole QR in it.</string>
     <string name="scan_help">On the other phone, open Lumbre and tap Invite. Then point here at its QR.</string>
     <string name="need_mic">Lumbre needs the microphone so your family can hear you</string>
     <string name="listening">Listening</string>

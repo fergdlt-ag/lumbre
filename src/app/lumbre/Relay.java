@@ -97,7 +97,8 @@ final class Relay {
 
         body.reset();
         d.writeShort(1);
-        for (String t : topics.get()) {
+        List<String> known = topics.get();
+        for (String t : known) {
             d.writeUTF(t);
             d.write(0);
         }
@@ -119,6 +120,7 @@ final class Relay {
                 socket.setSoTimeout(0);
                 naps = 0;
                 out = o;
+                for (String t : topics.get()) if (!known.contains(t)) follow(t, true); // asked for while we were still connecting
                 link.accept(true);
             }
             if (type >> 4 == 3 && size > 2) {
