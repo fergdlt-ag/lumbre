@@ -70,6 +70,7 @@ public final class DeviceTest extends Instrumentation {
             ui.setServiceInfo(all);
             broker = new Broker();
             if (phase.equals("light")) light();
+            else if (phase.equals("seed")) seed();
             else if (phase.equals("off")) off();
             else if (phase.equals("again")) again();
             else if (phase.equals("scan")) scan();
@@ -83,7 +84,8 @@ public final class DeviceTest extends Instrumentation {
 
     // ---------------------------------------------------------------- the family starts here
 
-    private void light() throws Exception {
+    /** Ana starts a family, and Luna and Ben come in. */
+    private void begin() throws Exception {
         test("start-family", () -> {
             open();
             click(R.string.light);
@@ -109,6 +111,20 @@ public final class DeviceTest extends Instrumentation {
             ben = new Pal(dir("ben"), "Ben", AT, invitation(null));
             until("Ben is in, and knows Luna", () -> ben.h.others().size() == 2 && luna.h.others().size() == 2 && ben.h.peers.ready(luna.h.peers.me));
         });
+    }
+
+    /** Only what the tests about updates and restarts need to find. */
+    private void seed() throws Exception {
+        begin();
+        for (String words : new String[]{"hola familia", "sin Ben"}) radio().hearth.write(words, Hearth.nobody());
+        radio().hearth.write("solo para ti", Collections.singleton(luna.h.me));
+        radio().hearth.expel(ben.h.me);
+        until("Luna has it all", 60, () -> luna.texts().containsAll(Arrays.asList("hola familia", "sin Ben", "solo para ti")) && radio().hearth.others().size() == 1);
+        Thread.sleep(3000); // written down
+    }
+
+    private void light() throws Exception {
+        begin();
         test("family-first", () -> {
             open();
             sees(R.string.everybody);
@@ -695,11 +711,10 @@ public final class DeviceTest extends Instrumentation {
         test("scanner", () -> {
             open();
             click(R.string.join);
-            sees(R.string.scan_help);
             java.lang.reflect.Field f = MainActivity.class.getDeclaredField("scan");
             f.setAccessible(true);
-            ScanView[] eye = {(ScanView) f.get(screen)};
-            until("it looks at pictures", 20, () -> eye[0].looks > 0 || find(app.getString(R.string.who)) != null);
+            ScanView[] eye = {null};
+            until("it looks at pictures, or has read it already", 20, () -> (eye[0] = (ScanView) f.get(screen)) != null && eye[0].looks > 0 || find(app.getString(R.string.who)) != null);
             until("it reads the invitation on the wall", 40, () -> {
                 if (find(app.getString(R.string.who)) != null) return true;
                 Bitmap b = eye[0].getBitmap(24, 32);
