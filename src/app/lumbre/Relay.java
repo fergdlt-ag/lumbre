@@ -25,9 +25,8 @@ final class Relay {
     private final Consumer<byte[]> inbox;
     private final Consumer<Boolean> link;
     private volatile Socket socket;
-    private volatile DataOutputStream out;
+    private volatile Line out;
     private volatile boolean closed;
-    private volatile long heard, asked;
     private int naps;
     private long due;
     private boolean network = true, rush;
@@ -83,7 +82,7 @@ final class Relay {
             tls.startHandshake();
         }
         DataInputStream in = new DataInputStream(socket.getInputStream());
-        DataOutputStream o = new DataOutputStream(socket.getOutputStream());
+        Line o = new Line(socket);
 
         StringBuilder id = new StringBuilder();
         for (byte b : Keys.random(10)) id.append(String.format("%02x", b));
@@ -114,11 +113,11 @@ final class Relay {
             if (size > 2048) throw new IOException("oversized");
             byte[] data = new byte[size];
             in.readFully(data);
-            heard = System.nanoTime();
+            o.answered();
             if (type >> 4 == 2 && (size != 2 || data[1] != 0)) throw new IOException("refused");
             if (type >> 4 == 9 && out == null) { // subscribed: we are on the air
                 socket.setSoTimeout(0);
-                naps = 0;
+                synchronized (nap) { naps = 0; }
                 out = o;
                 for (String t : topics.get()) if (!known.contains(t)) follow(t, true); // asked for while we were still connecting
                 link.accept(true);
@@ -133,7 +132,7 @@ final class Relay {
 
     /** Listens on one more topic, or stops. After a new connection, "topics" has to name it. */
     void follow(String topic, boolean yes) {
-        DataOutputStream o = out;
+        Line o = out;
         if (o == null) return;
         byte[] t = topic.getBytes(UTF_8), body = new byte[4 + t.length + (yes ? 1 : 0)];
         body[1] = 2;
@@ -143,7 +142,7 @@ final class Relay {
     }
 
     void send(String topic, byte[] packet) {
-        DataOutputStream o = out;
+        Line o = out;
         if (o == null) return;
         byte[] t = topic.getBytes(UTF_8), body = new byte[2 + t.length + packet.length];
         body[1] = (byte) t.length;
@@ -152,16 +151,52 @@ final class Relay {
         write(o, 0x30, body);
     }
 
-    /** Asks the server "still there?". If the previous question went unanswered, starts over. */
+    /** A foreground event and a network callback can ask at almost the same time. */
     void beat() {
-        DataOutputStream o = out;
+        beat(System.nanoTime());
+    }
+
+    void beat(long now) {
+        Line o = out;
         if (o == null) synchronized (nap) {
             nap.notifyAll(); // the phone was asleep: perhaps the pause is over
         }
-        else if (asked > heard) reconnect();
-        else {
-            asked = System.nanoTime();
-            write(o, 0xC0, new byte[0]);
+        else if (!o.pulse(now)) {
+            o.hangUp();
+            if (out == o) wake();
+        }
+    }
+
+    /** Each connection owns its pending pulse and closes only its own socket. */
+    static final class Line extends DataOutputStream {
+        private final Socket owner;
+        private final Object ping = new Object();
+        private boolean waiting;
+        private long sent;
+
+        Line(Socket owner) throws IOException {
+            super(owner.getOutputStream());
+            this.owner = owner;
+        }
+
+        void answered() {
+            synchronized (ping) { waiting = false; }
+        }
+
+        boolean pulse(long now) {
+            synchronized (ping) {
+                if (waiting) return now - sent < 5_000_000_000L;
+                waiting = true;
+                sent = now;
+            }
+            Relay.write(this, 0xC0, new byte[0]);
+            return true;
+        }
+
+        void hangUp() {
+            try {
+                owner.close();
+            } catch (IOException ignored) { }
         }
     }
 
@@ -206,11 +241,11 @@ final class Relay {
         }
     }
 
-    private void write(DataOutputStream o, int type, byte[] body) {
+    private static void write(Line o, int type, byte[] body) {
         try {
             frame(o, type, body);
         } catch (IOException e) {
-            hangUp(); // the reading thread notices and reconnects
+            o.hangUp(); // the reading thread notices and reconnects
         }
     }
 

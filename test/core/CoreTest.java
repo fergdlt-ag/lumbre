@@ -173,7 +173,31 @@ public final class CoreTest {
         Qr.draw(full);
     }
 
+    static void pulses() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (Socket socket = new Socket() {
+            @Override public OutputStream getOutputStream() { return bytes; }
+        }) {
+            Relay.Line line = new Relay.Line(socket);
+            check(line.pulse(0) && line.pulse(1_000_000) && bytes.size() == 2, "two quick beats send just one ping");
+            line.answered();
+            check(line.pulse(2_000_000) && bytes.size() == 4, "a reply allows another ping");
+            check(line.pulse(5_001_999_999L) && !line.pulse(5_002_000_000L), "only a full five seconds of silence expires a ping");
+        }
+        try (Socket broken = new Socket() {
+            @Override public OutputStream getOutputStream() {
+                return new OutputStream() {
+                    @Override public void write(int b) throws IOException { throw new IOException("disconnected"); }
+                };
+            }
+        }) {
+            new Relay.Line(broken).pulse(0);
+            check(broken.isClosed(), "a failed write closes the socket that supplied the stream");
+        }
+    }
+
     static void relay() throws Exception {
+        pulses();
         Broker b = new Broker();
         String at = "127.0.0.1:1883";
         Keys k = Keys.create(at, Keys.today(), 77);
@@ -195,8 +219,12 @@ public final class CoreTest {
         r2.beat(); Thread.sleep(200); r2.beat(); Thread.sleep(200);
         check(up.availablePermits() == 0, "answered pulses keep the line open");
         b.mute = true;
-        r2.beat(); Thread.sleep(100); b.mute = false; r2.beat();
+        long pingAt = System.nanoTime();
+        r2.beat(pingAt);
+        r2.beat(pingAt + 1_000_000);
+        r2.beat(pingAt + 5_000_000_000L);
         check(up.tryAcquire(5, TimeUnit.SECONDS), "an unanswered pulse starts a new line");
+        b.mute = false;
         r2.follow("m/film", true);
         Thread.sleep(200);
         Packet big = packet(Packet.PIECE, System.currentTimeMillis());
