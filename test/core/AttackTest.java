@@ -72,6 +72,7 @@ final class AttackTest {
         together();
         receipts();
         pairs();
+        signs();
         again();
         history();
         nonsense();
@@ -194,6 +195,40 @@ final class AttackTest {
         tell(luna, forged(Packet.NOTE, ana, copy.pack()));
         pass(3_600_000);
         check(between(luna, ana).contains("importante") && i.reached.contains(luna.number()), "and the message still arrives, with a true receipt");
+    }
+
+    /** Who listens, and what waits from whom. The family knows, and nobody else. */
+    static void signs() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0);
+        luna.h.ears = true;
+        luna.h.hello();
+        pass(1000);
+        check(ana.h.tribe.get(luna.number()).ears && ben.h.tribe.get(luna.number()).ears && !ana.h.tribe.get(ben.number()).ears, "the family sees who is listening");
+        luna.h.ears = false;
+        luna.h.hello();
+        pass(1000);
+        check(!ana.h.tribe.get(luna.number()).ears, "and who has stopped");
+        luna.h.write("a todos", to());
+        luna.h.write("a ti", to(ana));
+        ben.h.write("yo también", to());
+        pass(60_000);
+        check(ana.h.waiting(luna.number())[1] == 2 && ana.h.waiting(ben.number())[1] == 1 && ana.h.waiting(luna.number())[0] == 0 && ben.h.waiting(luna.number())[1] == 1, "each face shows what waits from that person");
+        ana.h.read(0);
+        check(ana.h.waiting(luna.number())[1] == 1 && ana.h.waiting(ben.number())[1] == 0, "until it is read");
+        int[] told = {0, 0};
+        fresh();
+        Phone eva = new Phone("Eva", null, 1) {
+            @Override
+            public void send(Packet p, byte[] stream, int seq, Keys key) {
+                if (p.type == Packet.HELLO) told[key.epoch == 0 ? 0 : 1] += p.voice[0];
+                super.send(p, stream, seq, key);
+            }
+        };
+        eva.h.ears = true;
+        join(eva, "Dani", 2, 0);
+        check(told[0] == 0 && told[1] > 0, "somebody at the door is not told");
     }
 
     /** A message that falls into a broken line goes out again by itself, without waiting for the next greeting. */
@@ -419,7 +454,9 @@ final class AttackTest {
         long took = (now - t) / 60_000;
         pass(600_000);
         List<String> got = between(luna, ana);
-        check(got.size() == 3000 && got.get(0).equals("m0") && got.get(2999).equals("m2999") && luna.texts(0).contains("para todos"),
+        List<String> all3000 = new ArrayList<>();
+        for (int n = 0; n < 3000; n++) all3000.add("m" + n);
+        check(got.equals(all3000) && luna.texts(0).contains("para todos"),
                 "three thousand messages for a phone that was off all arrive, in order, in " + took + " minutes");
         pass(3_600_000);
         boolean all = true;

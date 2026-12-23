@@ -70,6 +70,7 @@ public final class DeviceTest extends Instrumentation {
             ui.setServiceInfo(all);
             broker = new Broker();
             if (phase.equals("light")) light();
+            else if (phase.equals("off")) off();
             else if (phase.equals("again")) again();
             else if (phase.equals("scan")) scan();
             else join();
@@ -213,6 +214,57 @@ public final class DeviceTest extends Instrumentation {
             until("and again if asked", () -> radio().speaking != null);
             until("to the end", () -> radio().speaking == null);
         });
+        test("volume", () -> {
+            home();
+            android.media.AudioManager a = app.getSystemService(android.media.AudioManager.class);
+            int music = android.media.AudioManager.STREAM_MUSIC, most = a.getStreamMaxVolume(music), phone = most / 5;
+            a.setStreamVolume(music, phone, 0);
+            Loud.set(app, 9);
+            if (!radio().listening) click(R.string.listen);
+            until("listening", () -> radio().listening && radio().speaking == null);
+            Thread talk = new Thread(() -> {
+                try {
+                    say(luna, 40);
+                } catch (Exception e) {
+                    android.util.Log.e("lumbretest", "say", e);
+                }
+            });
+            talk.start();
+            until("a voice sounds as loud as Lumbre says", () -> radio().speaking != null && a.getStreamVolume(music) == Math.round(9 * most / 10f));
+            talk.join();
+            until("to the end", () -> radio().speaking == null);
+            until("and the phone has its own volume again", 5, () -> a.getStreamVolume(music) == phone);
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            until("the keys move the volume of Lumbre", 5, () -> Loud.get(app) == 8);
+            sees(R.string.loud);
+            check(a.getStreamVolume(music) == phone, "and not that of the phone");
+            until("the slider goes away by itself", 15, () -> find(app.getString(R.string.loud)) == null);
+        });
+        test("signs", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            until("at rest", () -> !radio().listening && radio().speaking == null);
+            luna.h.ears = true;
+            luna.h.hello();
+            until("an ear and the internet above Luna", () -> sign(luna, Symbol.EAR) == 1 && sign(luna, Symbol.NET) > 0 && sign(luna, Symbol.BLUE) == 0);
+            luna.h.ears = false;
+            luna.h.hello();
+            until("no ear when she rests", () -> sign(luna, Symbol.EAR) == 0);
+            int voices = sign(luna, Symbol.VOICE), notes = sign(ben, Symbol.NOTE);
+            say(luna, 10);
+            until("one more voice above Luna", () -> sign(luna, Symbol.VOICE) == voices + 1);
+            ben.h.write("¿estás?", Hearth.nobody());
+            until("one more message above Ben", () -> sign(ben, Symbol.NOTE) == notes + 1);
+            chat();
+            home();
+            until("nothing, once it is read", () -> sign(ben, Symbol.NOTE) == 0);
+            click(R.string.listen);
+            until("and Luna sees that we listen", () -> luna.h.tribe.get(radio().hearth.me).ears);
+            click(R.string.more);
+            click(R.string.signs);
+            sees(app.getResources().getStringArray(R.array.signs)[2]);
+            click(android.R.string.ok);
+        });
         test("photo-send", () -> {
             home();
             click(R.string.camera);
@@ -260,9 +312,19 @@ public final class DeviceTest extends Instrumentation {
             check(shown != null && Math.abs((shown.getPixel(50, 50) & 255) - 0xCC) < 12, "and it can be seen");
             if (Build.VERSION.SDK_INT < 29) return;
             until("the picture is in the conversation", () -> Pictures.SMALL.get(sent.id) != null);
-            Pictures.save(app, h, mine(sent.id));
-            try (android.database.Cursor c = app.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null, null, null)) {
-                check(c != null && c.getCount() > 0, "a copy in the gallery");
+            java.util.Set<Long> before = gallery();
+            List<View> pictures = new java.util.ArrayList<>();
+            views(screen.getWindow().getDecorView(), app.getString(R.string.photo), pictures);
+            runOnMainSync(() -> ((View) pictures.get(pictures.size() - 1).getParent()).performClick()); // the latest one
+            click(R.string.save);
+            until("one more picture in the gallery", () -> gallery().size() == before.size() + 1);
+            java.util.Set<Long> now = gallery();
+            now.removeAll(before);
+            try (InputStream in = app.getContentResolver().openInputStream(android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, now.iterator().next()))) {
+                byte[] saved = new byte[jpeg.length + 1];
+                int n = 0;
+                for (int r; n < saved.length && (r = in.read(saved, n, saved.length - n)) > 0; ) n += r;
+                check(n == jpeg.length && Arrays.equals(Arrays.copyOf(saved, n), jpeg), "the very same one");
             }
         });
         test("search-delete", () -> {
@@ -275,13 +337,79 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.not_found);
             check(ben.texts().contains("¿cenamos?"), "the others keep theirs");
         });
+        test("gallery", () -> {
+            File file = new File(dir("gallery"), "marked.jpg");
+            Bitmap b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888);
+            b.eraseColor(0xFF22AA55);
+            Files.write(file.toPath(), Pictures.jpeg(b));
+            android.media.ExifInterface where = new android.media.ExifInterface(file.getPath());
+            where.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "40/1,25/1,0/1");
+            where.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N");
+            where.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE, "3/1,42/1,0/1");
+            where.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, "W");
+            boolean marks = Build.VERSION.SDK_INT >= 28; // Android 8 cannot write the place into our picture
+            if (marks) where.saveAttributes();
+            check(!marks || where.getLatLong(new float[2]), "the original says where it was taken");
+            home();
+            pick(luna);
+            sees(app.getString(R.string.only_for, "Luna"));
+            Instrumentation.ActivityMonitor again = addMonitor(MainActivity.class.getName(), null, false);
+            Activity old = screen;
+            runOnMainSync(old::recreate); // what Android does when memory is short and the gallery is in front
+            until("the screen is made anew", () -> again.getLastActivity() != null && again.getLastActivity() != old && Radio.screen);
+            screen = again.getLastActivity();
+            removeMonitor(again);
+            Item before = luna.latest(Item.PHOTO);
+            Item bens = ben.latest(Item.PHOTO);
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(1, Activity.RESULT_CANCELED, null));
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(1, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
+            sees(app.getString(R.string.only_for, "Luna"));
+            click(R.string.discard);
+            Thread.sleep(2000);
+            check(luna.latest(Item.PHOTO) == before, "nothing goes when it is cancelled or discarded");
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(1, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
+            sees(app.getString(R.string.only_for, "Luna"));
+            click(R.string.send);
+            until("Luna has it", () -> luna.latest(Item.PHOTO) != before && luna.latest(Item.PHOTO).whole);
+            byte[] got = bytes(luna, luna.latest(Item.PHOTO));
+            Bitmap shown = BitmapFactory.decodeByteArray(got, 0, got.length);
+            check(shown.getWidth() == 800 && Math.abs((shown.getPixel(400, 300) >> 8 & 255) - 0xAA) < 12, "the picture that was chosen");
+            check(!new android.media.ExifInterface(new ByteArrayInputStream(got)).getLatLong(new float[2]), "and it no longer says where");
+            Thread.sleep(2000);
+            check(ben.latest(Item.PHOTO) == bens, "Ben gets nothing");
+        });
+        test("quiet-rest", () -> {
+            home();
+            if (!radio().listening) click(R.string.listen);
+            until("listening", () -> radio().listening && radio().speaking == null);
+            java.lang.reflect.Field f = Radio.class.getDeclaredField("active");
+            f.setAccessible(true);
+            f.setLong(radio(), SystemClock.elapsedRealtime() - 9 * 60_000);
+            say(luna, 10);
+            until("after nine minutes it still plays", () -> radio().speaking != null);
+            until("to the end", () -> radio().speaking == null);
+            f.setLong(radio(), SystemClock.elapsedRealtime() - 11 * 60_000);
+            away();
+            say(ben, 10);
+            until("after eleven it only rings", () -> notified(3).contains("Ben"));
+            check(!radio().listening && radio().speaking == null, "in silence");
+            open();
+        });
+        test("last-heard", () -> {
+            home();
+            pick(luna);
+            sees(app.getString(R.string.heard, ""));
+            check(System.currentTimeMillis() - radio().hearth.tribe.get(luna.h.me).heard < 60_000, "a moment ago");
+        });
         test("rename", () -> {
             home();
             click(R.string.more);
             click(R.string.rename);
             type(R.string.your_name, "Mamá");
+            click("Frog");
             click(android.R.string.ok);
-            until("the others see the new name", () -> luna.h.tribe.get(radio().hearth.me).name.equals("Mamá"));
+            until("the others see the new name and animal", () -> luna.h.tribe.get(radio().hearth.me).name.equals("Mamá") && luna.h.tribe.get(radio().hearth.me).animal == 5);
+            check(Vault.prefs(app).getInt("animal", 0) == 5 && Vault.prefs(app).getString("name", "").equals("Mamá"), "and this phone remembers them");
         });
         test("second-admin", () -> {
             Hearth h = radio().hearth;
@@ -302,7 +430,7 @@ public final class DeviceTest extends Instrumentation {
             click("Luna");
             click(R.string.check);
             String code = luna.h.peers.code(radio().hearth.peers.me);
-            sees(code.substring(0, 5));
+            until("all thirty digits", () -> words(root(), new StringBuilder()).replaceAll("\\s+", " ").contains(code.replaceAll("\\s+", " ")));
             click(android.R.string.ok);
         });
         test("wifi-only", () -> {
@@ -314,6 +442,7 @@ public final class DeviceTest extends Instrumentation {
                 type(R.string.write, "por el wifi");
                 click(R.string.send);
                 until("it goes over the Wi-Fi", () -> luna.texts().contains("por el wifi"));
+                until("and the fire knows that Luna is on it", () -> (radio().roads(luna.h.peers.me) & Roads.WIFI) != 0);
                 luna.h.write("te oigo", Hearth.nobody());
                 sees("te oigo");
             } finally {
@@ -331,7 +460,7 @@ public final class DeviceTest extends Instrumentation {
             chat();
             type(R.string.write, "sin cobertura");
             click(R.string.send);
-            sees(R.string.waiting);
+            sees(app.getString(R.string.waiting, ""));
             Thread.sleep(15_000);
             check(broker.calls == calls, "it does not even try");
             network("enable");
@@ -411,6 +540,14 @@ public final class DeviceTest extends Instrumentation {
     }
 
     // ---------------------------------------------------------------- the same phone, after an update
+
+    private void off() throws Exception {
+        open();
+        home();
+        click(R.string.more);
+        click(R.string.stop);
+        until("it is off", () -> radio() == null);
+    }
 
     private void again() throws Exception {
         test("survives-update", () -> {
@@ -492,6 +629,37 @@ public final class DeviceTest extends Instrumentation {
             until("and hears the family", () -> mine("bienvenida"));
             check(luna.h.others().get(0).name.equals("Eva") && !radio().hearth.admin(), "under her name");
         });
+        test("is-it-really", () -> {
+            ben = new Pal(dir("ben"), "Ben", AT, Keys.fromBytes(luna.h.invite(0).toBytes()));
+            until("Ben is in", 90, () -> radio().hearth.others().size() == 2 && radio().hearth.peers.ready(ben.h.peers.me));
+            int number = ben.h.me;
+            pick(ben);
+            clickStart(app.getString(R.string.messages)); // perhaps with a number behind
+            type(R.string.write, "entre tú y yo");
+            click(R.string.send);
+            until("Ben reads it", () -> ben.texts().contains("entre tú y yo"));
+            home();
+            for (int round = 0; round < 2; round++) {
+                ben.close();
+                ben = new Pal(dir("ben" + round), "x", AT, Keys.fromBytes(luna.h.invite(number).toBytes()));
+                until("Ben is back on another phone", 90, () -> ben.h.me == number && radio().hearth.peers.ready(ben.h.peers.me));
+                sees(app.getString(R.string.moved, "Ben"));
+                if (round == 0) {
+                    click(R.string.not_sure);
+                    check(radio().hearth.doubts().size() == 1, "the question stays open");
+                    open();
+                    sees(app.getString(R.string.moved, "Ben"));
+                    click(R.string.it_is_not);
+                } else click(R.string.it_is);
+                until("answered", () -> radio().hearth.doubts().isEmpty());
+                if (round == 0) Thread.sleep(12_000);
+                else until("yes gives the conversation back", 90, () -> ben.texts().contains("entre tú y yo"));
+                if (round == 0) check(!ben.texts().contains("entre tú y yo"), "no gives nothing back");
+            }
+            luna.h.expel(number);
+            until("only two again", () -> radio().hearth.others().size() == 1);
+            ben.close();
+        });
         test("scan-photo", () -> {
             click(R.string.more);
             click(R.string.leave);
@@ -520,7 +688,9 @@ public final class DeviceTest extends Instrumentation {
             until("a photo of the QR brings her back", 90, () -> radio() != null && radio().hearth.me == eva);
         });
         test("used-qr", () -> {
-            Pal thief = new Pal(dir("thief"), "Ladrón", AT, Keys.fromBytes(luna.h.ring().get(1).toBytes()));
+            Keys door = null; // every door in her ring has been used by now
+            for (Keys k : luna.h.ring()) if (k.epoch == 0) door = k;
+            Pal thief = new Pal(dir("thief"), "Ladrón", AT, Keys.fromBytes(door.toBytes()));
             Thread.sleep(20_000);
             check(thief.h.me == 0 && luna.h.others().size() == 1, "the QR works once");
             thief.close();
@@ -722,6 +892,22 @@ public final class DeviceTest extends Instrumentation {
         sees(R.string.write);
     }
 
+    /** What the campfire shows above somebody. */
+    private int sign(Pal p, int kind) throws Exception {
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
+        f.setAccessible(true);
+        int[] out = {-1};
+        runOnMainSync(() -> {
+            try {
+                FireView fire = (FireView) f.get(screen);
+                if (fire != null) for (FireView.Seat s : fire.seats) if (s.id == p.h.me) out[0] = s.signs[kind];
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        });
+        return out[0];
+    }
+
     private void pick(Pal p) throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
         f.setAccessible(true);
@@ -814,7 +1000,8 @@ public final class DeviceTest extends Instrumentation {
         until("tap \"" + text + "\"", () -> {
             answer(text);
             AccessibilityNodeInfo n = find(root(), text, how);
-            if (n == null) n = find(root(), text + "  \u2605", how);
+            if (n == null) n = find(root(), text + "  \u2605\n", 2); // in the list of the family, with more behind
+            if (n == null) n = find(root(), text + "\n", 2);
             if (n == null) scroll(root());
             return n != null && press(n, AccessibilityNodeInfo.ACTION_CLICK);
         });
@@ -857,6 +1044,19 @@ public final class DeviceTest extends Instrumentation {
             if (f != null) return f;
         }
         return null;
+    }
+
+    private java.util.Set<Long> gallery() {
+        java.util.Set<Long> all = new java.util.HashSet<>();
+        try (android.database.Cursor c = app.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"_id"}, null, null, null)) {
+            while (c != null && c.moveToNext()) all.add(c.getLong(0));
+        }
+        return all;
+    }
+
+    private static void views(View v, String description, List<View> out) {
+        if (v.getContentDescription() != null && description.contentEquals(v.getContentDescription())) out.add(v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) views(((ViewGroup) v).getChildAt(i), description, out);
     }
 
     private View viewOf(int description) {

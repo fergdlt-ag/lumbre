@@ -31,7 +31,7 @@ public final class CoreTest {
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); roads(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
@@ -134,6 +134,19 @@ public final class CoreTest {
             ben.hear(junk, i);
         }
         check(Arrays.equals(ben.crypt(false, ana.me, about, sealed), secret), "junk does not disturb them");
+    }
+
+    static void roads() {
+        Roads r = new Roads();
+        long t = 1_000_000_000L, m = 60_000;
+        check(r.of(1, t) == 0 && r.heard(1, Roads.NET, t) && r.of(1, t) == Roads.NET && r.of(2, t) == 0, "one road, one phone");
+        check(r.heard(1, Roads.BLUE, t + 200) && !r.heard(1, Roads.NET, t + 300) && r.of(1, t + 300) == Roads.NET + Roads.BLUE, "a second road shows at once, and only once");
+        r.heard(1, Roads.NET, t + 12 * m);
+        check(r.of(1, t + 12 * m) == Roads.NET + Roads.BLUE, "a slower road is given a moment");
+        check(r.of(1, t + 13 * m) == Roads.NET, "and is gone if it brings nothing while the other does");
+        r.heard(1, Roads.BLUE, t + 24 * m);
+        check(r.of(1, t + 25 * m) == Roads.BLUE, "out of coverage, only Bluetooth is left");
+        check(r.of(1, t + 55 * m) == 0, "after half an hour of silence we promise nothing");
     }
 
     static void gate() {

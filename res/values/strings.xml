@@ -34,7 +34,6 @@
     <string name="sound">Check the sound</string>
     <string name="sound_wait">Listen: two notes should sound now.</string>
     <string name="sound_say">Now say something, for three seconds. Then you will hear it twice.</string>
-    <string name="sound_off">Android does not let us raise the volume. Do it yourself, please.</string>
     <string name="sound_done">You should have heard two notes, and then your own voice twice.\n\nIf something was missing, send these words to whoever looks after Lumbre:\n\n%1$s</string>
     <string name="stop">Switch off</string>
     <string name="leave">Leave the family</string>
@@ -58,7 +57,9 @@
     <string name="help">I need help</string>
     <string name="no_notes">Nothing said yet. What is said here stays only on your family\'s phones.</string>
     <string name="reached">Reached %1$s</string>
-    <string name="waiting">Waiting for a phone to receive it</string>
+    <string name="waiting">Waiting for %1$s</string>
+    <string name="heard">Last heard %1$s</string>
+    <string name="not_heard">Not heard yet</string>
     <string name="blue_on">Turn on Bluetooth mode</string>
     <string name="blue_off">Turn off Bluetooth mode</string>
     <string name="blue_help">Turn on Bluetooth mode on the other phones too. It uses more battery.</string>
@@ -101,7 +102,8 @@
     <string name="guard_approve">Approve for the family</string>
     <string name="guard_done">Approved. Each phone will get the news</string>
     <string name="guard_code">Compare this code with the one you were given outside GitHub. If it differs, cancel. Your phone tries it first; the family waits for your approval.</string>
-    <string name="hello">The walkie-talkie of your family</string>
+    <string name="hello">Your people, within reach</string>
+    <string name="hello_more">Voice, messages and photos. Private, with or without internet.</string>
     <string name="who">Who are you?</string>
     <string name="enter">Come in</string>
     <string name="again">Scan again</string>
@@ -162,4 +164,15 @@
     <string name="save">Save</string>
     <string name="saved">Saved in your gallery</string>
     <string name="save_old">Saving needs Android 10 or newer</string>
+    <string name="loud">Volume of Lumbre</string>
+    <string name="loud_ears">Volume of Lumbre, with headphones</string>
+    <string name="signs">What the signs mean</string>
+    <string-array name="signs">
+        <item>Voices you have not heard</item>
+        <item>Messages you have not read</item>
+        <item>Listening: your voice sounds there at once</item>
+        <item>Within reach over Bluetooth</item>
+        <item>Within reach over the same Wi-Fi</item>
+        <item>Within reach over the internet</item>
+    </string-array>
 </resources>

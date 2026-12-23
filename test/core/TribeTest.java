@@ -16,7 +16,7 @@ final class TribeTest {
     static long count, packets;
     static final List<Phone> air = new ArrayList<>();
 
-    static final class Phone implements Hearth.World {
+    static class Phone implements Hearth.World {
         final File dir;
         final byte[] key = Keys.random(32);
         final String label;
@@ -303,6 +303,8 @@ final class TribeTest {
 
         List<String> before = ben.texts(0);
         for (Phone p : Arrays.asList(ben, luna2, ana2)) p.restart();
+        long heard = ben.h.tribe.get(number).heard;
+        check(now - heard < 20 * 60_000 && ben.h.talked(), "a phone remembers when it last heard the others");
         check(ben.texts(0).equals(before) && ben.h.admin() && whole(ben, voice) && luna2.h.me == number, "everything survives a restart");
         ben.h.write("sigo aquí", to());
         pass(300_000);
