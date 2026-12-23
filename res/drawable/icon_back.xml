@@ -4,9 +4,9 @@
     <path android:fillColor="#35191F" android:pathData="M0,0 H108 V108 H0 Z" />
     <path android:pathData="M0,0 H108 V108 H0 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="54" android:centerY="60" android:gradientRadius="40">
-                <item android:offset="0" android:color="#8CF08A33" />
-                <item android:offset="0.55" android:color="#38B5482A" />
+            <gradient android:type="radial" android:centerX="54" android:centerY="60" android:gradientRadius="42">
+                <item android:offset="0" android:color="#99F08A33" />
+                <item android:offset="0.55" android:color="#3DB5482A" />
                 <item android:offset="1" android:color="#004A2028" />
             </gradient>
         </aapt:attr>
