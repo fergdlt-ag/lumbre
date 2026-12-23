@@ -183,6 +183,14 @@ public final class CoreTest {
         Relay r1 = new Relay(at, () -> List.of(topic, "l/other"), anna::add, ok -> { if (ok) up.release(); });
         Relay r2 = new Relay(at, () -> List.of(topic), ben::add, ok -> { if (ok) up.release(); });
         check(up.tryAcquire(2, 5, TimeUnit.SECONDS), "two phones reach the relay");
+        // This subscriber always fails on write, independent of TCP close timing.
+        try (Socket gone = new Socket()) {
+            b.subs.put(gone, Set.of("m/gone"));
+            r1.send("m/gone", new byte[]{1});
+            r1.send(topic, new byte[]{2});
+            check(Arrays.equals(ben.poll(3, TimeUnit.SECONDS), new byte[]{2})
+                    && gone.isClosed() && !b.subs.containsKey(gone), "one departing subscriber leaves the publisher connected");
+        }
         long t0 = System.nanoTime();
         byte[] s = Keys.random(16);
         for (int i = 0; i < 100; i++) r1.send(topic, k.seal(packet(1, System.currentTimeMillis()), s, i));
