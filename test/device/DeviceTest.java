@@ -65,6 +65,9 @@ public final class DeviceTest extends Instrumentation {
         try {
             app = getTargetContext();
             ui = getUiAutomation();
+            android.accessibilityservice.AccessibilityServiceInfo all = ui.getServiceInfo();
+            all.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            ui.setServiceInfo(all);
             broker = new Broker();
             if (phase.equals("light")) light();
             else if (phase.equals("again")) again();
@@ -462,7 +465,7 @@ public final class DeviceTest extends Instrumentation {
 
     // ---------------------------------------------------------------- how a test is run
 
-    private void test(String name, Job job) {
+    private void test(String name, Job job) throws Exception {
         long start = SystemClock.elapsedRealtime();
         try {
             job.run();
@@ -470,8 +473,11 @@ public final class DeviceTest extends Instrumentation {
         } catch (Throwable e) {
             failed++;
             say("FAILED " + name + ": " + e);
-            for (StackTraceElement s : e.getStackTrace()) if (s.getClassName().startsWith("app.lumbre")) say("    at " + s);
+            StringBuilder at = new StringBuilder();
+            for (StackTraceElement s : e.getStackTrace()) if (s.getClassName().startsWith("app.lumbre")) at.append(s.getMethodName()).append(':').append(s.getLineNumber()).append(' ');
+            say("    at " + at);
             say("    on the screen: " + words(root(), new StringBuilder()));
+            if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
         }
     }
 
@@ -628,7 +634,9 @@ public final class DeviceTest extends Instrumentation {
     }
 
     private AccessibilityNodeInfo root() {
-        AccessibilityNodeInfo r = ui.getRootInActiveWindow();
+        AccessibilityNodeInfo r = ui.getRootInActiveWindow(); // none for a while after a dialog has closed
+        if (r == null) for (android.view.accessibility.AccessibilityWindowInfo w : ui.getWindows()) // the highest one first
+            if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && (r = w.getRoot()) != null) break;
         if (r != null) r.refresh();
         return r;
     }

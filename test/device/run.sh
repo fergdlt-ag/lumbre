@@ -24,7 +24,7 @@ allow() { # what a person would allow when asked. Older phones do not know all o
 phase() {
     echo "== $1"
     adb shell am instrument -w -r -e phase "$1" app.lumbre.test/app.lumbre.DeviceTest > $O/$1.txt 2>&1 || true
-    sed -n 's/^INSTRUMENTATION_STATUS: stream=//p; /^FAILED/p; /^    /p; /shortMsg/p; /longMsg/p; /Process crashed/p' $O/$1.txt
+    sed -n 's/^INSTRUMENTATION_STATUS: stream=//p; /shortMsg/p; /longMsg/p; /Process crashed/p' $O/$1.txt
 }
 adb logcat -c || true
 adb uninstall app.lumbre > /dev/null 2>&1 || true
