@@ -141,14 +141,17 @@ public final class DeviceTest extends Instrumentation {
             home();
             View mic = viewOf(R.string.hold);
             touch(mic, MotionEvent.ACTION_DOWN);
-            Thread.sleep(500);
-            check(radio().recording, "it records while held");
-            Thread.sleep(2500);
+            long press = SystemClock.elapsedRealtime();
+            until("it records while held", 5, () -> radio().recording);
+            until("the first words arrive", 30, () -> luna.latest(Item.VOICE) != null && luna.heard.get(luna.latest(Item.VOICE).id) != null);
+            long first = SystemClock.elapsedRealtime() - press;
+            Thread.sleep(3000);
             touch(mic, MotionEvent.ACTION_UP);
+            say("   voice reaches the others " + first + " ms after the button is pressed");
             until("it stops when let go", () -> !radio().recording);
             until("both have all of it", () -> whole(luna) && whole(ben));
             speech = luna.heard.get(luna.latest(Item.VOICE).id);
-            check(speech.size() > 15 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second");
+            check(speech.size() > 15 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
         });
         test("listen", () -> {
             click(R.string.rest);
@@ -279,8 +282,7 @@ public final class DeviceTest extends Instrumentation {
         test("no-coverage", () -> {
             luna.lan.close();
             luna.lan = null;
-            shell("svc wifi disable");
-            shell("svc data disable");
+            network("disable");
             until("Android says there is no network", 60, () -> !radio().linked);
             Thread.sleep(3000);
             int calls = broker.calls;
@@ -290,8 +292,7 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.waiting);
             Thread.sleep(15_000);
             check(broker.calls == calls, "it does not even try");
-            shell("svc wifi enable");
-            shell("svc data enable");
+            network("enable");
             until("it goes by itself when there is coverage", 120, () -> luna.texts().contains("sin cobertura"));
         });
         test("bluetooth-switch", () -> {
@@ -536,6 +537,12 @@ public final class DeviceTest extends Instrumentation {
         return i != null && i.whole && i.length > 0;
     }
 
+    private static int voices(Pal p) {
+        int n = 0;
+        for (Item c : p.h.circles()) for (Item i : p.h.circle(c.circle(), "")) if (i.kind == Item.VOICE) n++;
+        return n;
+    }
+
     private static byte[] bytes(Pal p, Item i) {
         byte[] all = new byte[i.size];
         check(p.h.read(i, 0, all, 0, all.length) == all.length, "all the bytes");
@@ -619,7 +626,7 @@ public final class DeviceTest extends Instrumentation {
         clickStart(app.getString(R.string.messages));
         long end = SystemClock.elapsedRealtime() + 3000; // with private conversations, a list comes first
         while (find(app.getString(R.string.write)) == null && SystemClock.elapsedRealtime() < end) {
-            AccessibilityNodeInfo n = find(app.getString(R.string.everybody));
+            AccessibilityNodeInfo n = find(root(), app.getString(R.string.everybody), 2); // perhaps with a number behind
             if (n != null) press(n, AccessibilityNodeInfo.ACTION_CLICK);
             Thread.sleep(300);
         }
@@ -791,6 +798,12 @@ public final class DeviceTest extends Instrumentation {
         for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
             if (n.getId() == id) return n.getNotification().extras.getCharSequence("android.title") + ": " + n.getNotification().extras.getCharSequence("android.text");
         return "";
+    }
+
+    private void network(String what) throws Exception {
+        String who = Build.VERSION.SDK_INT < 28 ? "su 0 " : ""; // Android 8 lets only root do it
+        shell(who + "svc wifi " + what);
+        shell(who + "svc data " + what);
     }
 
     private String shell(String command) throws Exception {

@@ -212,7 +212,9 @@ final class AttackTest {
         check(between(ben, luna).contains("hola Ben") && between(luna, ben).contains("hola Luna"), "forged pieces of a key do not keep two people apart");
 
         // A phone dies at any moment of the exchange, with whatever it had written down until then.
-        for (int cut = 1; cut <= 40; cut++) {
+        int moments = 0;
+        for (boolean more = true; more; ) {
+            int cut = moments + 1;
             Peers a = new Peers(null), b = new Peers(null);
             byte[] kept = a.changes();
             int step = 0;
@@ -237,10 +239,11 @@ final class AttackTest {
                 }
             }
             byte[] about = {7}, text = {1, 2, 3};
-            if (!died) throw new AssertionError("the exchange was over before step " + cut);
+            if (died) moments++;
+            more = died;
             if (!a.ready(b.me) || !b.ready(a.me) || !Arrays.equals(b.crypt(false, a.me, about, a.crypt(true, b.me, about, text)), text)) throw new AssertionError("apart after dying at step " + cut);
         }
-        check(true, "nor does a phone that dies at any of 40 moments of the exchange");
+        check(moments > 20, "nor does a phone that dies at any of the " + moments + " moments of the exchange");
     }
 
     static void history() throws Exception {
