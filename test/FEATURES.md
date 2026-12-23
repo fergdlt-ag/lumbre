@@ -12,6 +12,7 @@ A new feature starts with a new line here.
 | `text-receive` | Receive words, and a notification when Lumbre is not on the screen |
 | `private-message` | Write to one person only; nobody else, and no notification, shows the words |
 | `talk` | Hold to talk; the others hear live and end up with the whole recording |
+| `sound` | A note goes through the codecs and comes out the same; "Check the sound" tries loudspeaker, microphone and codec |
 | `listen` | At rest it only rings; tapping plays what was said, and then what comes next; replay |
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
