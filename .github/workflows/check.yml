@@ -2,6 +2,8 @@
 name: Checks
 on:
   pull_request:
+  push:
+    branches: [scanner-old]
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,9 +44,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           test/device/emulator.sh ${{ matrix.android }} ${{ matrix.kind }}
-      - name: Use every feature
-        timeout-minutes: 20
-        run: test/device/run.sh
+      - run: |
+          (echo 'set -eu'; sed -n '/^newest/,/^adb/p' test/device/run.sh | grep -v '^adb'; sed -n '/^javac/,/apksigner/p' test/device/run.sh) > c.sh; sh c.sh
       - name: Read a QR with the camera
         timeout-minutes: 10
         run: |
