@@ -806,7 +806,14 @@ final class Hearth {
         // A withdrawal can outlive both the original and the envelope carrying it.
         if (!story.markers.isEmpty()) {
             Set<Long> pending = new HashSet<>();
-            for (Note n : mail.all()) if (n.from == peers.me && n.to == device) pending.add(n.item);
+            for (Note n : mail.all()) if (n.from == peers.me && n.to == device) {
+                if (n.time >= world.now() - Mail.KEEP) pending.add(n.item);
+                else {
+                    mail.done(n, n.proof);
+                    dirtyMail = true;
+                    keep();
+                }
+            }
             for (Item i : story.markers) if (i.author == me && i.isFor(p.id) && !i.reached.contains(p.id) && !pending.contains(i.id)) {
                 i.sent.remove(p.id);
                 deliver(i);

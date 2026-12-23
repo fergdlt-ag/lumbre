@@ -130,6 +130,17 @@ final class AttackTest {
         next.h.delete(next.h.circle(0, "before moving").get(0));
         pass(600_000);
         check(ana.h.circle(0, "before moving").isEmpty(), "new phone can withdraw previous words");
+        ana.h.write("long absence", to(eve));
+        pass(300_000);
+        Item old = ana.h.circles().stream().filter(i -> i.text.equals("long absence")).findFirst().get();
+        check(eve.h.circle(old.circle(), "long absence").size() == 1, "delivered before long absence");
+        eve.on = false;
+        ana.h.delete(old);
+        now += Mail.KEEP + Keys.DAY;
+        eve.on = true;
+        eve.h.hello();
+        pass(600_000);
+        check(eve.h.circle(old.circle(), "").get(0).kind == Item.DELETED, "withdrawal outlives its first envelope");
         fresh();
     }
 
