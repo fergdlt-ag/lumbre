@@ -106,8 +106,22 @@ final class Voices {
     }
 
     void delete(byte[] voice) {
-        clips.remove(name(voice));
-        file(voice).delete();
+        delete(name(voice));
+    }
+
+    void delete(String name) {
+        clips.remove(name);
+        disk.file(prefix + name).delete();
+    }
+
+    /** The names of all recordings, the oldest first. */
+    String[] oldest() {
+        String[] all = disk.names(prefix);
+        Map<String, Long> when = new HashMap<>();
+        for (String n : all) when.put(n, disk.file(n).lastModified());
+        Arrays.sort(all, (a, b) -> Long.compare(when.get(a), when.get(b)));
+        for (int i = 0; i < all.length; i++) all[i] = all[i].substring(prefix.length());
+        return all;
     }
 
     void forgetOld(long now) {

@@ -29,7 +29,10 @@ final class Hearth {
     interface World {
         long now();
 
-        void send(Packet p, byte[] stream, int seq);
+        void send(Packet p, byte[] stream, int seq, Keys key);
+
+        /** The family key has changed, or there is one more door: listen there too. */
+        void keys();
 
         void later(Runnable r, long ms);
 
@@ -53,9 +56,9 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8;
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11;
     static final long TICKET = 10 * 60_000;
-    private static final int BATCH = 20, KNOCKS = 24;
+    private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
 
     final Peers peers;
@@ -66,7 +69,17 @@ final class Hearth {
     private final World world;
     private final Disk disk;
     private final long inviter;
-    private final byte[] ticket;
+    private final Keys first;
+
+    /** The family key, then older ones for whoever was away when it changed, and the doors we have opened with a QR. */
+    private final List<Keys> ring = new ArrayList<>();
+    private final Map<Long, Keys> road = new HashMap<>();      // under which key we last heard each phone
+    private final Set<Long> caught = new HashSet<>();          // phones that have the present family key
+    private final Map<Long, Long> toldKey = new HashMap<>();
+    private final Map<Long, Long> knocked = new HashMap<>();
+    private final Set<Long> pushing = new HashSet<>();
+    private final java.util.LinkedHashSet<String> strange = new java.util.LinkedHashSet<>(); // recordings without a message
+    private long welcomed;  // when this phone was let in
 
     int me;                 // our number in the tribe, 0 until an admin has let us in
     String name;
@@ -79,9 +92,10 @@ final class Hearth {
     private final Set<Long> trusted = new HashSet<>();                // new phones that may have their history back
     private final Map<Long, String> sources = new LinkedHashMap<>();  // who offers us our history, and how far we are
     private final Map<String, long[]> tickets = new HashMap<>();      // {person or 0, until}
-    private final Set<Long> greeting = new HashSet<>(), got = new HashSet<>();
+    private final Set<Long> greeting = new HashSet<>();
+    private final Map<Long, byte[]> got = new HashMap<>();
     private final Map<Long, Long> toldTribe = new HashMap<>();
-    private boolean answering, saving, dirtyMail, dirtyTribe;
+    private boolean answering, saving, dirtyMail, dirtyTribe, gotDoor;
     private byte[] fetching, puzzle;
     private int knocks;
 
@@ -92,11 +106,11 @@ final class Hearth {
     private final Map<Long, TreeSet<String>> batch = new HashMap<>(); // what has come of the page we asked for, over several tries
     private long asked;
 
-    Hearth(World world, Disk disk, long inviter, byte[] ticket, String name, int animal) {
+    Hearth(World world, Disk disk, Keys first, String name, int animal) {
         this.world = world;
         this.disk = disk;
-        this.inviter = inviter;
-        this.ticket = ticket;
+        this.first = first;
+        inviter = first.inviter;
         this.name = name;
         this.animal = animal;
         peers = new Peers(disk.load("peers"));
@@ -105,6 +119,9 @@ final class Hearth {
         story = new Story(disk);
         mail = new Mail(peers.me);
         mail.fromBytes(disk.load("mail"));
+        openRing(disk.load("keys"));
+        for (String n : voices.oldest()) strange.add(n);
+        strange.removeIf(story::knows);
         byte[] saved = disk.load("tribe");
         if (saved != null) recall(saved);
         else if (inviter == peers.me) { // we light the fire
@@ -134,6 +151,104 @@ final class Hearth {
         if (knocks == KNOCKS) world.changed();
     }
 
+    // ---------------------------------------------------------------- the family key
+
+    private void openRing(byte[] saved) {
+        for (ByteBuffer b = ByteBuffer.wrap(saved == null ? new byte[0] : saved); b.hasRemaining(); ) {
+            int epoch = b.getInt();
+            long until = b.getLong();
+            Keys k = Keys.fromBytes(read(b, new byte[b.getShort()]));
+            if (k == null) continue;
+            k.epoch = epoch;
+            k.until = until;
+            ring.add(k);
+        }
+        if (!ring.isEmpty()) return;
+        Keys k = first.isBlank() ? Keys.create(first.relay, today(), peers.me) : first;
+        if (inviter == peers.me) k.epoch = (int) (world.now() / 1000);
+        ring.add(k);
+        saveRing();
+    }
+
+    private void saveRing() {
+        ByteBuffer b = ByteBuffer.allocate(ring.size() * (14 + Qr.MAX));
+        for (Keys k : ring) {
+            byte[] x = k.toBytes();
+            b.putInt(k.epoch).putLong(k.until).putShort((short) x.length).put(x);
+        }
+        disk.save("keys", Arrays.copyOf(b.array(), b.position()));
+    }
+
+    /** Are the family keys safely written down? */
+    boolean holdsKeys() {
+        return disk.load("keys") != null;
+    }
+
+    private int today() {
+        return (int) (world.now() / Keys.DAY);
+    }
+
+    private Keys current() {
+        return ring.get(0);
+    }
+
+    /** Every key we listen to, the present one first. */
+    synchronized List<Keys> ring() {
+        if (ring.subList(1, ring.size()).removeIf(k -> k.until < world.now())) saveRing();
+        return new ArrayList<>(ring);
+    }
+
+    /** Another phone agrees on today's date, so what opens older days can go for good. */
+    synchronized void advance(int day) {
+        boolean any = false;
+        for (int i = 0; i < ring.size(); i++) if (ring.get(i).day < day - 1) {
+            ring.set(i, ring.get(i).from(day - 1));
+            any = true;
+        }
+        if (any) saveRing();
+    }
+
+    /** What the QR shows: for somebody new (0), or to give a person their identity back. The door leads only to us. */
+    synchronized Keys invite(int person) {
+        Keys door = first.door(today(), peers.me, ticket(person));
+        door.until = world.now() + TICKET + 60_000;
+        for (int i = ring.size() - 1, doors = 0; i > 0; i--) if (ring.get(i).epoch == 0 && ++doors > 4) ring.remove(i);
+        ring.add(door);
+        saveRing();
+        world.keys();
+        return door;
+    }
+
+    /** A new family key, because somebody who knows the old one should no longer hear us. */
+    private void rotate() {
+        Keys k = Keys.create(first.relay, today() - 1, peers.me);
+        k.epoch = (int) Math.max(world.now() / 1000, current().epoch + 1L);
+        adopt(k);
+        for (Tribe.Person o : others()) tellKey(o.device);
+    }
+
+    private void adopt(Keys k) {
+        if (current().epoch == 0) ring.clear(); // we have come in: the door is behind us
+        else current().until = world.now() + Mail.KEEP;
+        ring.removeIf(o -> o.epoch == k.epoch);
+        ring.add(0, k);
+        while (ring.size() > 12) ring.remove(ring.size() - 1);
+        caught.clear();
+        toldKey.clear();
+        saveRing();
+        world.keys();
+    }
+
+    /** Hands the present key to a member who does not have it. Any phone can carry the envelope. */
+    private void tellKey(long device) {
+        Keys k = current();
+        if (!admin() || k.epoch == 0 || caught.contains(device) || !peers.ready(device)) return;
+        Long told = toldKey.get(device);
+        if (told != null && world.now() - told < 60 * 60_000) return; // the envelope waits for them in every phone
+        toldKey.put(device, world.now());
+        post(device, inside(FAMILY, k.parcel(today())), 0, true);
+    }
+
     // ---------------------------------------------------------------- memory
 
     private void keep() {
@@ -155,8 +270,8 @@ final class Hearth {
 
     private byte[] remember() {
         byte[] t = tribe.toBytes();
-        ByteBuffer b = ByteBuffer.allocate(64 + t.length + 4 * doubts.size() + 8 * trusted.size() + 40 * sources.size() + 40);
-        b.putInt(me).put((byte) (closed ? 1 : 0)).putInt(t.length).put(t).putInt(doubts.size());
+        ByteBuffer b = ByteBuffer.allocate(72 + t.length + 4 * doubts.size() + 8 * trusted.size() + 40 * sources.size() + 40);
+        b.putInt(me).putLong(welcomed).put((byte) (closed ? 1 : 0)).putInt(t.length).put(t).putInt(doubts.size());
         for (int d : doubts) b.putInt(d);
         b.putInt(trusted.size());
         for (long d : trusted) b.putLong(d);
@@ -170,6 +285,7 @@ final class Hearth {
     private void recall(byte[] raw) {
         ByteBuffer b = ByteBuffer.wrap(raw);
         me = b.getInt();
+        welcomed = b.getLong();
         closed = b.get() == 1;
         byte[] t = new byte[b.getInt()], at = new byte[32];
         b.get(t);
@@ -214,7 +330,7 @@ final class Hearth {
     }
 
     /** A ticket for a QR: for a newcomer (0), or to give somebody their identity back on a new phone. */
-    synchronized byte[] ticket(int person) {
+    private byte[] ticket(int person) {
         byte[] t = Keys.random(6);
         t[0] = (byte) (person == 0 ? t[0] & ~1 : t[0] | 1); // so that the new phone knows whether to ask for a name
         tickets.put(hex(t), new long[]{person, world.now() + TICKET});
@@ -244,19 +360,28 @@ final class Hearth {
         Tribe.Person before = tribe.get(p.id);
         long old = before == null ? 0 : before.device;
         absorb(p, true);
-        for (Tribe.Person o : others()) tell(o.device);
-        if (old != 0 && old != p.device || p.gone) tell(old); // so that the old phone learns it is over
+        boolean over = old != 0 && (old != p.device || p.gone);
+        if (over) tell(old, true); // so that the old phone learns it is over
+        if (over) rotate();  // and hears nothing more
+        for (Tribe.Person o : others()) {
+            tell(o.device);
+            tellKey(o.device);
+        }
     }
 
     /** Sends a phone the whole list, and the approved version. */
     private void tell(long device) {
+        tell(device, !caught.contains(device));
+    }
+
+    private void tell(long device, boolean door) {
         if (!admin() || !peers.ready(device)) return;
         toldTribe.put(device, world.now());
         byte[] all = tribe.toBytes();
         int most = 5 * Tribe.ENTRY;
         for (int at = 0; at < all.length; at += most)
-            post(device, inside(TRIBE, Arrays.copyOfRange(all, at, Math.min(all.length, at + most))), 0);
-        if (approved != null) post(device, inside(UPDATE, ByteBuffer.allocate(36).putInt(approved.version).put(bytes(approved.hash)).array()), 0);
+            post(device, inside(TRIBE, Arrays.copyOfRange(all, at, Math.min(all.length, at + most))), 0, door);
+        if (approved != null) post(device, inside(UPDATE, ByteBuffer.allocate(36).putInt(approved.version).put(bytes(approved.hash)).array()), 0, false);
     }
 
     /** One decision of an admin reaches this phone. */
@@ -268,6 +393,7 @@ final class Hearth {
         if (p.device == peers.me && !p.gone) {
             boolean first = me == 0;
             me = id;
+            if (first) welcomed = world.now();
             closed = false;
             if (first && !p.name.isEmpty()) {
                 name = p.name;
@@ -307,7 +433,7 @@ final class Hearth {
     private void trust(Tribe.Person p) {
         trusted.add(p.device);
         dirtyTribe = true;
-        if (peers.ready(p.device)) post(p.device, inside(OFFER, new byte[0]), 0);
+        if (peers.ready(p.device)) post(p.device, inside(OFFER, new byte[0]), 0, false);
     }
 
     synchronized void approve(Approval a) {
@@ -369,7 +495,7 @@ final class Hearth {
     synchronized void piece(Item i, int n, byte[] audio, byte[] stream) {
         byte[] sealed = crypt(true, i.key, n, audio);
         voices.put(i.voice, n, sealed, world.now());
-        world.send(spoken(i.voice, n, sealed), stream, n);
+        world.send(spoken(i.voice, n, sealed), stream, n, current());
     }
 
     synchronized void over(Item i, int n, byte[] stream) {
@@ -380,7 +506,7 @@ final class Hearth {
         Packet p = packet(Packet.OVER);
         p.voice = i.voice;
         p.n = n;
-        world.send(p, stream, n);
+        world.send(p, stream, n, current());
         keep();
         world.changed();
     }
@@ -415,12 +541,12 @@ final class Hearth {
         return sealed == null ? null : crypt(false, i.key, n, sealed);
     }
 
-    /** Seals our message for everybody on its list whose keys we have. The others get theirs when we meet. */
+    /** Seals our message for everybody on its list whose keys we have. The others get theirs when we meet, or when there is room. */
     private void deliver(Item i) {
         for (int id : i.list) {
             Tribe.Person p = tribe.get(id);
-            if (id == me || i.sent.contains(id) || p == null || p.gone || !peers.ready(p.device)) continue;
-            post(p.device, i.pack(), i.id);
+            if (id == me || i.sent.contains(id) || p == null || p.gone || !peers.ready(p.device) || mail.pending(p.device) >= Mail.EACH) continue;
+            post(p.device, i.pack(), i.id, false);
             i.sent.add(id);
             story.touch(i);
         }
@@ -430,31 +556,34 @@ final class Hearth {
         return ByteBuffer.allocate(Note.INSIDE).put((byte) kind).put(data).array();
     }
 
-    private Note seal(long device, byte[] inside) {
+    private Note seal(long device, byte[] inside, boolean door) {
         Note n = new Note();
-        n.id = Keys.RANDOM.nextLong();
+        n.salt = Keys.RANDOM.nextLong();
+        n.door = door;
         n.from = peers.me;
         n.to = device;
         n.time = world.now();
         n.sealed = peers.crypt(true, device, n.about(), inside);
-        return n.sealed == null ? null : n;
+        if (n.sealed == null) return null;
+        n.lock = Note.lock(peers.proof(device, n.about()));
+        return n.named();
     }
 
     /** An envelope that other phones carry until it arrives. */
-    private void post(long device, byte[] inside, long item) {
-        Note n = seal(device, inside);
+    private void post(long device, byte[] inside, long item, boolean door) {
+        Note n = seal(device, inside, door);
         if (n == null) return;
         n.item = item;
-        mail.add(n, world.now());
+        mail.add(n, world.now(), false);
         dirtyMail = true;
-        send(Packet.NOTE, n.pack());
+        send(n);
         keep();
     }
 
     /** An envelope for a phone that is right here. Nobody keeps it. */
     private void hand(long device, byte[] inside) {
-        Note n = seal(device, inside);
-        if (n != null) send(Packet.DIRECT, n.pack());
+        Note n = seal(device, inside, false);
+        if (n != null) send(Packet.DIRECT, n.pack(), road(device));
     }
 
     private Packet packet(int type) {
@@ -468,40 +597,78 @@ final class Hearth {
         return p;
     }
 
-    private void send(int type, byte[] body) {
+    private Keys road(long device) {
+        Keys k = road.get(device);
+        if (k != null) for (Keys r : ring) if (r.same(k)) return r;
+        return current();
+    }
+
+    private void send(int type, byte[] body, Keys key) {
         Packet p = packet(type);
+        if (!key.same(current())) p.name = "";
         if (body != null) p.audio = body;
-        world.send(p, Keys.random(16), 0);
+        world.send(p, Keys.random(16), 0, key);
+    }
+
+    /** An envelope goes under the present key. Only those that bring a new one also knock at the older doors. */
+    private void send(Note n) {
+        for (Keys k : n.door ? new ArrayList<>(ring) : Collections.singletonList(current())) send(Packet.NOTE, n.pack(), k);
     }
 
     synchronized void hello() {
         if (closed) return;
+        ring();
+        hello(current());
+        if (!admin()) return;
+        boolean behind = false; // two admins may have changed the key at the same time, and then only an older one unites them
+        for (Tribe.Person o : others()) behind |= !caught.contains(o.device);
+        if (behind) for (Keys k : new ArrayList<>(ring.subList(1, ring.size()))) if (k.epoch != 0) hello(k);
+    }
+
+    private void hello(Keys key) {
+        if (closed) return;
         Packet p = packet(Packet.HELLO);
         p.audio = mail.describe();
         p.n = tribe.fingerprint();
-        world.send(p, Keys.random(16), 0);
+        if (!key.same(current())) p.name = "";
+        world.send(p, Keys.random(16), 0, key);
     }
 
     synchronized void bye() {
-        send(Packet.BYE, null);
+        send(Packet.BYE, null, current());
         save();
     }
 
     // ---------------------------------------------------------------- hearing something
 
-    synchronized void hear(Packet p) {
+    synchronized void hear(Packet p, Keys key) {
         long now = world.now();
         if (p.member == peers.me) return;
         Tribe.Person who = tribe.byDevice(p.member);
-        // Strangers are ignored, except the admin who invited us, or somebody new while we show an invitation.
-        if (who == null && !(me == 0 && p.member == inviter) && !inviting()) {
-            if (p.type == Packet.NOTE) keepMail(Note.unpack(p.audio), now);
+        boolean late = !key.same(current()); // under an older key, or at a door: only what helps somebody to come in
+        if (late && ring.stream().noneMatch(key::same)) return;
+        if (late && p.type != Packet.HELLO && p.type != Packet.KEY && p.type != Packet.NOTE && p.type != Packet.DIRECT && p.type != Packet.GOT) return;
+        // Strangers are ignored, except the admin who invited us, or somebody new at the door we have opened.
+        if (who == null && !(me == 0 && p.member == inviter) && !(late && key.epoch == 0 && inviting())) {
+            if (p.type == Packet.NOTE) keepMail(Note.unpack(p.audio), now, late);
+            if (p.type == Packet.GOT) arrived(p.audio);
             if (p.type == Packet.HELLO) for (Note n : mail.all()) // a phone that was replaced still has to hear that it is over
-                if (n.to == p.member && !Mail.has(p.audio, n.id)) send(Packet.NOTE, n.pack());
+                if (n.to == p.member && n.door && !Mail.has(p.audio, n.id)) send(Packet.NOTE, n.pack(), key);
             return;
         }
-        boolean away = who == null || now - who.seen > 30_000;
-        if (who != null) {
+        if (road.size() > 200) road.clear();
+        road.put(p.member, key);
+        boolean away = late || who == null ? now - knocked.getOrDefault(p.member, 0L) > 30_000 : now - who.seen > 30_000;
+        if (away && (late || who == null)) {
+            if (knocked.size() > 200) knocked.clear();
+            knocked.put(p.member, now);
+        }
+        if (who != null && !late) {
+            if (!p.name.isEmpty()) caught.add(p.member);
+            else if (p.type == Packet.HELLO) {
+                caught.remove(p.member); // it only knocks here, and lives under a key that we do not have
+                tellKey(p.member);
+            }
             boolean news = !who.awake(now) || !p.name.isEmpty() && (who.animal != p.animal || !who.name.equals(p.name));
             who.seen = p.type == Packet.BYE ? 0 : now;
             if (!p.name.isEmpty() && !closed) {
@@ -516,19 +683,22 @@ final class Hearth {
         }
         switch (p.type) {
             case Packet.HELLO:
-                if (away) hello();
+                if (away) hello(key);
+                if (who != null && late) tellKey(p.member);
                 greet(p.member, peers.ask(p.member));
-                compare(p, now);
+                compare(p, now, late || who != null && !caught.contains(p.member) ? key : null);
                 settle(p.member);
+                if (late) break;
                 fetch();
                 pull();
                 break;
             case Packet.KEY:
                 greet(p.member, peers.hear(p.audio, now));
+                if (who != null) tellKey(p.member);
                 settle(p.member);
                 break;
             case Packet.NOTE:
-                keepMail(Note.unpack(p.audio), now);
+                keepMail(Note.unpack(p.audio), now, late);
                 break;
             case Packet.DIRECT:
                 Note d = Note.unpack(p.audio);
@@ -542,12 +712,7 @@ final class Hearth {
                 finished(p.voice);
                 break;
             case Packet.GOT:
-                Set<Long> ids = new HashSet<>();
-                for (ByteBuffer b = ByteBuffer.wrap(p.audio); b.remaining() >= 8; ) ids.add(b.getLong());
-                for (Note n : mail.all()) if (ids.contains(n.id)) {
-                    if (n.to == p.member) delivered(n, p.member);
-                    else if (n.from != peers.me && n.to != peers.me) mail.done(n); // a carrier may trust another; the writer waits for the owner
-                }
+                arrived(p.audio);
                 break;
             case Packet.WANT:
                 if (p.tag[8] == 1) lend(p, who);
@@ -562,7 +727,7 @@ final class Hearth {
 
     /** Swaps keys with another phone. Asks again for a while, since pieces can get lost. */
     private void greet(long device, List<byte[]> pieces) {
-        for (byte[] x : pieces) send(Packet.KEY, x);
+        for (byte[] x : pieces) send(Packet.KEY, x, road(device));
         if (!peers.ask(device).isEmpty() && greeting.add(device)) world.later(() -> greetAgain(device, 8), 2500);
         keep();
     }
@@ -573,7 +738,7 @@ final class Hearth {
             greeting.remove(device);
             return;
         }
-        send(Packet.KEY, ask.get(0));
+        send(Packet.KEY, ask.get(0), road(device));
         world.later(() -> greetAgain(device, left - 1), 2500);
     }
 
@@ -584,7 +749,7 @@ final class Hearth {
         if (me == 0) {
             if (device == inviter && world.now() - asked > 4000) { // knock on the door
                 asked = world.now();
-                hand(device, inside(CLAIM, ByteBuffer.allocate(6 + 1 + Packet.NAME).put(ticket).put((byte) animal)
+                hand(device, inside(CLAIM, ByteBuffer.allocate(6 + 1 + Packet.NAME).put(first.ticket).put((byte) animal)
                         .put(Arrays.copyOf(name.getBytes(UTF_8), Packet.NAME)).array()));
                 world.later(() -> {
                     synchronized (this) {
@@ -601,20 +766,19 @@ final class Hearth {
     }
 
     /** Compares what the other phone has with what we have, and hands over the rest. */
-    private void compare(Packet p, long now) {
+    private void compare(Packet p, long now, Keys late) {
         if (closed || me == 0) return;
         Long told = toldTribe.get(p.member);
-        if (p.n != tribe.fingerprint() && (told == null || now - told > 5 * 60_000)) {
+        if (p.n != tribe.fingerprint() && (told == null || now - told > (caught.contains(p.member) ? 5 : 60) * 60_000)) {
             if (admin() && tribe.byDevice(p.member) != null) tell(p.member);
         }
-        boolean certain = Mail.certain(p.audio);
         List<Note> first = new ArrayList<>(), then = new ArrayList<>();
         for (Note n : mail.all()) {
             boolean has = Mail.has(p.audio, n.id);
-            if (n.to == p.member && has && (certain || ++n.claims > 1)) {
-                delivered(n, p.member);
-            } else if (!has && n.to == p.member) first.add(n);
-            else if (!has && n.from != p.member && n.to != peers.me && n.time < now - 60_000 && tribe.byDevice(n.to) != null) then.add(n); // it is taking long: more hands
+            if (late != null && !n.door) continue;
+            if (n.to == p.member) { // it seems to have it, but we have no proof: ask now and then, by sending it again
+                if (!has || n.from == peers.me && ++n.claims > 1 && Integer.bitCount(n.claims) == 1) first.add(n);
+            } else if (late == null && !has && n.from != p.member && n.to != peers.me && n.time < now - 60_000 && tribe.byDevice(n.to) != null) then.add(n); // it is taking long: more hands
         }
         first.addAll(then);
         if (first.isEmpty()) return;
@@ -623,48 +787,96 @@ final class Hearth {
                 int sent = 0;
                 for (Note n : first) if (n.heard < now && sent++ < 40) { // unless another phone was quicker
                     n.heard = world.now();
-                    send(Packet.NOTE, n.pack());
+                    send(Packet.NOTE, n.pack(), late == null ? current() : late);
                 }
             }
         }, 200 + Keys.RANDOM.nextInt(1200));
     }
 
-    private void keepMail(Note n, long now) {
-        if (n.to != peers.me && tribe.byDevice(n.from) == null) return;
-        boolean news = mail.add(n, now);
-        if (news) {
+    private void keepMail(Note n, long now, boolean late) {
+        if (late && !n.door || n.from == peers.me) return;
+        boolean stranger = tribe.byDevice(n.from) == null;
+        if (n.to != peers.me && (stranger || late)) return;
+        if (n.to == peers.me && peers.ready(n.from) && !genuine(n)) return;
+        if (mail.add(n, now, stranger)) {
             dirtyMail = true;
             keep();
+            if (n.to == peers.me) unseal(n);
         }
-        if (n.to == peers.me && news) unseal(n);
-        if (n.to != peers.me && !mail.finished(n.id)) return;
-        got.add(n.id); // it has arrived. Say so even if we knew: whoever sent it did not
+        confirm(n); // say so even if we knew: whoever sent it did not
+    }
+
+    /** Can we open it, and does its lock fit what we would show? Then nobody has touched it on the way. */
+    private boolean genuine(Note n) {
+        byte[] proof = peers.proof(n.from, n.about());
+        if (proof == null || !n.fits(proof) || peers.crypt(false, n.from, n.about(), n.sealed) == null) return false;
+        n.proof = proof;
+        return true;
+    }
+
+    /** Tells the others that an envelope has arrived, with the proof that only its reader could have. */
+    private void confirm(Note n) {
+        byte[] proof = mail.proof(n.id);
+        if (proof == null) return;
+        got.put(n.id, proof);
+        gotDoor |= n.door;
         if (answering) return;
         answering = true;
         world.later(() -> {
             synchronized (this) {
                 answering = false;
-                ByteBuffer b = null;
-                for (long id : got) {
-                    if (b == null) b = ByteBuffer.allocate(Packet.CHUNK);
-                    b.putLong(id);
-                    if (b.remaining() >= 8) continue;
-                    send(Packet.GOT, b.array());
-                    b = null;
+                List<byte[]> full = new ArrayList<>();
+                ByteBuffer b = ByteBuffer.allocate(Packet.CHUNK);
+                for (Map.Entry<Long, byte[]> e : got.entrySet()) {
+                    if (b.remaining() < 24) {
+                        full.add(b.array());
+                        b = ByteBuffer.allocate(Packet.CHUNK);
+                    }
+                    b.putLong(e.getKey()).put(e.getValue());
                 }
-                if (b != null) send(Packet.GOT, b.array());
+                full.add(b.array());
+                for (Keys k : gotDoor ? new ArrayList<>(ring) : Collections.singletonList(current())) for (byte[] x : full) send(Packet.GOT, x, k);
                 got.clear();
+                gotDoor = false;
             }
         }, 300 + Keys.RANDOM.nextInt(900));
     }
 
+    /** Receipts. Whoever brings them, each one proves itself: only the reader of the envelope could make it. */
+    private void arrived(byte[] receipts) {
+        Map<Long, byte[]> shown = new HashMap<>();
+        for (ByteBuffer b = ByteBuffer.wrap(receipts); b.remaining() >= 24; ) shown.put(b.getLong(), read(b, new byte[16]));
+        for (Note n : mail.all()) {
+            byte[] proof = shown.get(n.id);
+            if (proof == null || n.to == peers.me || !n.fits(proof)) continue;
+            delivered(n, proof);
+            if (n.from == peers.me) push(n.to);
+        }
+    }
+
+    /** That phone is here and reading: it gets the next envelopes at once. */
+    private void push(long device) {
+        if (!pushing.add(device)) return;
+        world.later(() -> {
+            synchronized (this) {
+                pushing.remove(device);
+                settle(device);
+                int sent = 0;
+                for (Note n : mail.all()) if (n.to == device && n.from == peers.me && world.now() - n.heard > 15_000 && sent++ < 20) {
+                    n.heard = world.now();
+                    send(n);
+                }
+            }
+        }, 400);
+    }
+
     /** An envelope is where it had to go: nobody needs to carry it any more. */
-    private void delivered(Note n, long device) {
-        mail.done(n);
+    private void delivered(Note n, byte[] proof) {
+        mail.done(n, proof);
         dirtyMail = true;
         keep();
         Item i = story.get(n.item);
-        Tribe.Person who = tribe.byDevice(device);
+        Tribe.Person who = tribe.byDevice(n.to);
         if (i == null || who == null || !i.reached.add(who.id)) return;
         story.touch(i);
         world.changed();
@@ -672,10 +884,14 @@ final class Hearth {
 
     private void unseal(Note n) {
         n.opened = true; // before reading it: what it says may send us back here
-        n.opened = open(n);
-        if (!n.opened) return;
+        n.opened = genuine(n) && open(n);
+        if (!n.opened) {
+            if (peers.ready(n.from) && !genuine(n)) mail.done(n, new byte[16]); // the keys are here, and they do not open it: a forgery
+            return;
+        }
         dirtyMail = true;
         keep();
+        confirm(n);
     }
 
     /** Reads what is inside. False if the keys are still on their way. */
@@ -694,9 +910,22 @@ final class Hearth {
             settle(n.from);
             hello();
         } else if (closed) return true;
+        else if (kind == FAMILY && boss) {
+            Keys k = first.unparcel(b, world.now()), now = current();
+            if (k == null) return true;
+            // The latest key counts, and of two made in the same second, that of the higher number. But if whoever made
+            // ours is no longer an admin, the word of one who is counts more.
+            Tribe.Person maker = tribe.byDevice(now.inviter);
+            boolean newer = k.epoch > now.epoch || k.epoch == now.epoch && k.inviter > now.inviter;
+            boolean better = now.epoch != 0 && k.epoch != now.epoch && (maker == null || !maker.admin) && n.time / 1000 > now.epoch;
+            if (!newer && !better) return true;
+            adopt(k);
+            hello();
+        }
         else if (from == null || me == 0) return false; // not until an admin says who that is
         else if (kind == Item.TEXT || kind == Item.VOICE || kind == Item.PHOTO || kind == Item.VIDEO) take(Item.unpack(raw), from);
         else if (kind == OFFER && !sources.containsKey(n.from)) {
+            if (!first.returning() || world.now() - welcomed > Mail.KEEP) return true; // we have lost nothing: nobody has a past to give us
             sources.put(n.from, Story.place(0, 0));
             dirtyTribe = true;
             askHistory(n.from, 6);
@@ -729,6 +958,7 @@ final class Hearth {
             return;
         }
         if (!inviting()) return;
+        for (Keys k : ring) if (Arrays.equals(k.ticket, t) && k.epoch == 0) k.until = world.now() + Keys.DAY; // time to come in
         long[] good = tickets.remove(hex(t)); // it works once
         if (good == null) return;
         int id = good[0] == 0 ? Tribe.number(device) : (int) good[0];
@@ -741,6 +971,7 @@ final class Hearth {
             p.animal = kind;
         }
         p.seen = world.now();
+        saveRing();
         decide(p);
     }
 
@@ -778,6 +1009,8 @@ final class Hearth {
         Item i = story.byVoice(p.voice);
         if (i != null && crypt(false, i.key, p.n, sealed) == null) return; // not genuine
         if (!voices.put(p.voice, p.n, sealed, now)) return;
+        if (i == null) keepStrange(Voices.name(p.voice));
+        else strange.remove(Voices.name(p.voice));
         if (i != null) say(i, p.n);
         else if (!Arrays.equals(p.voice, puzzle)) { // perhaps the envelope with the key got lost: a hello brings it
             puzzle = p.voice;
@@ -786,6 +1019,17 @@ final class Hearth {
                     if (story.byVoice(p.voice) == null) hello();
                 }
             }, wait);
+        }
+    }
+
+    /** Recordings whose message we do not have may be for others, but there cannot be any number of them. */
+    private void keepStrange(String voice) {
+        if (!strange.add(voice) || strange.size() <= STRANGE) return;
+        strange.removeIf(story::knows);
+        while (strange.size() > STRANGE) {
+            String oldest = strange.iterator().next();
+            strange.remove(oldest);
+            voices.delete(oldest);
         }
     }
 
@@ -855,7 +1099,7 @@ final class Hearth {
         p.n = c.end;
         byte[] map = c.have.toByteArray();
         System.arraycopy(map, 0, p.audio, 0, map.length);
-        world.send(p, Keys.random(16), 0);
+        world.send(p, Keys.random(16), 0, current());
         world.later(() -> {
             synchronized (this) {
                 fetchMore(i, voices.clip(i.voice).have.cardinality() > has ? 3 : left - 1);
@@ -1020,7 +1264,7 @@ final class Hearth {
         System.arraycopy(map, 0, p.audio, 0, map.length);
         came = 0;
         lastCame = world.now();
-        world.send(p, Keys.random(16), 0);
+        world.send(p, Keys.random(16), 0, current());
         watch(++round);
     }
 
@@ -1073,7 +1317,7 @@ final class Hearth {
             out.audio = Arrays.copyOf(sealed, Packet.BIG);
             out.tag = Arrays.copyOfRange(sealed, Packet.BIG, sealed.length);
             out.near = p.offline || !online;
-            world.send(out, stream, sent++);
+            world.send(out, stream, sent++, current());
         }
     }
 
@@ -1083,7 +1327,7 @@ final class Hearth {
         byte[] sealed = Arrays.copyOf(p.audio, Packet.BIG + Packet.TAG);
         System.arraycopy(p.tag, 0, sealed, Packet.BIG, Packet.TAG);
         if (crypt(false, i.key, p.n, sealed) == null || !media.put(i.voice, p.n, sealed, now) || pulling != i) return;
-        came++;
+        if (came++ == 0) tries.remove(i.id); // it moves: the next stumble is a first one again
         lastCame = now;
         silences = 0;
         int left = i.pieces() - media.clip(i.voice).have.cardinality();
@@ -1105,13 +1349,13 @@ final class Hearth {
                 int sent = 0;
                 for (int n = lacks.nextSetBit(0); n >= 0 && sent < 60; n = lacks.nextSetBit(n + 1)) {
                     byte[] sealed = voices.get(p.voice, n);
-                    if (sealed != null) world.send(spoken(p.voice, n, sealed), stream, sent++);
+                    if (sealed != null) world.send(spoken(p.voice, n, sealed), stream, sent++, current());
                 }
                 if (c.end < 0) return;
                 Packet end = packet(Packet.OVER);
                 end.voice = p.voice;
                 end.n = c.end;
-                world.send(end, stream, sent);
+                world.send(end, stream, sent, current());
             }
         }, 200 + Keys.RANDOM.nextInt(1000));
     }
@@ -1136,7 +1380,8 @@ final class Hearth {
 
     private void giveHistory(Tribe.Person p, ByteBuffer b) {
         if (!trusted.contains(p.device)) return;
-        String at = new String(read(b, new byte[32]), UTF_8);
+        String at = place(b);
+        if (at == null) return;
         List<Item> some = story.with(p.id, at, BATCH);
         for (Item i : some) hand(p.device, i.pack());
         Item last = some.isEmpty() ? null : some.get(some.size() - 1);
@@ -1144,8 +1389,15 @@ final class Hearth {
                 .put((last == null ? at : Story.place(last.time, last.id)).getBytes(UTF_8)).putInt(some.size()).array()));
     }
 
+    /** A place in a history, or null if it is not one. */
+    private static String place(ByteBuffer b) {
+        String s = new String(read(b, new byte[32]), java.nio.charset.StandardCharsets.ISO_8859_1);
+        return s.matches("[0-9a-f]{32}") ? s : null;
+    }
+
     private void nextHistory(long device, ByteBuffer b) {
-        String from = new String(read(b, new byte[32]), UTF_8), to = new String(read(b, new byte[32]), UTF_8);
+        String from = place(b), to = place(b);
+        if (from == null || to == null || from.compareTo(to) > 0) return;
         int count = b.getInt();
         TreeSet<String> came = batch.getOrDefault(device, new TreeSet<>());
         if (!from.equals(sources.get(device)) || came.subSet(from, false, to, true).size() < count) return; // some got lost: the timer asks again

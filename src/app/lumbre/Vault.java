@@ -68,6 +68,13 @@ final class Vault {
         return k.doFinal(all, 12, all.length - 12);
     }
 
+    /** Before joining or starting a family: whatever an earlier one left here, perhaps from an older version, goes. */
+    static void sweep(Context c) {
+        File[] all = new File(c.getFilesDir(), "hearth").listFiles();
+        if (all != null) for (File f : all) f.delete();
+        prefs(c).edit().remove("disk").remove("family").commit();
+    }
+
     static void clear(Context c) {
         File[] all = new File(c.getFilesDir(), "hearth").listFiles();
         if (all != null) for (File f : all) f.delete();

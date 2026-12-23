@@ -10,32 +10,50 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class Note {
     static final int INSIDE = 232, SEALED = INSIDE + 16;
 
-    long id, from, to, time;
+    long id;                      // the fingerprint of all the rest, so nobody can pass off another envelope as this one
+    long salt, from, to, time;
+    boolean door;                 // brings a new family key or bad news: it may also travel under an older key
+    byte[] lock = new byte[16];   // whoever shows what fits in here has opened the envelope
     byte[] sealed = new byte[SEALED];
 
     // Only on this phone:
     long item, heard;  // the message it carries, if it is ours; when it was last in the air
     int claims;        // how often its owner seemed to have it
     boolean opened;
+    byte[] proof = new byte[16]; // what fits in the lock, once we know it
 
     byte[] pack() {
-        return ByteBuffer.allocate(Packet.CHUNK).putLong(id).putLong(from).putLong(to).putLong(time).put(sealed).array();
+        return ByteBuffer.allocate(Packet.CHUNK).put((byte) (door ? 1 : 0)).putLong(salt).putLong(from).putLong(to).putLong(time).put(lock).put(sealed).array();
     }
 
     static Note unpack(byte[] raw) {
         ByteBuffer b = ByteBuffer.wrap(raw);
         Note n = new Note();
-        n.id = b.getLong();
+        n.door = b.get() == 1;
+        n.salt = b.getLong();
         n.from = b.getLong();
         n.to = b.getLong();
         n.time = b.getLong();
-        b.get(n.sealed);
-        return n;
+        b.get(n.lock).get(n.sealed);
+        return n.named();
+    }
+
+    Note named() {
+        id = ByteBuffer.wrap(Kem.sha3(256, pack())).getLong();
+        return this;
+    }
+
+    static byte[] lock(byte[] proof) {
+        return java.util.Arrays.copyOf(Kem.sha3(256, proof), 16);
+    }
+
+    boolean fits(byte[] key) {
+        return java.security.MessageDigest.isEqual(lock(key), lock);
     }
 
     /** Names this envelope, and nothing else, for its own key. */
     byte[] about() {
-        return ByteBuffer.allocate(33).put((byte) 'n').putLong(from).putLong(to).putLong(id).putLong(time).array();
+        return ByteBuffer.allocate(34).put((byte) 'n').put((byte) (door ? 1 : 0)).putLong(from).putLong(to).putLong(salt).putLong(time).array();
     }
 
     static String clean(byte[] text) {

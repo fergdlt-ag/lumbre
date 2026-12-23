@@ -47,7 +47,7 @@ public final class Radio extends Service implements Hearth.World {
     private final ExecutorService speaker = worker(); // one voice at a time
     private final Map<Long, Ear> ears = new HashMap<>(); // what is being said, by message
     private final Gate gate = new Gate();
-    private volatile Keys keys;
+    private volatile Keys keys;         // where to connect. The family key itself is in Hearth
     private Handler work;               // the memory of the tribe, away from the screen
     private volatile Lan lan;
     private volatile Blue blue;
@@ -100,7 +100,8 @@ public final class Radio extends Service implements Hearth.World {
         nearby = getApplicationContext().getSystemService(WifiManager.class).createMulticastLock("lumbre");
         nearby.setReferenceCounted(false);
         on = this;
-        hearth = new Hearth(this, Vault.disk(this), keys.inviter, keys.ticket, p.getString("name", ""), p.getInt("animal", 0));
+        hearth = new Hearth(this, Vault.disk(this), keys, p.getString("name", ""), p.getInt("animal", 0));
+        if (!keys.isBlank() && hearth.holdsKeys()) Vault.save(this, keys = keys.blank()); // the secret lives on in the sealed files, and moves forward there
         relay = new Relay(keys.relay, this::topics, x -> hear(x, relay), up -> {
             linked = up;
             Hearth h = hearth;
@@ -179,7 +180,7 @@ public final class Radio extends Service implements Hearth.World {
     }
 
     private PendingIntent screen(int code, String action) {
-        return PendingIntent.getActivity(this, code, new Intent(this, MainActivity.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(this, code, new Intent(this, MainActivity.class).setAction(action).putExtra("pass", MainActivity.pass(this)), PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static Notification.Action action(String text, PendingIntent does) {
@@ -266,12 +267,13 @@ public final class Radio extends Service implements Hearth.World {
         sender.execute(() -> {
             Blue old = blue;
             boolean wanted = Vault.prefs(this).getBoolean("blue", false);
-            if (old != null && wanted && old.open() && old.day == Keys.today()) return;
+            List<java.util.UUID> names = new ArrayList<>();
+            for (Keys k : hearth.ring()) names.add(k.beacon(Math.max(Keys.today(), k.day)));
+            if (old != null && wanted && old.open() && old.names.equals(names)) return;
             blue = null;
             if (old != null) old.close();
-            int day = Math.max(Keys.today(), keys.day);
             if (wanted && Build.VERSION.SDK_INT >= 29) try {
-                blue = new Blue(this, keys.beacon(day), day, this::hear, () -> {
+                blue = new Blue(this, names, this::hear, () -> {
                     hearth.hello(); // a phone came or went: compare messages
                     changed();
                 });
@@ -301,8 +303,9 @@ public final class Radio extends Service implements Hearth.World {
     private List<String> topics() {
         List<String> t = new ArrayList<>();
         topicsDay = Keys.today();
-        for (int d = topicsDay - 1; d <= topicsDay + 1; d++) if (d >= keys.day) t.add(keys.topic(d));
-        for (byte[] m : follows) t.add(keys.topic(Math.max(topicsDay, keys.day), m));
+        for (int d = topicsDay - 1; d <= topicsDay + 1; d++) for (Keys k : hearth.ring()) if (d >= k.day) t.add(k.topic(d));
+        Keys now = hearth.ring().get(0);
+        for (byte[] m : follows) t.add(now.topic(Math.max(topicsDay, now.day), m));
         return t;
     }
 
@@ -347,12 +350,25 @@ public final class Radio extends Service implements Hearth.World {
 
     @Override
     public void later(Runnable r, long ms) {
-        work.postDelayed(r, ms);
+        work.postDelayed(() -> {
+            try {
+                r.run();
+            } catch (RuntimeException e) {
+                android.util.Log.w("lumbre", "work", e); // better one thing undone than the whole radio gone
+            }
+        }, ms);
     }
 
     @Override
-    public void send(Packet p, byte[] stream, int seq) {
-        Keys k = keys;
+    public void keys() {
+        sender.execute(() -> {
+            if (relay != null) relay.reconnect(); // to listen at the new meeting points
+        });
+        openBlue();
+    }
+
+    @Override
+    public void send(Packet p, byte[] stream, int seq, Keys k) {
         if (p.time / Keys.DAY < k.day) return; // this phone's clock is wrong
         sender.execute(() -> {
             byte[] sealed = k.seal(p, stream, seq);
@@ -371,28 +387,37 @@ public final class Radio extends Service implements Hearth.World {
     }
 
     private void hear(byte[] sealed, Object from) {
-        Packet p;
+        try {
+            take(sealed, from);
+        } catch (RuntimeException e) {
+            android.util.Log.w("lumbre", "strange packet", e); // whatever they send us, we go on
+        }
+    }
+
+    private void take(byte[] sealed, Object from) {
+        Packet p = null;
+        Keys key = null;
+        List<Keys> ring = hearth.ring();
         synchronized (gate) {
             if (on != this) return;
-            p = keys.open(sealed, now());
+            for (Keys k : ring) if ((p = (key = k).open(sealed, now())) != null) break;
             if (p == null || p.member == hearth.peers.me || !gate.fresh(p.stream, p.seq, now())) return;
             wake.acquire(3000);
-            passOn(sealed, p, from);
-            // Another phone agrees on today's date, so older keys can go for good.
-            if (p.day == Keys.today() && keys.day < p.day - 1) Vault.save(this, keys = keys.from(p.day - 1));
+            passOn(sealed, p, key, from);
         }
-        hearth.hear(p);
+        if (p.day == Keys.today()) hearth.advance(p.day);
+        hearth.hear(p, key);
     }
 
     /** Every phone is a bridge: from the internet to Bluetooth, from Bluetooth to more Bluetooth, and back. */
-    private void passOn(byte[] sealed, Packet p, Object from) {
+    private void passOn(byte[] sealed, Packet p, Keys key, Object from) {
         Blue b = blue;
         if (b != null && !(p.big() && from == relay)) b.send(sealed, from);
         if (!p.offline || p.big() || from == relay) return;
         sender.execute(() -> {
             Lan l = lan;
             if (l != null && from != l) l.send(sealed);
-            relay.send(keys.topic(p.day), sealed);
+            relay.send(key.topic(p.day), sealed);
         });
     }
 
@@ -409,7 +434,7 @@ public final class Radio extends Service implements Hearth.World {
     public void follow(byte[] media, boolean yes) {
         follows.removeIf(m -> java.util.Arrays.equals(m, media));
         if (yes) follows.add(media);
-        Keys k = keys;
+        Keys k = hearth.ring().get(0);
         sender.execute(() -> relay.follow(k.topic(Math.max(Keys.today(), k.day), media), yes));
     }
 
@@ -549,7 +574,7 @@ public final class Radio extends Service implements Hearth.World {
     }
 
     byte[] invitation(int person) {
-        return keys.invitation(Keys.today(), hearth.peers.me, hearth.ticket(person)).toBytes();
+        return hearth.invite(person).toBytes();
     }
 
     /** Plays a recording from the last month. */
@@ -596,6 +621,7 @@ public final class Radio extends Service implements Hearth.World {
         if (seen.isEmpty()) return; // first look: nothing to compare with
         StringBuilder s = new StringBuilder();
         boolean strange = false;
+        if (!u.knows(seen)) strange = true; // too many to show, or somebody has rewritten the past
         for (Update.Change c : u.changes) {
             if (c.id.equals(seen)) break;
             strange |= c.strange;

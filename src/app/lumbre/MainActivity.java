@@ -86,10 +86,18 @@ public final class MainActivity extends Activity {
         b.putIntArray("chosen", all);
     }
 
+    /** Only our own notifications know this word, so no other app can give us orders. */
+    static String pass(android.content.Context c) {
+        SharedPreferences p = Vault.prefs(c);
+        String s = p.getString("pass", "");
+        if (s.isEmpty()) p.edit().putString("pass", s = Voices.name(Keys.random(16))).commit();
+        return s;
+    }
+
     /** Follows the notification that was tapped. */
     private void obey(Intent i) {
         String a = String.valueOf(i.getAction());
-        if (Vault.load(this) == null) return;
+        if (Vault.load(this) == null || !pass(this).equals(i.getStringExtra("pass"))) return;
         if (a.startsWith("notes ")) open(Long.parseLong(a.substring(6)));
         else if (a.equals("review") && Radio.on != null && Radio.on.hearth.admin()) review();
         else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
@@ -186,6 +194,7 @@ public final class MainActivity extends Activity {
         page.addView(name, wide(8));
         page.addView(button(R.string.enter, true, v -> {
             if (!introduce(name)) return;
+            Vault.sweep(this);
             if (invitation != null) {
                 enter(invitation);
                 return;
@@ -643,7 +652,8 @@ public final class MainActivity extends Activity {
         StringBuilder s = new StringBuilder(getString(R.string.guard_here, mine.version, Approval.code(mine.hash)));
         if (u.latest > mine.version) s.append('\n').append(getString(R.string.guard_latest, u.latest));
         s.append("\n\n");
-        boolean strange = false, any = false;
+        boolean strange = !trusted.isEmpty() && !u.knows(trusted), any = false;
+        if (strange) s.append(getString(R.string.guard_gap)).append("\n\n");
         for (Update.Change c : u.changes) {
             if (c.id.equals(trusted)) break;
             any = true;
@@ -1200,11 +1210,7 @@ public final class MainActivity extends Activity {
     // ---------------------------------------------------------------- 4. the scanner
 
     private void scanner() {
-        scan = new ScanView(this, k -> {
-            getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-            if (k.returning()) enter(k);
-            else who(k);
-        });
+        scan = new ScanView(this, this::scanned);
         TextView hint = words(R.string.scan_help, 18, false);
         hint.setBackgroundColor(0xCC17405A);
         hint.setPadding(dp(24), dp(20), dp(24), dp(20));
@@ -1212,6 +1218,17 @@ public final class MainActivity extends Activity {
         root.addView(scan, new FrameLayout.LayoutParams(FILL, FILL));
         root.addView(hint, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
         show(root, hint);
+    }
+
+    /** The camera has read an invitation. */
+    void scanned(Keys k) {
+        getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        if (!k.returning()) {
+            who(k);
+            return;
+        }
+        Vault.sweep(this);
+        enter(k);
     }
 
     private void closeScan() {

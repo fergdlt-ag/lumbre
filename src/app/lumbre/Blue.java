@@ -19,7 +19,7 @@ import android.os.ParcelUuid;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -84,7 +84,7 @@ final class Blue {
         }
     }
 
-    final int day;
+    final List<UUID> names;  // ours, and older ones under which somebody may still be looking for the family
     private final long me = Keys.RANDOM.nextLong();
     private final BluetoothAdapter adapter;
     private final BluetoothServerSocket door;
@@ -104,15 +104,17 @@ final class Blue {
     private final ScanCallback seen = new ScanCallback() {
         @Override
         public void onScanResult(int type, ScanResult r) {
-            byte[] card = r.getScanRecord() == null ? null : r.getScanRecord().getServiceData(name);
-            if (card != null && card.length == 9) meet(r.getDevice(), ByteBuffer.wrap(card, 1, 8).getLong(), card[0] & 255);
+            if (r.getScanRecord() != null) for (UUID n : names) {
+                byte[] card = r.getScanRecord().getServiceData(new ParcelUuid(n));
+                if (card != null && card.length == 9) meet(r.getDevice(), ByteBuffer.wrap(card, 1, 8).getLong(), card[0] & 255, !n.equals(names.get(0)));
+            }
         }
     };
     private final ParcelUuid name;
 
-    Blue(Context c, UUID name, int day, BiConsumer<byte[], Object> inbox, Runnable changed) throws IOException {
-        this.name = new ParcelUuid(name);
-        this.day = day;
+    Blue(Context c, List<UUID> names, BiConsumer<byte[], Object> inbox, Runnable changed) throws IOException {
+        this.names = names;
+        name = new ParcelUuid(names.get(0));
         this.inbox = inbox;
         this.changed = changed;
         adapter = c.getSystemService(BluetoothManager.class).getAdapter();
@@ -137,7 +139,9 @@ final class Blue {
         long now = System.nanoTime() / 1_000_000;
         if (searching && (gently == gentle || now - switched < 7000)) return; // Android punishes those who switch too often
         if (searching) scanner.stopScan(seen);
-        scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(name).build()),
+        List<ScanFilter> known = new ArrayList<>();
+        for (UUID n : names) known.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(n)).build());
+        scanner.startScan(known,
                 new ScanSettings.Builder().setScanMode(gently ? ScanSettings.SCAN_MODE_LOW_POWER : ScanSettings.SCAN_MODE_BALANCED).build(), seen);
         searching = true;
         gentle = gently;
@@ -157,11 +161,11 @@ final class Blue {
         changed.run();
     }
 
-    /** Of two phones that see each other, the one with the higher number calls. */
-    private void meet(BluetoothDevice d, long peer, int psm) {
+    /** Of two phones that see each other, the one with the higher number calls. One with an older name cannot see us, so we call. */
+    private void meet(BluetoothDevice d, long peer, int psm, boolean older) {
         long now = System.nanoTime() / 1_000_000;
         Long last = tried.get(peer);
-        if (!open || peer >= me || peers.containsKey(peer) || links.size() >= MOST || last != null && now - last < 15_000) return;
+        if (!open || !older && peer >= me || peers.containsKey(peer) || links.size() >= MOST || last != null && now - last < 15_000) return;
         tried.put(peer, now);
         caller.execute(() -> {
             BluetoothSocket s = null;

@@ -89,6 +89,11 @@ final class Story {
         return byId.get(id);
     }
 
+    /** Is there a message for this recording? */
+    boolean knows(String voice) {
+        return byVoice.containsKey(voice);
+    }
+
     Item byVoice(byte[] voice) {
         return byVoice.get(Voices.name(voice));
     }

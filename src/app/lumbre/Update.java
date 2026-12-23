@@ -48,7 +48,7 @@ final class Update {
     static Update look() throws IOException {
         Update u = new Update();
         try {
-            JSONArray all = new JSONArray(new String(get(API + "/commits?per_page=30"), UTF_8));
+            JSONArray all = new JSONArray(new String(get(API + "/commits?per_page=100"), UTF_8));
             for (int i = 0; i < all.length(); i++) {
                 JSONObject o = all.getJSONObject(i), commit = o.getJSONObject("commit"), author = o.optJSONObject("author");
                 Change c = new Change();
@@ -70,6 +70,12 @@ final class Update {
             throw new IOException(e);
         }
         return u;
+    }
+
+    /** Is this change among those we can see? If not, there are others in between that we cannot. */
+    boolean knows(String id) {
+        for (Change c : changes) if (c.id.equals(id)) return true;
+        return false;
     }
 
     static byte[] download(int version) throws IOException {

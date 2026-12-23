@@ -1,0 +1,368 @@
+package app.lumbre;
+
+import java.nio.ByteBuffer;
+import java.util.*;
+
+import static app.lumbre.CoreTest.check;
+import static app.lumbre.TribeTest.*;
+
+/** What a stranger with an old key, a dishonest relative or plain bad luck could do. One test for each fault once found. */
+final class AttackTest {
+    static Packet forged(int type, Phone as, byte[] body) {
+        Packet p = new Packet();
+        p.type = type;
+        p.time = now;
+        p.member = as.h.peers.me;
+        p.name = as.label;
+        p.audio = body;
+        return p;
+    }
+
+    /** Sends something under the family's present key. */
+    static void tell(Phone to, Packet p) {
+        Packet q = Packet.unpack(p.pack());
+        if (q != null) to.h.hear(q, to.h.ring().get(0));
+    }
+
+    /** An envelope from a relative with a doctored app. */
+    static Note envelope(Phone from, Phone to, byte[] inside) {
+        Note n = new Note();
+        n.salt = Keys.RANDOM.nextLong();
+        n.from = from.h.peers.me;
+        n.to = to.h.peers.me;
+        n.time = now;
+        n.sealed = from.h.peers.crypt(true, n.to, n.about(), inside);
+        n.lock = Note.lock(from.h.peers.proof(n.to, n.about()));
+        return n.named();
+    }
+
+    static byte[] inside(int kind, byte[] data) {
+        return ByteBuffer.allocate(Note.INSIDE).put((byte) kind).put(data).array();
+    }
+
+    static Item words(Phone author, long time, String text, Phone... list) {
+        Item i = new Item();
+        i.kind = Item.TEXT;
+        i.id = Keys.RANDOM.nextLong();
+        i.author = author.number();
+        i.time = time;
+        i.list = to(list).stream().mapToInt(x -> x).toArray();
+        i.text = text;
+        return i;
+    }
+
+    static List<String> between(Phone reader, Phone other) {
+        return reader.texts(reader.h.circle(to(other)));
+    }
+
+    static boolean hears(Phone p, Keys k) {
+        String t = topic(k);
+        for (Keys r : p.h.ring()) if (topic(r).equals(t)) return true;
+        return false;
+    }
+
+    static void fresh() {
+        air.clear();
+        plans.clear();
+        loss = .2;
+    }
+
+    static void run() throws Exception {
+        keys();
+        together();
+        receipts();
+        pairs();
+        history();
+        nonsense();
+        floods();
+        backlog();
+        fresh();
+    }
+
+    static void keys() throws Exception {
+        fresh();
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0), eva = join(ana, "Eva", 3, 0);
+        pass(300_000);
+        Keys family = ana.h.ring().get(0);
+        check(luna.h.ring().size() == 1 && hears(ben, family) && hears(eva, family), "whoever comes in gets the family key, sealed");
+        check(!topic(luna.first).equals(topic(family)) && !topic(ben.first).equals(topic(luna.first)), "and the QR never held it");
+        eva.on = false;
+        ana.h.expel(ben.number());
+        pass(300_000);
+        Keys after = ana.h.ring().get(0);
+        check(!hears(ben, after) && ben.h.closed && hears(luna, after) && topic(luna.h.ring().get(0)).equals(topic(after)), "after somebody is removed the family has another key, and they do not");
+        ana.h.write("sin Ben", to());
+        pass(20 * Keys.DAY);
+        eva.on = true;
+        pass(900_000);
+        check(topic(eva.h.ring().get(0)).equals(topic(after)) && eva.texts(0).contains("sin Ben"), "a phone that was off for twenty days gets the new key, and what was said");
+        eva.h.write("ya estoy", to());
+        pass(300_000);
+        check(luna.texts(0).contains("ya estoy") && ana.texts(0).contains("ya estoy"), "and everybody hears it again");
+        pass(31 * Keys.DAY);
+        ana.h.hello();
+        check(ana.h.ring().size() == 1, "after a month the older keys and the doors are forgotten");
+        for (Phone p : Arrays.asList(ana, luna, eva)) p.restart();
+        ana.h.write("tras reiniciar", to());
+        pass(300_000);
+        check(luna.texts(0).contains("tras reiniciar") && eva.texts(0).contains("tras reiniciar"), "the key survives a restart");
+
+        // The family key is lost on the way in: the door stays open long enough.
+        Phone dani = new Phone("Dani", ana.h.invite(0), 6);
+        long until = now + 60_000;
+        while (dani.h.me == 0 && now < until) pass(100);
+        check(dani.h.me != 0, "a newcomer comes in within a minute, though one packet in five is lost");
+        dani.on = false;
+        pass(3 * 3_600_000L);
+        dani.on = true;
+        pass(600_000);
+        check(dani.h.me != 0 && hears(dani, ana.h.ring().get(0)), "somebody cut off in the doorway still gets in hours later");
+    }
+
+    /** Two admins who cannot hear each other change the key at the same time. */
+    static void together() throws Exception {
+        for (int round = 0; round < 4; round++) {
+            fresh();
+            Phone ana = new Phone("Ana", null, 1), ben = join(ana, "Ben", 5, 0), luna = join(ana, "Luna", 0, 0), eva = join(ana, "Eva", 3, 0),
+                    dani = join(ana, "Dani", 6, 0), leo = join(ana, "Leo", 7, 0);
+            ana.h.appoint(ben.number(), true);
+            pass(600_000);
+            ana.can = new HashSet<>(Arrays.asList("Luna", "Dani"));
+            ben.can = new HashSet<>(Arrays.asList("Eva", "Leo"));
+            luna.can = new HashSet<>(Arrays.asList("Ana"));
+            eva.can = new HashSet<>(Arrays.asList("Ben"));
+            ana.h.expel(dani.number());
+            if (round % 2 == 1) pass(3000);
+            ben.h.expel(leo.number());
+            pass(600_000);
+            boolean apart = !topic(ana.h.ring().get(0)).equals(topic(ben.h.ring().get(0)));
+            ana.can = ben.can = luna.can = eva.can = null;
+            if (round > 1) ana.restart();
+            pass(3 * 3_600_000L);
+            Set<String> held = new HashSet<>();
+            for (Phone p : Arrays.asList(ana, ben, luna, eva)) held.add(topic(p.h.ring().get(0)));
+            luna.h.write("juntos", to());
+            pass(600_000);
+            check(apart && held.size() == 1 && eva.texts(0).contains("juntos") && ana.texts(0).contains("juntos") && ana.h.others().size() == 3 && ben.h.others().size() == 3,
+                    "two admins apart change the key, and end up with the same one (" + (round + 1) + ")");
+        }
+        // An admin removed while away changes the key too. The family does not follow, and the phone finds its way back or out.
+        fresh();
+        Phone ana = new Phone("Ana", null, 1), ben = join(ana, "Ben", 5, 0), luna = join(ana, "Luna", 0, 0), dani = join(ana, "Dani", 6, 0);
+        ana.h.appoint(ben.number(), true);
+        pass(600_000);
+        ben.can = new HashSet<>();
+        ana.h.appoint(ben.number(), false);
+        pass(60_000);
+        ben.h.expel(dani.number());
+        pass(600_000);
+        ben.can = null;
+        pass(4 * 3_600_000L);
+        ben.h.write("he vuelto", to(ana));
+        pass(600_000);
+        check(!ben.h.admin() && ana.h.others().size() == 3 && between(ana, ben).contains("he vuelto") && topic(ben.h.ring().get(0)).equals(topic(luna.h.ring().get(0))),
+                "a former admin who changed the key on his own comes back to the family's");
+    }
+
+    static void receipts() throws Exception {
+        fresh();
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0);
+        pass(300_000);
+        luna.on = false;
+        List<Note> seen = new ArrayList<>();
+        ana.h.write("importante", to(luna));
+        for (Object[] o : plans) if (o != null) seen.size();
+        pass(120_000); // Ben carries it too
+        for (Phone p : Arrays.asList(ana, ben)) {
+            Mail m = new Mail(p.h.peers.me);
+            p.h.save();
+            m.fromBytes(new Disk(p.dir, p.key).load("mail"));
+            for (Note n : m.all()) if (n.to == luna.h.peers.me) seen.add(n);
+        }
+        check(seen.size() == 2 && seen.get(0).id == seen.get(1).id, "a relative carries an envelope for a phone that is off");
+        for (Note n : seen) for (byte[] proof : new byte[][]{new byte[16], n.lock, Keys.random(16)}) for (Phone p : Arrays.asList(ana, ben))
+            tell(p, forged(Packet.GOT, luna, ByteBuffer.allocate(Packet.CHUNK).putLong(n.id).put(proof).array()));
+        byte[] full = new byte[Packet.CHUNK];
+        Arrays.fill(full, (byte) -1);
+        for (int k = 0; k < 30; k++) for (Phone p : Arrays.asList(ana, ben)) tell(p, forged(Packet.HELLO, luna, full)); // "I have everything"
+        Note copy = Note.unpack(seen.get(0).pack()); // the same envelope with something else inside
+        copy.sealed = Keys.random(Note.SEALED);
+        pass(60_000);
+        Item i = ana.h.circle(ana.h.circle(to(luna)), "").get(0);
+        check(i.reached.isEmpty(), "a forged receipt does not count as delivered");
+        luna.on = true;
+        tell(luna, forged(Packet.NOTE, ana, copy.pack()));
+        pass(900_000);
+        check(between(luna, ana).contains("importante") && i.reached.contains(luna.number()), "and the message still arrives, with a true receipt");
+    }
+
+    static void pairs() throws Exception {
+        fresh();
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = new Phone("Ben", ana.h.invite(0), 5);
+        for (long at = 0; at < 90_000; at += 500) plans.add(new Object[]{now + at, count++, (Runnable) () -> {
+            byte[] junk = Keys.random(Kem.CIPHER);
+            int most = Packet.CHUNK - 26;
+            for (Phone[] ab : new Phone[][]{{luna, ben}, {ben, luna}}) for (int n = 0; n * most < junk.length; n++)
+                tell(ab[1], forged(Packet.KEY, ab[0], ByteBuffer.allocate(Packet.CHUNK).put((byte) 3).put((byte) n).putLong(ab[0].h.peers.me).putLong(ab[1].h.peers.me)
+                        .putLong(Peers.id(junk)).put(Arrays.copyOfRange(junk, n * most, Math.min(junk.length, (n + 1) * most))).array()));
+        }});
+        pass(900_000);
+        luna.h.write("hola Ben", to(ben));
+        ben.h.write("hola Luna", to(luna));
+        pass(600_000);
+        check(between(ben, luna).contains("hola Ben") && between(luna, ben).contains("hola Luna"), "forged pieces of a key do not keep two people apart");
+
+        // A phone dies at any moment of the exchange, with whatever it had written down until then.
+        for (int cut = 0; cut < 40; cut++) {
+            Peers a = new Peers(null), b = new Peers(null);
+            byte[] kept = a.changes();
+            int step = 0;
+            for (int round = 0; round < 30; round++) {
+                now += 3000;
+                Deque<byte[]> out = new ArrayDeque<>(a.ask(b.me));
+                out.addAll(b.ask(a.me));
+                while (!out.isEmpty()) {
+                    byte[] x = out.poll();
+                    now += 20;
+                    if (++step == cut) a = new Peers(kept);
+                    if (step % 9 == 0) {
+                        byte[] c = a.changes();
+                        if (c != null) kept = c;
+                    }
+                    out.addAll(a.hear(x, now));
+                    out.addAll(b.hear(x, now));
+                }
+            }
+            byte[] about = {7}, text = {1, 2, 3};
+            if (!a.ready(b.me) || !b.ready(a.me) || !Arrays.equals(b.crypt(false, a.me, about, a.crypt(true, b.me, about, text)), text)) throw new AssertionError("apart after dying at step " + cut);
+        }
+        check(true, "nor does a phone that dies at any of 40 moments of the exchange");
+    }
+
+    static void history() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0);
+        pass(300_000);
+        Item lie = words(ana, now - 3_600_000, "nunca lo dije", ana, luna, ben);
+        for (int kind : new int[]{Packet.DIRECT, Packet.NOTE}) {
+            tell(ben, forged(kind, luna, envelope(luna, ben, inside(5, new byte[0])).pack()));
+            tell(ben, forged(kind, luna, envelope(luna, ben, lie.pack()).pack()));
+        }
+        pass(60_000);
+        check(ben.h.circles().isEmpty() && !ben.h.returning(), "nobody can hand a history to somebody who has lost nothing");
+        Phone ben2 = join(ana, "", 0, ben.number());
+        pass(300_000);
+        pass(31 * Keys.DAY);
+        tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, inside(5, new byte[0])).pack()));
+        tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, lie.pack()).pack()));
+        check(ben2.h.circles().isEmpty(), "nor to somebody who came back more than a month ago");
+    }
+
+    static void nonsense() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0);
+        Phone ben2 = join(ana, "", 0, ben.number()); // one who accepts histories
+        pass(300_000);
+        for (int size : new int[]{Packet.CHUNK, Packet.BIG}) for (int n = 0; n < 6; n++)
+            tell(ana, forged(Packet.KEY, luna, ByteBuffer.allocate(size).put((byte) 2).put((byte) n).putLong(12345).putLong(0).putLong(9).array()));
+        for (int type = 0; type < 64; type++) check2(Packet.unpack(forged(type, luna, new byte[Packet.BIG]).pack()) != null == (type == Packet.PIECE));
+        check(true, "only pieces of photos may be large");
+        for (long time : new long[]{Long.MIN_VALUE, -40 * Keys.DAY, -1, 0, Long.MAX_VALUE, now + Keys.DAY})
+            tell(ana, forged(Packet.DIRECT, luna, envelope(luna, ana, words(luna, time, "x", luna, ana).pack()).pack()));
+        ana.h.save();
+        check(ana.h.circles().isEmpty(), "messages from impossible times are refused");
+        String zero = Story.place(0, 0);
+        tell(ben2, forged(Packet.DIRECT, ana, envelope(ana, ben2, inside(5, new byte[0])).pack()));
+        for (String to : new String[]{String.join("", Collections.nCopies(32, "!")), String.join("", Collections.nCopies(16, "\u00ff\u00fe")), zero.replace('0', 'G')})
+            tell(ben2, forged(Packet.DIRECT, ana, envelope(ana, ben2, inside(7, ByteBuffer.allocate(68).put(zero.getBytes()).put(to.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)).putInt(0).array())).pack()));
+        ben2.restart();
+        Random r = new Random(11);
+        for (int n = 0; n < 60_000; n++) {
+            byte[] body = new byte[r.nextInt(8) == 0 ? Packet.BIG : Packet.CHUNK];
+            r.nextBytes(body);
+            Packet p = forged(r.nextInt(12), luna, body);
+            r.nextBytes(p.voice);
+            r.nextBytes(p.tag);
+            p.n = r.nextInt(3) == 0 ? r.nextInt(20) : r.nextInt();
+            if (p.type == Packet.KEY) ByteBuffer.wrap(body).put((byte) r.nextInt(7)).put((byte) r.nextInt(8)).putLong(luna.h.peers.me).putLong(r.nextBoolean() ? 0 : ben2.h.peers.me);
+            if (p.type == Packet.DIRECT || p.type == Packet.NOTE) {
+                byte[] in = new byte[Note.INSIDE];
+                r.nextBytes(in);
+                in[0] = (byte) r.nextInt(13);
+                Phone from = r.nextBoolean() ? ana : luna; // an admin with a broken app, too
+                if (in[0] == 4 || in[0] == 11 || in[0] == 8) from = luna; // but a real admin's orders are orders
+                p.audio = envelope(from, ben2, in).pack();
+            }
+            tell(ben2, p);
+            if (n % 5000 == 0) pass(2000);
+        }
+        ben2.restart();
+        pass(300_000);
+        luna.h.write("sigues ahí", to(ben2));
+        pass(300_000);
+        check(between(ben2, luna).contains("sigues ahí"), "sixty thousand packets of rubbish later, everything works");
+        byte[] qr = ana.h.invite(0).toBytes();
+        ByteBuffer.wrap(qr).putInt(4, -2_000_000_000);
+        check(Keys.fromBytes(qr) == null, "a QR with a silly date is refused");
+    }
+
+    private static void check2(boolean yes) {
+        if (!yes) throw new AssertionError("size");
+    }
+
+    static void floods() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0);
+        pass(300_000);
+        luna.on = false;
+        ben.h.write("para Luna", to(luna));
+        for (int n = 0; n < 5000; n++) {
+            Note e = new Note();
+            e.salt = n;
+            e.from = n % 2 == 0 ? 999 : ana.h.peers.me;
+            e.to = n % 3 == 0 ? luna.h.peers.me : ben.h.peers.me;
+            e.time = now;
+            tell(ben, forged(Packet.NOTE, ana, e.named().pack()));
+            Packet p = forged(Packet.TALK, ana, Keys.random(Packet.CHUNK));
+            p.voice = Keys.random(16);
+            if (n < 1000) tell(ben, p);
+        }
+        ben.h.save();
+        int voices = new Disk(ben.dir, ben.key).names("voice-").length, mail = new Disk(ben.dir, ben.key).load("mail").length;
+        check(voices <= 100 && mail < 1_000_000, "a flood fills neither memory nor disk (" + voices + " recordings, " + mail / 1000 + " KB of envelopes)");
+        ana.on = false;
+        luna.on = true;
+        pass(1_200_000);
+        check(between(luna, ben).contains("para Luna"), "nor does it push out what we have to say");
+    }
+
+    static void backlog() throws Exception {
+        fresh();
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0);
+        pass(300_000);
+        luna.on = false;
+        for (int n = 0; n < 3000; n++) {
+            ana.h.write("m" + n, to(luna));
+            if (n % 50 == 0) pass(1000);
+        }
+        ana.h.write("para todos", to());
+        pass(300_000);
+        check(ben.texts(0).contains("para todos"), "somebody who is off does not hold up the others");
+        ana.restart();
+        check(new Disk(ana.dir, ana.key).load("mail").length < 300_000, "and does not fill this phone with envelopes");
+        ben.on = false;
+        luna.on = true;
+        long t = now;
+        while (between(luna, ana).size() < 3000 && now - t < 4 * 3_600_000L) pass(10_000);
+        List<String> got = between(luna, ana);
+        check(got.size() == 3000 && got.get(0).equals("m0") && got.get(2999).equals("m2999") && luna.texts(0).contains("para todos"),
+                "three thousand messages for a phone that was off all arrive, in order, in " + (now - t) / 60_000 + " minutes");
+        pass(600_000);
+        boolean all = true;
+        for (Item i : ana.h.circle(ana.h.circle(to(luna)), "")) all &= i.reached.contains(luna.number());
+        check(all, "and the writer knows");
+    }
+}

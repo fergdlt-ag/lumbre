@@ -47,6 +47,7 @@ final class Packet {
         int t = b.get();
         p.type = t & ~OFFLINE;
         p.offline = (t & OFFLINE) != 0;
+        if (p.type < HELLO || p.type > PIECE || p.big() != (p.type == PIECE)) return null; // only pieces of photos are large
         p.time = b.getLong();
         p.member = b.getLong();
         p.animal = b.get() & 0xff;

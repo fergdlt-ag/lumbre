@@ -14,6 +14,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class Item {
     static final int TEXT = 1, VOICE = 2, PHOTO = 9, VIDEO = 10; // the numbers between are taken, see Hearth
     private static final int HEAD = 1 + 8 + 4 + 8 + 1 + 1;
+    private static final long EPOCH = 1_600_000_000_000L; // nobody used Lumbre before 2020
     static final int PEOPLE = 24, MOST = 30 << 20; // 30 MB
 
     int kind, author;
@@ -85,7 +86,7 @@ final class Item {
             i.list[k] = b.getInt();
             if (k > 0 && i.list[k] <= i.list[k - 1]) return null;
         }
-        if (!i.isFor(i.author)) return null;
+        if (!i.isFor(i.author) || i.time < EPOCH) return null;
         if (i.kind != TEXT) {
             i.voice = new byte[16];
             i.key = new byte[32];
