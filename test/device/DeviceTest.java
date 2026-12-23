@@ -48,7 +48,7 @@ public final class DeviceTest extends Instrumentation {
     private Activity screen;
     private Broker broker;
     private Pal luna, ben;
-    private String phase;
+    private String phase, seen = ""; // what the camera showed, to understand a failure
     private int failed;
     private List<byte[]> speech;
 
@@ -414,7 +414,21 @@ public final class DeviceTest extends Instrumentation {
             open();
             click(R.string.join);
             sees(R.string.scan_help);
-            Thread.sleep(3000);
+            java.lang.reflect.Field f = MainActivity.class.getDeclaredField("scan");
+            f.setAccessible(true);
+            ScanView[] eye = {(ScanView) f.get(screen)};
+            until("it looks at pictures", 20, () -> eye[0].looks > 0 || find(app.getString(R.string.who)) != null);
+            until("it reads the invitation on the wall", 40, () -> {
+                if (find(app.getString(R.string.who)) != null) return true;
+                Bitmap b = eye[0].getBitmap(24, 32);
+                StringBuilder s = new StringBuilder();
+                if (b != null) for (int y = 0; y < 32; y++) {
+                    for (int x = 0; x < 24; x++) s.append(" .:-=+*#%@".charAt((b.getPixel(x, y) >> 8 & 255) * 9 / 255));
+                    s.append("|\n");
+                }
+                seen = eye[0].looks + " looks at\n" + s;
+                return false;
+            });
             back();
             sees(R.string.light);
         });
@@ -477,6 +491,7 @@ public final class DeviceTest extends Instrumentation {
             StringBuilder at = new StringBuilder();
             for (StackTraceElement s : e.getStackTrace()) if (s.getClassName().startsWith("app.lumbre")) at.append(s.getMethodName()).append(':').append(s.getLineNumber()).append(' ');
             say("    at " + at);
+            if (name.equals("scanner")) say(seen);
             say("    on the screen: " + words(root(), new StringBuilder()));
             if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
         }

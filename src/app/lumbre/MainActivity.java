@@ -1212,6 +1212,8 @@ public final class MainActivity extends Activity {
     private void scanner() {
         scan = new ScanView(this, this::scanned);
         TextView hint = words(R.string.scan_help, 18, false);
+        scan.onOld = () -> hint.setText(R.string.scan_old);
+        scan.onSlow = () -> hint.setText(R.string.scan_slow);
         hint.setBackgroundColor(0xCC17405A);
         hint.setPadding(dp(24), dp(20), dp(24), dp(20));
         FrameLayout root = new FrameLayout(this);
