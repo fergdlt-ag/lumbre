@@ -174,7 +174,8 @@ public final class MainActivity extends Activity {
         big.setMargins(0, dp(48), 0, dp(20));
         page.addView(mark, big);
         page.addView(words(R.string.app_name, 40, true));
-        page.addView(words(R.string.hello, 18, false), wide(4));
+        page.addView(words(R.string.hello, 21, false), wide(4));
+        page.addView(words(R.string.hello_more, 16, false), wide(10));
         page.addView(button(R.string.join, true, v -> {
             if (allowed(Manifest.permission.CAMERA)) scanner();
             else requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
@@ -451,6 +452,7 @@ public final class MainActivity extends Activity {
             detail = getString(r.recording ? R.string.release : alone ? R.string.alone_help : missed ? R.string.tap_speaker
                     : !r.linked ? r.near() ? R.string.near : R.string.unlinked : h.returning() ? R.string.coming_back
                     : !chosen.isEmpty() ? R.string.only_help : r.listening ? R.string.linked : R.string.resting_help);
+            if (!r.recording && !missed && chosen.size() == 1) detail = heard(h.tribe.get(chosen.iterator().next()));
             if (!r.recording && !missed && Math.abs(r.now() - Keys.wrongClock) < 15 * 60_000) detail = getString(R.string.wrong_clock);
             int close = r.blueCount();
             if (!r.recording && !missed && !r.linked && close > 0) detail = getString(R.string.blue_only, close);
@@ -493,7 +495,8 @@ public final class MainActivity extends Activity {
 
     /** The few questions that need a person. One at a time, and never twice in a row. */
     private void ask(Hearth h) {
-        if (!prefs.getBoolean("told", false)) {
+        boolean talked = h.talked(); // first the family hears each other, and then there is time for the rest
+        if (talked && !prefs.getBoolean("told", false)) {
             prefs.edit().putBoolean("told", true).apply();
             tell(R.string.memory_help);
             return;
@@ -507,7 +510,7 @@ public final class MainActivity extends Activity {
         }
         int admins = 0;
         for (Tribe.Person p : h.others()) if (p.admin) admins++;
-        if (h.admin() && admins == 0 && !h.others().isEmpty() && !prefs.getBoolean("second", false)) {
+        if (talked && h.admin() && admins == 0 && !h.others().isEmpty() && !prefs.getBoolean("second", false)) {
             prefs.edit().putBoolean("second", true).apply();
             Map<String, Runnable> items = new LinkedHashMap<>();
             for (Tribe.Person p : h.others()) items.put(p.name, () -> h.appoint(p.id, true));
@@ -521,9 +524,15 @@ public final class MainActivity extends Activity {
     private void family() {
         Hearth h = Radio.on.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
-        for (Tribe.Person p : h.others()) items.put(p.name + (p.admin ? "  \u2605" : ""), () -> person(p));
+        for (Tribe.Person p : h.others()) items.put(p.name + (p.admin ? "  \u2605" : "") + "\n" + heard(p), () -> person(p));
         if (h.admin()) items.put(getString(R.string.invite), () -> invite(0));
         menu(R.string.family, items);
+    }
+
+    /** The last sign of life from their phone. It is not a promise that they are there now. */
+    private String heard(Tribe.Person p) {
+        return p.heard == 0 ? getString(R.string.not_heard) : getString(R.string.heard, android.text.format.DateUtils.getRelativeTimeSpanString(p.heard,
+                System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE));
     }
 
     private void person(Tribe.Person p) {
@@ -1127,7 +1136,7 @@ public final class MainActivity extends Activity {
             Set<Integer> has = new TreeSet<>(i.reached);
             has.remove(h.me);
             under.append("  ").append(has.size() >= i.list.length - 1 ? getString(R.string.reached_all)
-                    : has.isEmpty() ? getString(R.string.waiting) : getString(R.string.reached, names(has)));
+                    : has.isEmpty() ? getString(R.string.waiting, names(set(i.list))) : getString(R.string.reached, names(has)));
         }
         TextView text = new TextView(this), small = new TextView(this);
         if (!i.media()) text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Comes from the last published version: its own tests start a family with it, and then this version takes over.
+#   ./build.sh && test/device/upgrade.sh
+set -eu
+cd "$(dirname "$0")/../.."
+adb() { "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
+LAST=$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY:-fergdlt-ag/lumbre}" 'v1.*' | sed 's/.*refs.tags.//' | grep -v '\^' | sort -V | tail -1)
+D=build/last; rm -rf $D; git init -q $D
+git -C $D fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY:-fergdlt-ag/lumbre}" "refs/tags/$LAST"
+git -C $D checkout -q FETCH_HEAD
+cp lumbre.jks lumbre.pass $D/ # the same signature, as in real life
+(cd $D && sh build.sh > build.log 2>&1) || { cat $D/build.log; exit 1; }
+test/device/build.sh $D; test/device/build.sh .
+run() { adb shell am instrument -w -r -e phase "$1" app.lumbre.test/app.lumbre.DeviceTest | sed -n 's/^INSTRUMENTATION_STATUS: stream=//p'; }
+adb uninstall app.lumbre > /dev/null 2>&1 || true
+adb uninstall app.lumbre.test > /dev/null 2>&1 || true
+adb install -r $D/Lumbre.apk; adb install -r $D/build/device/LumbreTests.apk
+for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
+echo "== a family with $LAST"; run light | grep -c '^ok'
+adb install -r Lumbre.apk; adb install -r build/device/LumbreTests.apk
+echo "== this version takes over"; run again | tee build/upgrade.txt
+grep -q '^ok survives-update' build/upgrade.txt && ! grep -q '^FAILED' build/upgrade.txt

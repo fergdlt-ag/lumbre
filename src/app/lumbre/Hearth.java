@@ -271,7 +271,7 @@ final class Hearth {
 
     private byte[] remember() {
         byte[] t = tribe.toBytes();
-        ByteBuffer b = ByteBuffer.allocate(72 + t.length + 4 * doubts.size() + 8 * trusted.size() + 40 * sources.size() + 40);
+        ByteBuffer b = ByteBuffer.allocate(76 + 12 * tribe.people().size() + t.length + 4 * doubts.size() + 8 * trusted.size() + 40 * sources.size() + 40);
         b.putInt(me).putLong(welcomed).put((byte) (closed ? 1 : 0)).putInt(t.length).put(t).putInt(doubts.size());
         for (int d : doubts) b.putInt(d);
         b.putInt(trusted.size());
@@ -280,6 +280,8 @@ final class Hearth {
         for (Map.Entry<Long, String> e : sources.entrySet()) b.putLong(e.getKey()).put(e.getValue().getBytes(UTF_8));
         b.putInt(approved == null ? 0 : approved.version);
         if (approved != null) b.put(bytes(approved.hash));
+        b.putInt(tribe.people().size());
+        for (Tribe.Person p : tribe.people()) b.putInt(p.id).putLong(p.heard);
         return Arrays.copyOf(b.array(), b.position());
     }
 
@@ -299,9 +301,15 @@ final class Hearth {
             sources.put(d, new String(at, UTF_8));
         }
         int v = b.getInt();
-        if (v == 0) return;
-        b.get(at);
-        approved = new Approval(v, hex(at));
+        if (v != 0) {
+            b.get(at);
+            approved = new Approval(v, hex(at));
+        }
+        for (int n = b.hasRemaining() ? b.getInt() : 0; n > 0; n--) { // files of version 1.10 end before this
+            Tribe.Person p = tribe.get(b.getInt());
+            long heard = b.getLong();
+            if (p != null) p.heard = heard;
+        }
     }
 
     private static String hex(byte[] b) {
@@ -674,6 +682,8 @@ final class Hearth {
             }
             boolean news = !who.awake(now) || !p.name.isEmpty() && (who.animal != p.animal || !who.name.equals(p.name));
             who.seen = p.type == Packet.BYE ? 0 : now;
+            if (now - who.heard > 10 * 60_000) dirtyTribe = true; // written down now and then, not at every word
+            who.heard = now;
             if (!p.name.isEmpty() && !closed) {
                 who.name = p.name;
                 who.animal = p.animal;
@@ -1437,6 +1447,11 @@ final class Hearth {
 
     synchronized List<Item> circles() {
         return story.circles();
+    }
+
+    /** Have we said something, and has somebody else? Then the first steps are over. */
+    synchronized boolean talked() {
+        return story.talked(me);
     }
 
     synchronized int fresh() {

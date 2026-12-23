@@ -3,18 +3,9 @@
 #   ./build.sh && test/device/run.sh
 set -eu
 cd "$(dirname "$0")/../.."
-newest() { ls -d "$ANDROID_HOME/$1"/$2 | grep -vE 'beta|rc|ext' | sort -V | tail -1; }
-BT=$(newest build-tools '[0-9]*'); LIB=$(newest platforms 'android-[0-9]*')/android.jar
-O=build/device; rm -rf $O; mkdir -p $O/classes
+test/device/build.sh .
+O=build/device
 adb() { "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
-
-javac -encoding UTF-8 -source 8 -target 8 -nowarn -Xlint:-options -bootclasspath "$LIB:$BT/core-lambda-stubs.jar" \
-    -cp build/classes -d $O/classes test/device/*.java test/core/Broker.java
-"$BT/aapt2" link -I "$LIB" --manifest test/device/AndroidManifest.xml -o $O/tests.apk
-find $O/classes -name '*.class' -print0 | xargs -0 "$BT/d8" --release --min-api 26 --lib "$LIB" --classpath build/classes --output $O
-(cd $O && zip -qX tests.apk classes.dex)
-"$BT/zipalign" -f 4 $O/tests.apk $O/aligned.apk
-"$BT/apksigner" sign --ks lumbre.jks --ks-pass file:lumbre.pass --out $O/LumbreTests.apk $O/aligned.apk
 
 allow() { # what a person would allow when asked. Older phones do not know all of them
     for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do
@@ -38,6 +29,20 @@ adb shell input keyevent HOME; sleep 2
 adb install -r Lumbre.apk
 sleep 8
 if adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
+restart() { # the phone goes off and on again
+    adb reboot; sleep 5
+    adb wait-for-device
+    for i in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+    adb shell input keyevent 82
+    sleep 25
+}
+running() { adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; }
+echo "== restart"
+restart
+if running; then echo "ok wakes-after-restart"; else echo "FAILED wakes-after-restart"; fi | tee $O/restart.txt
+phase off
+restart
+if running; then echo "FAILED stays-off"; else echo "ok stays-off"; fi | tee -a $O/restart.txt
 phase again
 adb shell pm clear app.lumbre
 allow

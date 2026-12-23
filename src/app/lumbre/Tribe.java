@@ -19,7 +19,8 @@ final class Tribe {
         long device;            // the phone that speaks for this person now
         boolean admin, gone;
         String name = "";
-        long seen;              // not part of the list, just what we notice
+        long seen;              // not part of the list, just what we notice. 0 after a goodbye
+        long heard;             // the last sign of life, whatever it was
 
         boolean awake(long now) {
             return now - seen < 30 * 60_000;
@@ -60,6 +61,7 @@ final class Tribe {
         if (o != null && (n.when < o.when || n.when == o.when && n.device <= o.device)) return SAME;
         if (o != null) {
             n.seen = n.device == o.device ? o.seen : 0;
+            n.heard = n.device == o.device ? o.heard : 0;
             if (!o.name.isEmpty()) { // names come fresh from their owners
                 n.name = o.name;
                 n.animal = o.animal;

@@ -17,6 +17,9 @@ A new feature starts with a new line here.
 | `video-send` | Hold for a video, send it; no open copy stays behind |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
 | `search-delete` | Search a conversation, delete on this phone only |
+| `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |
+| `quiet-rest` | After ten quiet minutes a voice rings instead of bursting out |
+| `last-heard` | When somebody's phone was last heard |
 | `rename` | Change name and animal |
 | `second-admin` | Appoint an admin and take it back |
 | `check-connection` | Compare the thirty digits |
@@ -28,12 +31,15 @@ A new feature starts with a new line here.
 | `new-phone` | A person gets identity and history back on a new phone; the old one falls silent |
 | `remove` | Remove somebody; the family key changes |
 | `wakes-after-update` | After an update it goes back to waiting by itself |
+| `wakes-after-restart` | After the phone restarts it goes back to waiting by itself |
+| `stays-off` | Unless it had been switched off |
 | `survives-update` | Nothing is lost in an update |
 | `sealed-files` | No file on the phone can be read |
 | `switch-off` | Switch off, and on again |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera opens to scan, and closes |
 | `join` | Join somebody else's family |
+| `is-it-really` | Somebody has a new phone: "ask me later" waits, "no" gives nothing back, "yes" gives the conversation back |
 | `used-qr` | A used QR lets nobody in |
 | `removed` | What a removed phone shows, and clearing it |
 | `come-back` | The QR that gives an identity back asks for nothing |
@@ -45,9 +51,12 @@ A new feature starts with a new line here.
 2. **Attacks** (`AttackTest`): one test for every fault that was ever found, plus rubbish on every input.
 3. **Do the tests notice?** (`test/mutants.py`): takes away one protection at a time and expects the tests to fail.
 4. **Features** (`test/device/`): the table above, on the oldest and the newest Android we support.
+   `upgrade.sh` starts a family with the last published version and checks that this one takes over without losing anything.
 
 ## What only real phones can tell
 
 Voice and pictures between two real phones over **Bluetooth**, how loud and clear the sound is, a real camera reading a QR
 from another screen, the battery over a day, and what each maker does to apps in the background. Try these by hand before giving a version to the family.
-Installing an approved update from GitHub (`Guard updates`) is not covered here either: it needs a second published version.
+Installing an approved update from GitHub (`Guard updates`) and what happens when a permission is refused are not covered yet.
+
+In a pull request that adds or changes something people can do, name the line of the table that proves it, or say how it was tried by hand.

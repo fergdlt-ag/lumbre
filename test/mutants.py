@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Do the tests notice when a protection is missing? Takes away one at a time, in a copy, and expects them to fail."""
-import os, shutil, subprocess, sys, tempfile
+"""Do the tests notice when a protection is missing? Takes away one at a time, in a copy, and expects a test to fail.
+
+It only counts if the code still compiles and a test says so. A build error or a run that never ends proves nothing."""
+import glob, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
@@ -20,17 +22,36 @@ M = [
 ('door leaks family','Hearth.java','        Keys door = first.door(today(), peers.me, ticket(person));','        Keys door = Keys.fromBytes(current().toBytes());'),
 ]
 
-missed = 0
-for name, file, now, without in M:
+SEED = str(time.time_ns())
+
+def attempt(name, change=None):
     with tempfile.TemporaryDirectory() as d:
         for x in ('src', 'test'): shutil.copytree(os.path.join(HERE, x), os.path.join(d, x))
-        shutil.copy(os.path.join(HERE, 'test.sh'), d)
-        path = os.path.join(d, 'src/app/lumbre', file)
-        code = open(path, encoding='utf-8').read()
-        if code.count(now) != 1: sys.exit(f'{name}: the code has changed, bring this list up to date')
-        open(path, 'w', encoding='utf-8').write(code.replace(now, without))
-        try: noticed = subprocess.run(['sh', 'test.sh', 'attacks'], cwd=d, capture_output=True, timeout=120).returncode != 0
-        except subprocess.TimeoutExpired: noticed = True
-        print('  ok ' if noticed else 'MISSED', name)
-        missed += not noticed
-sys.exit(1 if missed else 0)
+        if change:
+            file, now, without = change
+            path = os.path.join(d, 'src/app/lumbre', file)
+            code = open(path, encoding='utf-8').read()
+            if code.count(now) != 1: return 'BROKEN: the code has changed, bring this list up to date', ''
+            open(path, 'w', encoding='utf-8').write(code.replace(now, without))
+        sources = [os.path.join(d, 'src/app/lumbre', f + '.java') for f in CORE] + sorted(glob.glob(os.path.join(d, 'test/core/*.java')))
+        build = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', d + '/out', *sources], capture_output=True, text=True)
+        if build.returncode: return 'BROKEN: does not compile', build.stderr
+        try: run = subprocess.run(['java', '-ea', '-Dseed=' + SEED, '-cp', d + '/out', 'app.lumbre.CoreTest', 'attacks'], capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired: return 'BROKEN: never ends', ''
+        if run.returncode == 0: return 'passes', ''
+        why = [l for l in run.stderr.splitlines() if l.startswith('Exception in thread')]
+        return ('noticed: ' + why[0].split(': ', 1)[-1] if why else 'BROKEN: failed without saying why'), run.stdout + run.stderr
+
+CORE = re.search(r'for f in (.*?); do', open(os.path.join(HERE, 'test.sh')).read())[1].split()
+print('SEED=' + SEED)
+result, log = attempt('nothing')
+print('nothing taken away:', result)
+if result != 'passes': sys.exit(log or 1)
+bad = 0
+for name, *change in M:
+    result, log = attempt(name, change)
+    good = result.startswith('noticed')
+    print('  ok ' if good else 'FAILED', name, '->', result)
+    if not good: print(log[-3000:])
+    bad += not good
+sys.exit(1 if bad else 0)

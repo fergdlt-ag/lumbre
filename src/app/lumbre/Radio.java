@@ -217,11 +217,16 @@ public final class Radio extends Service implements Hearth.World {
         boolean heard = linked || blueCount() > 0 || screen && near(); // is there anybody to talk to?
         if (beats++ % 3 == 0 && heard) work.post(hearth::hello);
         if (beats % 300 == 1) work.post(hearth::daily);
-        if (listening && !recording && SystemClock.elapsedRealtime() - active > QUIET) listen(false);
+        rest();
         // Without coverage or Bluetooth there is no reason to wake the phone: Android calls us when the network is back.
         boolean reachable = network != null || blue != null;
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(reachable ? AlarmManager.ELAPSED_REALTIME_WAKEUP : AlarmManager.ELAPSED_REALTIME,
                 SystemClock.elapsedRealtime() + (reachable ? BEAT : 30 * 60_000), beatIntent());
+    }
+
+    /** After ten quiet minutes we go back to waiting in silence. */
+    private void rest() {
+        if (listening && !recording && speaking == null && SystemClock.elapsedRealtime() - active > QUIET) listen(false);
     }
 
     private PendingIntent beatIntent() {
@@ -468,6 +473,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** Somebody opens the channel to us. */
     private void ear(Item i) {
+        rest(); // the pulse may be late: a voice after a long silence must not burst out
         Ear e = new Ear(i);
         synchronized (ears) {
             ears.values().removeIf(x -> x.age() > FRESH);

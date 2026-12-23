@@ -388,7 +388,9 @@ final class AttackTest {
         long took = (now - t) / 60_000;
         pass(600_000);
         List<String> got = between(luna, ana);
-        check(got.size() == 3000 && got.get(0).equals("m0") && got.get(2999).equals("m2999") && luna.texts(0).contains("para todos"),
+        List<String> all3000 = new ArrayList<>();
+        for (int n = 0; n < 3000; n++) all3000.add("m" + n);
+        check(got.equals(all3000) && luna.texts(0).contains("para todos"),
                 "three thousand messages for a phone that was off all arrive, in order, in " + took + " minutes");
         pass(3_600_000);
         boolean all = true;

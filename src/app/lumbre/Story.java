@@ -138,6 +138,16 @@ final class Story {
         return all.isEmpty() ? 0 : all.lastEntry().getValue().time;
     }
 
+    boolean talked(int me) {
+        boolean we = false, they = false;
+        for (Item i : all.values()) {
+            if (i.author == me) we = true;
+            else they = true;
+            if (we && they) return true;
+        }
+        return false;
+    }
+
     int fresh(Long circle) {
         int n = 0;
         for (Item i : news) if (circle == null || i.circle() == circle) n++;

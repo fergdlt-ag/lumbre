@@ -45,6 +45,10 @@ jobs:
       - name: Use every feature
         timeout-minutes: 20
         run: test/device/run.sh
+      - name: Come from the last published version
+        if: matrix.android == 30
+        timeout-minutes: 12
+        run: test/device/upgrade.sh
   ready: # the one check that the rules of the repository ask for
     if: always()
     needs: [decisions, features]

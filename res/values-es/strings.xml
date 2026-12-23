@@ -48,7 +48,9 @@
     <string name="help">Necesito ayuda</string>
     <string name="no_notes">Aún no hay nada. Lo que se diga aquí queda solo en los móviles de tu familia.</string>
     <string name="reached">Llegó a %1$s</string>
-    <string name="waiting">Esperando a que lo reciba un móvil</string>
+    <string name="waiting">Esperando a %1$s</string>
+    <string name="heard">Última señal: %1$s</string>
+    <string name="not_heard">Aún sin señal</string>
     <string name="blue_on">Activar modo Bluetooth</string>
     <string name="blue_off">Quitar modo Bluetooth</string>
     <string name="blue_help">Activa el modo Bluetooth también en los otros móviles. Gasta más batería.</string>
@@ -91,7 +93,8 @@
     <string name="guard_approve">Aprobar para la familia</string>
     <string name="guard_done">Aprobada. Avisaré a cada móvil</string>
     <string name="guard_code">Compara este código con el que te dieron fuera de GitHub. Si no coincide, cancela. Tu móvil la prueba primero; la familia espera a que la apruebes.</string>
-    <string name="hello">El walkie-talkie de tu familia</string>
+    <string name="hello">Los tuyos, a tu alcance</string>
+    <string name="hello_more">Voz, mensajes y fotos. En privado, con o sin internet.</string>
     <string name="who">¿Quién eres?</string>
     <string name="enter">Entrar</string>
     <string name="again">Escanear otra vez</string>
