@@ -52,8 +52,15 @@ public final class MainActivity extends Activity {
     private boolean returnChat, restoreChat;
     private FireView backdrop;
     private RoundButton.Badge badge;
-    private Button replay, first, more, warning;
-    private RoundButton speaker, mic;
+    private Button first, warning;
+    private RoundButton speaker, mic, more;
+    private TextView hears, says, note;       // the words under the ear and the microphone, and above the conversation
+    private View inbox;
+    private LinearLayout faces;
+    private String around = "";              // the faces that are drawn
+    private int along;                        // how far that row was moved
+    private EditText write;
+    private final Map<Long, String> drafts = new java.util.HashMap<>(); // begun and not sent, one for each conversation
     private LinearLayout chat;
     private ScrollView chatScroll;
     private String drawn = "";
@@ -164,7 +171,10 @@ public final class MainActivity extends Activity {
             film().delete();
             returnFromMedia();
         }
-        else if (inviting || chat != null) home();
+        else if (inviting || chat != null) {
+            chosen.clear(); // at the fire we speak to everybody
+            home();
+        }
         else super.onBackPressed();
     }
 
@@ -184,8 +194,13 @@ public final class MainActivity extends Activity {
     private void overlayArrow(FrameLayout root) {
         View arrow = backArrow();
         root.addView(arrow, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.LEFT));
-        arrow.setOnApplyWindowInsetsListener((v, i) -> {
-            v.setTranslationX(dp(8) + i.getSystemWindowInsetLeft());
+        below(arrow, 8);
+    }
+
+    /** Keeps a view in a corner clear of the status bar. */
+    private void below(View corner, int aside) {
+        corner.setOnApplyWindowInsetsListener((v, i) -> {
+            v.setTranslationX(dp(aside) + (aside > 0 ? i.getSystemWindowInsetLeft() : -i.getSystemWindowInsetRight()));
             v.setTranslationY(dp(8) + i.getSystemWindowInsetTop());
             return i;
         });
@@ -193,6 +208,11 @@ public final class MainActivity extends Activity {
 
     private void leaveAll() {
         backdrop = null;
+        if (write != null) drafts.put(circle, write.getText().toString());
+        write = null;
+        hears = says = note = null;
+        faces = null;
+        around = "";
         closeScan();
         if (camera != null) camera.close();
         camera = null;
@@ -326,61 +346,51 @@ public final class MainActivity extends Activity {
         fire.onPick = id -> {
             int person = (int) (long) id;
             if (Radio.on == null || person == 0 || person == Radio.on.hearth.me) return;
-            if (!chosen.remove(person)) chosen.add(person);
-            refresh();
+            if (chosen.isEmpty()) messages(java.util.Collections.singleton(person));
+            else choose(person);
         };
-        LinearLayout row = new LinearLayout(this);
-        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, dp(46), 1);
-        third.setMargins(dp(4), 0, dp(4), 0);
-        FrameLayout inbox = new FrameLayout(this);
-        inbox.addView(first = quiet(R.string.invite, v -> {
-            Radio r = Radio.on;
-            if (r == null) return;
-            if (r.hearth.me == 0) startOver();
-            else if (r.hearth.others().isEmpty()) invite(0);
-            else if (chosen.isEmpty()) pick();
-            else messages(chosen);
-        }), new FrameLayout.LayoutParams(FILL, dp(46), Gravity.BOTTOM));
-        first.setPadding(dp(3), 0, dp(3), 0);
-        first.setMaxLines(1);
-        first.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
-        inbox.addView(badge = new RoundButton.Badge(this), new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP | Gravity.RIGHT));
-        row.setGravity(Gravity.BOTTOM);
-        LinearLayout.LayoutParams corner = new LinearLayout.LayoutParams(0, dp(70), 1);
-        corner.setMargins(dp(4), 0, dp(4), 0);
-        row.addView(inbox, corner);
-        row.addView(replay = quiet(R.string.replay, v -> {
-            audible();
-            if (Radio.on != null) Radio.on.replay();
-        }), third);
-        row.addView(more = quiet(R.string.more, v -> more()), third);
+        fire.onHold = id -> choose((int) (long) id);
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.VERTICAL);
         foot.setPadding(dp(8), 0, dp(8), dp(4));
-        foot.addView(row);
+        warning = quiet(R.string.missing, v -> missing()); // only there when something is missing
+        warning.setBackground(round(0xFFFFD08A, 26));
+        warning.setTextColor(INK);
+        warning.setVisibility(View.GONE);
+        foot.addView(warning, new LinearLayout.LayoutParams(FILL, WRAP));
+        first = button(R.string.invite, true, v -> { // only there while we are alone or at the door
+            Radio r = Radio.on;
+            if (r == null) return;
+            if (r.hearth.me == 0) startOver();
+            else invite(0);
+        });
+        first.setVisibility(View.GONE);
+        LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(dp(220), WRAP);
+        middle.gravity = Gravity.CENTER;
+        foot.addView(first, middle);
         foot.addView(controls());
 
         FrameLayout root = new FrameLayout(this);
         root.addView(fire, new FrameLayout.LayoutParams(FILL, FILL));
         root.addView(foot, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
-        warning = quiet(R.string.missing, v -> missing()); // only there when something is missing
-        warning.setBackground(round(0xFFFFD08A, 26));
-        warning.setTextColor(INK);
-        warning.setVisibility(View.GONE);
-        foot.addView(warning, 0, new LinearLayout.LayoutParams(FILL, dp(46)));
+        more = new RoundButton(this, RoundButton.MORE);
+        more.onChange = x -> more();
+        root.addView(more, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP | Gravity.RIGHT));
+        below(more, -8);
         show(root, foot);
         refresh();
     }
 
-    /** The bottom of the screen: a small loudspeaker to listen, a big red button to talk. */
-    private LinearLayout controls() {
-        speaker = new RoundButton(this, RoundButton.EARS);
-        speaker.onChange = yes -> {
-            if (Radio.on == null) Radio.start(this);
-            else Radio.on.listen(yes);
-        };
-        mic = new RoundButton(this, RoundButton.TALK);
-        mic.onChange = hold -> {
+    /** Several people at once: whoever is chosen here hears us, and nobody else. */
+    private void choose(int person) {
+        if (Radio.on == null || person == 0 || person == Radio.on.hearth.me) return;
+        if (!chosen.remove(person)) chosen.add(person);
+        refresh();
+    }
+
+    private RoundButton microphone() {
+        RoundButton m = new RoundButton(this, RoundButton.TALK);
+        m.onChange = hold -> {
             if (Radio.on == null) return;
             if (hold && !allowed(Manifest.permission.RECORD_AUDIO)) {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
@@ -388,20 +398,49 @@ public final class MainActivity extends Activity {
             }
             Radio.on.talk(hold, new TreeSet<>(chosen));
         };
+        return m;
+    }
+
+    private TextView small(int text) {
+        TextView t = words(text, 14, false);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // the button above says it
+        return t;
+    }
+
+    /** The bottom of the campfire: an ear to listen, a big button to talk, and the messages. */
+    private LinearLayout controls() {
+        speaker = new RoundButton(this, RoundButton.EARS);
+        speaker.onChange = yes -> {
+            if (Radio.on == null) Radio.start(this);
+            else Radio.on.listen(yes);
+        };
+        mic = microphone();
+        RoundButton letters = new RoundButton(this, RoundButton.CHAT);
+        letters.show(false, getString(R.string.messages));
+        letters.onChange = x -> messages(chosen);
+        FrameLayout corner = new FrameLayout(this);
+        corner.addView(letters, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
+        corner.addView(badge = new RoundButton.Badge(this), new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP | Gravity.RIGHT));
         LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER);
-        FrameLayout left = new FrameLayout(this);
-        left.addView(speaker, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
-        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, dp(128), 1);
-        bar.addView(left, side);
-        bar.addView(mic, new LinearLayout.LayoutParams(dp(128), dp(128)));
-        RoundButton shoot = new RoundButton(this, RoundButton.CAMERA);
-        shoot.show(false, getString(R.string.camera));
-        shoot.onChange = x -> camera();
-        FrameLayout right = new FrameLayout(this);
-        right.addView(shoot, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
-        bar.addView(right, side);
+        bar.setGravity(Gravity.BOTTOM);
+        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, WRAP, 1), centre = new LinearLayout.LayoutParams(0, WRAP, 1.5f);
+        bar.addView(under(speaker, 84, hears = small(R.string.resting)), side);
+        bar.addView(under(mic, 136, says = small(R.string.hold)), centre);
+        bar.addView(inbox = under(corner, 84, small(R.string.messages)), side);
         return bar;
+    }
+
+    private LinearLayout under(View button, int size, TextView words) {
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setGravity(Gravity.CENTER_HORIZONTAL);
+        all.addView(button, new LinearLayout.LayoutParams(dp(size), dp(size)));
+        words.setMinLines(2);
+        words.setMaxLines(2);
+        words.setAutoSizeTextTypeUniformWithConfiguration(11, 18, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
+        all.addView(words, new LinearLayout.LayoutParams(FILL, dp(46)));
+        return all;
     }
 
     private String names(Iterable<Integer> people) {
@@ -420,20 +459,6 @@ public final class MainActivity extends Activity {
         Set<Integer> s = i.family ? new TreeSet<>() : set(i.list);
         s.remove(Radio.on.hearth.me);
         return s;
-    }
-
-    /** Which conversation? The family first, then the others, latest first. */
-    private void pick() {
-        Hearth h = Radio.on.hearth;
-        Map<String, Runnable> items = new LinkedHashMap<>();
-        items.put(getString(R.string.everybody) + count(h.fresh(0)), () -> messages(Hearth.nobody()));
-        for (Item i : h.circles()) if (!i.family) items.put(names(partners(i)) + count(h.fresh(i.circle())), () -> messages(partners(i)));
-        if (items.size() == 1) messages(Hearth.nobody());
-        else menu(0, items);
-    }
-
-    private static String count(int n) {
-        return n > 0 ? "  (" + n + ")" : "";
     }
 
     private void menu(int title, Map<String, Runnable> items) {
@@ -482,9 +507,17 @@ public final class MainActivity extends Activity {
             return;
         }
         if (speaker != null) {
-            boolean ears = r != null && r.listening, talk = r != null && r.recording;
+            boolean ears = r != null && r.listening;
             speaker.show(ears, getString(ears ? R.string.rest : R.string.listen));
-            mic.show(talk, getString(talk ? R.string.talking : R.string.hold));
+            hears.setText(ears ? R.string.listening : R.string.resting);
+        }
+        if (mic != null) {
+            boolean talk = r != null && r.recording;
+            String to = chosen.isEmpty() ? getString(R.string.hold) : getString(R.string.hold_to, names(chosen));
+            mic.show(talk, talk ? getString(R.string.talking) : to);
+            Item now = r == null || r.speaking == null ? null : r.speaking.item;
+            says.setText(talk ? getString(R.string.release) : chat != null && now != null && now.author != h.me
+                    ? getString(now.family ? R.string.speaks : R.string.speaks_private, r.called(now.author)) : to);
         }
         if (chat != null) {
             if (h == null || h.me == 0 || h.others().isEmpty() || chosen.stream().anyMatch(id -> h.tribe.get(id) == null || h.tribe.get(id).gone)) {
@@ -494,15 +527,21 @@ public final class MainActivity extends Activity {
             backdrop.listening = r.listening;
             backdrop.invalidate();
             drawChat();
+            drawFaces(h);
+            boolean cut = !r.linked && !r.near() && r.blueCount() == 0;
+            note.setVisibility(cut || !chosen.isEmpty() ? View.VISIBLE : View.GONE);
+            note.setText((chosen.isEmpty() ? "" : getString(R.string.only_you, names(chosen))) + (cut ? (chosen.isEmpty() ? "" : "\n") + getString(R.string.unlinked) : ""));
             if (!h.doubts().isEmpty()) ask(h);
         }
         if (fire == null) return;
         fire.seats.clear();
         if (r == null || h.me == 0) badge.show(0);
+        boolean door = h != null && h.me == 0, company = h != null && !door && !h.others().isEmpty();
+        first.setVisibility(h == null || company ? View.GONE : View.VISIBLE);
+        inbox.setVisibility(company ? View.VISIBLE : View.INVISIBLE);
         String title, detail;
         if (r == null) {
             seat(0, prefs.getString("name", ""), animal, false, false);
-            first.setText(R.string.messages);
             title = getString(R.string.off);
             detail = getString(R.string.off_help);
         } else if (h.me == 0) { // at the door
@@ -524,14 +563,14 @@ public final class MainActivity extends Activity {
             }
             int fresh = h.fresh();
             boolean alone = others.isEmpty(), missed = who != 0 && r.speaking == null;
-            first.setText(alone ? R.string.invite : R.string.messages);
+            first.setText(R.string.invite);
             badge.show(alone ? 0 : fresh);
             title = r.recording ? getString(R.string.talking) : who != 0 ? getString(now.item.family ? R.string.speaks : R.string.speaks_private, r.called(who))
                     : !chosen.isEmpty() ? getString(R.string.only_for, names(chosen))
-                    : getString(alone ? R.string.alone : r.listening ? R.string.listening : R.string.resting);
+                    : getString(alone ? R.string.alone : R.string.hello);
             detail = getString(r.recording ? R.string.release : alone ? R.string.alone_help : missed ? R.string.tap_speaker
                     : !r.linked ? r.near() ? R.string.near : R.string.unlinked : h.returning() ? R.string.coming_back
-                    : !chosen.isEmpty() ? R.string.only_help : r.listening ? R.string.linked : R.string.resting_help);
+                    : !chosen.isEmpty() ? R.string.only_help : R.string.tap_face);
             if (!r.recording && !missed && chosen.size() == 1) detail = heard(h.tribe.get(chosen.iterator().next()));
             if (!r.recording && !missed && Math.abs(r.now() - Keys.wrongClock) < 15 * 60_000) detail = getString(R.string.wrong_clock);
             int close = r.blueCount();
@@ -540,10 +579,7 @@ public final class MainActivity extends Activity {
         }
         fire.talking = r != null && r.recording;
         fire.listening = r != null && r.listening;
-        boolean can = r != null && r.last != null && r.speaking == null && !r.recording;
-        replay.setEnabled(can);
-        replay.setAlpha(can ? 1 : .45f);
-        more.setText(getString(R.string.more) + (pending() != null ? " \u2022" : ""));
+        more.show(pending() != null, getString(R.string.more));
         int lost = h == null ? 0 : h.missing();
         warning.setVisibility(lost > 0 ? View.VISIBLE : View.GONE);
         warning.setText("\u26a0  " + getString(R.string.missing, lost));
@@ -792,6 +828,10 @@ public final class MainActivity extends Activity {
         Map<String, Runnable> items = new LinkedHashMap<>();
         Approval ready = pending();
         if (ready != null) items.put(getString(R.string.up_now, ready.version), () -> update(ready));
+        if (r != null && r.last != null && r.speaking == null && !r.recording) items.put(getString(R.string.replay), () -> {
+            audible();
+            if (Radio.on != null) Radio.on.replay();
+        });
         if (h != null && h.admin()) items.put(getString(R.string.invite), () -> invite(0));
         if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
         items.put(getString(blue ? R.string.blue_off : R.string.blue_on), () -> bluetooth(!blue));
@@ -987,13 +1027,96 @@ public final class MainActivity extends Activity {
         drawn = "";
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xAB081B2A);
+        root.setBackgroundColor(people.isEmpty() ? 0xB310202C : 0xCC341C3E); // another light, so that nobody mistakes one for the other
         root.setPadding(dp(8), dp(8), dp(8), dp(4));
-        TextView head = words(R.string.everybody, 24, true);
-        if (!people.isEmpty()) head.setText(names(people));
-        EditText find = field(getString(R.string.search), "");
+        find = field(getString(R.string.search), "");
         find.setVisibility(View.GONE);
-        find.addTextChangedListener(new android.text.TextWatcher() {
+        find.addTextChangedListener(watch(words -> {
+            search = words;
+            drawChat();
+        }));
+        LinearLayout top = new LinearLayout(this);
+        View arrow = backArrow();
+        LinearLayout.LayoutParams start = new LinearLayout.LayoutParams(dp(48), dp(48));
+        start.setMargins(0, dp(9), dp(4), 0);
+        top.addView(arrow, start);
+        faces = new LinearLayout(this);
+        android.widget.HorizontalScrollView row = new android.widget.HorizontalScrollView(this);
+        row.setHorizontalScrollBarEnabled(false);
+        row.addView(faces);
+        row.setOnScrollChangeListener((v, x, y, a, b) -> along = x);
+        top.addView(row, new LinearLayout.LayoutParams(0, WRAP, 1));
+        root.addView(top);
+        note = words(R.string.unlinked, 15, false);
+        note.setPadding(dp(8), dp(4), dp(8), 0);
+        root.addView(note);
+        root.addView(find, wide(8));
+
+        chat = new LinearLayout(this);
+        chat.setOrientation(LinearLayout.VERTICAL);
+        chatScroll = new ScrollView(this);
+        chatScroll.setFillViewport(true);
+        chat.setGravity(Gravity.BOTTOM);
+        chatScroll.addView(chat, new FrameLayout.LayoutParams(FILL, WRAP));
+        root.addView(chatScroll, new LinearLayout.LayoutParams(FILL, 0, 1));
+
+        write = field(people.isEmpty() ? getString(R.string.write) : getString(R.string.write_to, names(people)), "");
+        write.setSingleLine(false);
+        write.setMaxLines(4);
+        write.setTextColor(FireView.CREAM);
+        write.setHintTextColor(0xFFDCCFBE);
+        write.setBackground(round(people.isEmpty() ? 0xFF1B3341 : 0xFF2A1933, 26));
+        write.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        RoundButton plus = new RoundButton(this, RoundButton.PLUS), send = new RoundButton(this, RoundButton.SEND);
+        plus.show(false, getString(R.string.plus));
+        plus.onChange = x -> plus();
+        send.show(false, getString(R.string.send));
+        EditText line = write;
+        send.onChange = x -> {
+            if (post(line.getText().toString())) line.setText("");
+        };
+        mic = microphone();
+        FrameLayout big = new FrameLayout(this); // the microphone, until there is something to send
+        big.addView(mic, new FrameLayout.LayoutParams(FILL, FILL));
+        big.addView(send, new FrameLayout.LayoutParams(FILL, FILL));
+        RoundButton voice = mic;
+        java.util.function.Consumer<String> swap = words -> {
+            boolean empty = words.trim().isEmpty();
+            if (!empty && voice.on) return; // a finger is still on it
+            voice.setVisibility(empty ? View.VISIBLE : View.INVISIBLE);
+            send.setVisibility(empty ? View.INVISIBLE : View.VISIBLE);
+        };
+        line.addTextChangedListener(watch(swap));
+        swap.accept("");
+        line.setText(drafts.getOrDefault(circle, ""));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(plus, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        bar.addView(line, new LinearLayout.LayoutParams(0, WRAP, 1));
+        bar.addView(big, new LinearLayout.LayoutParams(dp(100), dp(100)));
+        root.addView(bar);
+        says = small(R.string.hold);
+        says.setGravity(Gravity.END);
+        says.setPadding(dp(8), 0, dp(8), dp(4));
+        root.addView(says);
+        FrameLayout layers = new FrameLayout(this);
+        backdrop = new FireView(this);
+        backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        layers.addView(backdrop, new FrameLayout.LayoutParams(FILL, FILL));
+        layers.addView(root, new FrameLayout.LayoutParams(FILL, FILL));
+        FireView fireBehind = backdrop;
+        bar.addOnLayoutChangeListener((v, l, t, right, bottom, a, b, c, d) -> {
+            fireBehind.foot = Math.min(layers.getHeight() / 2, dp(196));
+            fireBehind.invalidate();
+        });
+        show(layers, root);
+        refresh();
+    }
+
+    private EditText find;
+
+    private static android.text.TextWatcher watch(java.util.function.Consumer<String> heard) {
+        return new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
 
@@ -1002,71 +1125,61 @@ public final class MainActivity extends Activity {
 
             @Override
             public void afterTextChanged(android.text.Editable e) {
-                search = e.toString();
-                drawChat();
+                heard.accept(e.toString());
             }
-        });
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER);
-        top.addView(backArrow());
-        head.setMaxLines(2);
-        head.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        head.setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
-        top.addView(head, new LinearLayout.LayoutParams(0, WRAP, 1));
-        Button look = quiet(R.string.search, v -> {
+        };
+    }
+
+    /** Everything that is not words or voice. */
+    private void plus() {
+        Map<String, Runnable> items = new LinkedHashMap<>();
+        items.put(getString(R.string.camera), this::camera);
+        for (int text : new int[]{R.string.im_ok, R.string.where, R.string.help}) items.put(getString(text), () -> post(getString(text)));
+        items.put(getString(R.string.search), () -> {
             boolean open = find.getVisibility() == View.VISIBLE;
             find.setText("");
             find.setVisibility(open ? View.GONE : View.VISIBLE);
             if (!open) find.requestFocus();
         });
-        look.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
-        top.addView(look, new LinearLayout.LayoutParams(dp(90), dp(48)));
-        root.addView(top);
-        root.addView(find, wide(8));
+        menu(0, items);
+    }
 
-        chat = new LinearLayout(this);
-        chat.setOrientation(LinearLayout.VERTICAL);
-        chatScroll = new ScrollView(this);
-        chatScroll.addView(chat, new FrameLayout.LayoutParams(FILL, WRAP));
-        root.addView(chatScroll, new LinearLayout.LayoutParams(FILL, 0, 1));
-
-        LinearLayout quick = new LinearLayout(this); // one tap, for when there is no time to type
-        for (int text : new int[]{R.string.im_ok, R.string.where, R.string.help}) {
-            Button b = quiet(text, v -> post(getString(text)));
-            LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, dp(52), 1);
-            third.setMargins(dp(3), dp(8), dp(3), dp(8));
-            b.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
-            b.setPadding(dp(3), 0, dp(3), 0);
-            quick.addView(b, third);
+    /** The conversations: everybody, each person, and the groups that somebody has begun. Always in the same order. */
+    private void drawFaces(Hearth h) {
+        Map<Set<Integer>, String> all = new LinkedHashMap<>();
+        all.put(new TreeSet<>(), getString(R.string.everybody));
+        for (Tribe.Person p : h.others()) all.put(new TreeSet<>(java.util.Collections.singleton(p.id)), p.name);
+        List<Set<Integer>> groups = new java.util.ArrayList<>();
+        for (Item i : h.circles()) if (!i.family && partners(i).size() > 1 && all.keySet().stream().flatMap(Set::stream).collect(java.util.stream.Collectors.toSet()).containsAll(partners(i))) groups.add(partners(i));
+        if (chosen.size() > 1 && !groups.contains(chosen)) groups.add(new TreeSet<>(chosen));
+        groups.sort((a, b) -> a.toString().compareTo(b.toString()));
+        for (Set<Integer> g : groups) all.put(g, names(g));
+        StringBuilder now = new StringBuilder();
+        for (Map.Entry<Set<Integer>, String> e : all.entrySet()) {
+            now.append(e);
+            for (int id : e.getKey()) now.append(h.tribe.get(id).animal);
         }
-        root.addView(quick);
-
-        EditText write = field(getString(R.string.write), "");
-        write.setSingleLine(false);
-        write.setMaxLines(4);
-        write.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        LinearLayout line = new LinearLayout(this);
-        line.setGravity(Gravity.CENTER);
-        line.addView(write, new LinearLayout.LayoutParams(0, WRAP, 1));
-        LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(WRAP, WRAP);
-        end.setMargins(dp(8), 0, 0, 0);
-        line.addView(button(R.string.send, true, v -> {
-            if (post(write.getText().toString())) write.setText("");
-        }), end);
-        root.addView(line);
-        root.addView(controls());
-        FrameLayout layers = new FrameLayout(this);
-        backdrop = new FireView(this);
-        backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        layers.addView(backdrop, new FrameLayout.LayoutParams(FILL, FILL));
-        layers.addView(root, new FrameLayout.LayoutParams(FILL, FILL));
-        FireView fireBehind = backdrop;
-        line.addOnLayoutChangeListener((v, l, t, right, bottom, a, b, c, d) -> {
-            fireBehind.foot = Math.min(layers.getHeight()/2, layers.getHeight() - t + dp(68));
-            fireBehind.invalidate();
-        });
-        show(layers, root);
-        refresh();
+        if (!around.contentEquals(now)) {
+            around = now.toString();
+            faces.removeAllViews();
+            for (Map.Entry<Set<Integer>, String> e : all.entrySet()) {
+                int[] animals = new int[e.getKey().size()];
+                int n = 0;
+                for (int id : e.getKey()) animals[n++] = h.tribe.get(id).animal;
+                boolean here = e.getKey().equals(chosen);
+                Face f = new Face(this, e.getValue(), animals, here, v -> {
+                    if (!here) messages(e.getKey());
+                });
+                f.setTag(h.circle(e.getKey()));
+                faces.addView(f);
+                if (here) faces.post(() -> { // where it was, unless the open one would be out of sight
+                    if (!(f.getParent() instanceof View) || !(f.getParent().getParent() instanceof View)) return;
+                    View row = (View) f.getParent().getParent();
+                    row.scrollTo(Math.max(f.getRight() - row.getWidth(), Math.min(along, f.getLeft())), 0);
+                });
+            }
+        }
+        for (int i = 0; i < faces.getChildCount(); i++) ((Face) faces.getChildAt(i)).show(h.fresh((long) faces.getChildAt(i).getTag()));
     }
 
     // ---------------------------------------------------------------- 6. photos and videos
@@ -1386,8 +1499,16 @@ public final class MainActivity extends Activity {
             shown += 200;
             drawChat();
         }), wide(8));
-        java.text.DateFormat clock = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
-        for (Item i : all.subList(from, all.size())) chat.addView(bubble(r, i, clock), wide(8));
+        java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
+        String before = "";
+        for (Item i : all.subList(from, all.size())) {
+            String day = android.text.format.DateUtils.isToday(i.time) ? getString(R.string.today) : android.text.format.DateUtils.formatDateTime(this, i.time,
+                    android.text.format.DateUtils.FORMAT_SHOW_DATE | android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY);
+            if (!day.equals(before)) chat.addView(words(R.string.today, 14, false), wide(12));
+            if (!day.equals(before)) ((TextView) chat.getChildAt(chat.getChildCount() - 1)).setText(day);
+            before = day;
+            chat.addView(bubble(r, i, clock), wide(8));
+        }
         if (shown == 60) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
@@ -1399,7 +1520,7 @@ public final class MainActivity extends Activity {
             return line;
         }
         boolean mine = i.author == h.me;
-        StringBuilder under = new StringBuilder(mine ? "" : r.called(i.author) + "  ").append(clock.format(new java.util.Date(i.time)));
+        StringBuilder under = new StringBuilder(mine || !i.family && i.list.length == 2 ? "" : r.called(i.author) + "  ").append(clock.format(new java.util.Date(i.time)));
         if (mine) {
             Set<Integer> has = new TreeSet<>(i.reached);
             has.remove(h.me);
@@ -1417,7 +1538,7 @@ public final class MainActivity extends Activity {
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(dp(16), dp(10), dp(16), dp(10));
-        bubble.setBackground(round(mine ? 0xFFFFD08A : 0xFF2F5A6E, 18));
+        bubble.setBackground(round(mine ? 0xFFFFD08A : i.family ? 0xFF2F5A6E : 0xFF6B4A78, 20));
         bubble.addView(text);
         bubble.addView(small);
         if (i.media()) picture(bubble, text, h, i);
@@ -1427,6 +1548,7 @@ public final class MainActivity extends Activity {
             audible();
             r.play(i); // what there is of it
         });
+        if (text.getText().toString().startsWith("\u25b6")) text.setTextSize(24);
         if (mine) bubble.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.delete, (d, w) -> h.delete(i)).show();

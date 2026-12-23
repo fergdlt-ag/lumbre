@@ -12,7 +12,7 @@
     <string name="own_relay">Usar mi propio servidor</string>
     <string name="relay_help">Cualquier servidor MQTT con TLS. Elígelo antes de encender la lumbre: el QR lo lleva a todos.</string>
     <string name="relay_bad">Escríbelo como host:puerto, hasta 24 letras</string>
-    <string name="hold">Mantén pulsado para hablar</string>
+    <string name="hold">Mantén para hablar a todos</string>
     <string name="talking">Estás hablando</string>
     <string name="release">Suelta al terminar</string>
     <string name="speaks">%1$s está hablando</string>
@@ -22,7 +22,7 @@
     <string name="alone">Tu lumbre está encendida</string>
     <string name="alone_help">Toca Invitar y enseña el QR a tu familia</string>
     <string name="off">La lumbre está apagada</string>
-    <string name="off_help">Toca el altavoz para encenderla</string>
+    <string name="off_help">Toca la oreja para encenderla</string>
     <string name="invite">Invitar</string>
     <string name="replay">Repetir</string>
     <string name="more">Más</string>
@@ -49,7 +49,7 @@
     <string name="need_mic">Lumbre necesita el micrófono para que tu familia te oiga</string>
     <string name="listening">Escuchando</string>
     <string name="messages">Mensajes</string>
-    <string name="write">Escribe un mensaje</string>
+    <string name="write">Escribe a todos</string>
     <string name="send">Enviar</string>
     <string name="im_ok">Estoy bien</string>
     <string name="where">¿Dónde estás?</string>
@@ -70,7 +70,7 @@
     <string name="resting_help">Te aviso si alguien habla o escribe</string>
     <string name="listen">Escuchar</string>
     <string name="rest">Dejar de escuchar</string>
-    <string name="tap_speaker">Toca el altavoz para oírlo</string>
+    <string name="tap_speaker">Toca la oreja para oírlo</string>
     <string name="tap_listen">Toca para escuchar</string>
     <string name="speaks_private">%1$s te habla en privado</string>
     <string name="private_note">Mensaje privado</string>
@@ -177,4 +177,10 @@
     </string-array>
     <string name="navigate_back">Volver</string>
     <string name="unread_badge">Mensajes sin leer: %1$d</string>
+    <string name="write_to">Escribe a %1$s</string>
+    <string name="hold_to">Mantén para hablar solo a %1$s</string>
+    <string name="only_you">Solo lo veis %1$s y tú</string>
+    <string name="plus">Foto, vídeo y respuestas rápidas</string>
+    <string name="tap_face">Toca una cara, o mantenla para elegir a varios</string>
+    <string name="today">Hoy</string>
 </resources>
