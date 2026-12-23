@@ -780,7 +780,7 @@ final class Hearth {
             boolean has = Mail.has(p.audio, n.id);
             if (late != null && !n.door) continue;
             if (n.to == p.member) { // it seems to have it, but we have no proof: ask now and then, by sending it again
-                if (!has || n.from == peers.me && ++n.claims > 1 && (n.claims < 6 || Integer.bitCount(n.claims) == 1)) first.add(n);
+                if (!has || n.from == peers.me && ++n.claims > 1 && (n.claims < 6 || n.claims % 8 == 0)) first.add(n);
             } else if (late == null && !has && n.from != p.member && n.to != peers.me && n.time < now - 60_000 && tribe.byDevice(n.to) != null) then.add(n); // it is taking long: more hands
         }
         first.addAll(then);
@@ -1264,7 +1264,7 @@ final class Hearth {
             stop();
             return;
         }
-        if (silences >= 3 * lenders.size()) { // everybody was asked three times
+        if (silences >= Math.max(6, 3 * lenders.size())) { // everybody was asked three times, and a single one six
             failed(i.id);
             stop();
             return;

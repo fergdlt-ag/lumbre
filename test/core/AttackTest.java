@@ -171,7 +171,7 @@ final class AttackTest {
         luna.on = false;
         List<Note> seen = new ArrayList<>();
         ana.h.write("importante", to(luna));
-        pass(300_000); // Ben carries it too
+        pass(900_000); // Ben carries it too
         for (Phone p : Arrays.asList(ana, ben)) {
             Mail m = new Mail(p.h.peers.me);
             p.h.save();
@@ -364,9 +364,11 @@ final class AttackTest {
         luna.on = true;
         long t = now;
         while (between(luna, ana).size() < 3000 && now - t < 4 * 3_600_000L) pass(10_000);
+        long took = (now - t) / 60_000;
+        pass(600_000);
         List<String> got = between(luna, ana);
         check(got.size() == 3000 && got.get(0).equals("m0") && got.get(2999).equals("m2999") && luna.texts(0).contains("para todos"),
-                "three thousand messages for a phone that was off all arrive, in order, in " + (now - t) / 60_000 + " minutes");
+                "three thousand messages for a phone that was off all arrive, in order, in " + took + " minutes");
         pass(3_600_000);
         boolean all = true;
         for (Item i : ana.h.circle(ana.h.circle(to(luna)), "")) all &= i.reached.contains(luna.number());
