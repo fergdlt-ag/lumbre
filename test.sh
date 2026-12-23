@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 S=src/app/lumbre; O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 javac -encoding UTF-8 -d "$O" $(for f in Packet Approval Kem Peers Disk Tribe Note Mail Item Story Voices Hearth Keys Gate Ear Relay Lan Qr; do echo $S/$f.java; done) test/core/*.java
 case "${1:-1}" in
-    attacks) java -ea -cp "$O" app.lumbre.CoreTest attacks ;;
+    attacks) java -ea ${SEED:+-Dseed=$SEED} -cp "$O" app.lumbre.CoreTest attacks ;;
     1) java -ea ${SEED:+-Dseed=$SEED} -cp "$O" app.lumbre.CoreTest ;;
     *) for i in $(seq 1 "$1"); do
         java -ea -cp "$O" app.lumbre.CoreTest > "$O/out" 2>&1 || { cat "$O/out"; exit 1; }

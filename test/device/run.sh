@@ -33,10 +33,11 @@ adb install -r $O/LumbreTests.apk
 allow
 phase light
 echo "== update"
-adb shell am force-stop app.lumbre
+adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 3
+adb shell input keyevent HOME; sleep 2
 adb install -r Lumbre.apk
 sleep 8
-if adb shell dumpsys activity services app.lumbre | grep -q 'app.lumbre/.Radio'; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
+if adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
 phase again
 adb shell pm clear app.lumbre
 allow

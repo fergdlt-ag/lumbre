@@ -7,7 +7,7 @@ import java.util.concurrent.*;
 
 /** Just enough of an MQTT 3.1.1 server for the test. */
 final class Broker {
-    final ServerSocket server = new ServerSocket(1883, 9, InetAddress.getLoopbackAddress());
+    final ServerSocket server = new ServerSocket(1883, 9, InetAddress.getByName("127.0.0.1"));
     final Map<Socket, Set<String>> subs = new ConcurrentHashMap<>();
     volatile boolean mute;
     volatile int calls;

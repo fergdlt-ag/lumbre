@@ -26,7 +26,7 @@ public final class CoreTest {
         long seed = Long.getLong("seed", System.nanoTime()); // the luck of the simulated network. Give it to repeat a failure
         TribeTest.luck.setSeed(seed);
         TribeTest.now = TribeTest.START + Math.floorMod(seed, 60 * Keys.DAY); // any hour of the day
-        System.out.println("luck: -Dseed=" + seed);
+        System.out.println("luck: SEED=" + seed + " ./test.sh" + (a.length > 0 ? " " + a[0] : ""));
         if (a.length > 0) {
             AttackTest.run();
             return;
