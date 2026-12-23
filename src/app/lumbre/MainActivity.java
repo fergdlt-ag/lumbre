@@ -503,6 +503,9 @@ public final class MainActivity extends Activity {
             tell(R.string.memory_help);
             return;
         }
+        Set<Integer> open = new TreeSet<>();
+        for (Tribe.Person p : h.doubts()) open.add(p.id);
+        asked.retainAll(open); // whoever changes phones once more is a new question
         for (Tribe.Person p : h.doubts()) if (asked.add(p.id)) {
             new AlertDialog.Builder(this).setTitle(getString(R.string.moved, p.name)).setMessage(getString(R.string.is_it, p.name))
                     .setPositiveButton(R.string.it_is, (d, w) -> h.confirm(p.id, true))
