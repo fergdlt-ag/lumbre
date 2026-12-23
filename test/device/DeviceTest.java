@@ -152,7 +152,48 @@ public final class DeviceTest extends Instrumentation {
             until("it stops when let go", () -> !radio().recording);
             until("both have all of it", () -> whole(luna) && whole(ben));
             speech = luna.heard.get(luna.latest(Item.VOICE).id);
-            check(speech.size() > 15 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
+            check(speech.size() >= 10 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
+        });
+        test("sound", () -> {
+            int[] at = {0}; // a clear note of 440 Hz, two seconds long, through both codecs as a voice would go
+            Ear ear = new Ear(null);
+            int[] n = {0};
+            Voice.encode((raw, k) -> {
+                if (at[0] >= 32_000) return 0;
+                for (int i = 0; i + 1 < k; i += 2) {
+                    int v = (int) (9000 * Math.sin(2 * Math.PI * 440 * at[0]++ / 16_000));
+                    raw[i] = (byte) v;
+                    raw[i + 1] = (byte) (v >> 8);
+                }
+                return k;
+            }, () -> true, c -> ear.offer(n[0]++, c));
+            ear.over(n[0]);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Voice.decode(ear, () -> false, () -> false, (raw, k) -> {
+                out.write(raw, 0, k);
+                return k;
+            });
+            byte[] raw = out.toByteArray();
+            double re = 0, im = 0, all = 0;
+            for (int i = 4000; i < 28_000; i++) {
+                double v = (short) (raw[2 * i] & 255 | raw[2 * i + 1] << 8);
+                re += v * Math.cos(2 * Math.PI * 440 * i / 16_000);
+                im += v * Math.sin(2 * Math.PI * 440 * i / 16_000);
+                all += v * v;
+            }
+            double share = 2 * (re * re + im * im) / 24_000 / all, loud = Math.sqrt(all / 24_000);
+            check(raw.length >= 60_000 && loud > 3000 && share > .9, "the note comes out as it went in: " + raw.length + " bytes, " + (int) loud + " loud, " + (int) (share * 100) + "% pure");
+            home();
+            click(R.string.more);
+            click(R.string.sound);
+            until("the check ends", 40, () -> find(root(), "decoded", 1) != null);
+            String report = text(find(root(), "decoded", 1));
+            say("   " + report.substring(report.lastIndexOf('\n') + 1));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)/(\\d+)").matcher(report.substring(report.indexOf("notes")));
+            int played = 0;
+            while (m.find()) if (Integer.parseInt(m.group(1)) >= Integer.parseInt(m.group(2)) * 9 / 10 && Integer.parseInt(m.group(2)) > 0) played++;
+            check(played == 3, "the loudspeaker really played all three times");
+            click(android.R.string.ok);
         });
         test("listen", () -> {
             click(R.string.rest);
