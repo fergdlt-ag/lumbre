@@ -1527,6 +1527,12 @@ final class Hearth {
         return story.fresh(null);
     }
 
+    /** Has anything that we said since then not reached everybody? */
+    synchronized boolean unanswered(long since) {
+        for (Item i : story.since(since)) if (i.author == me && i.kind != Item.DELETED) for (int p : i.list) if (p != me && !i.reached.contains(p)) return true;
+        return false;
+    }
+
     synchronized int[] waiting(int author) {
         return story.waiting(author);
     }

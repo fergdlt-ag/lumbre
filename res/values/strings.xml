@@ -60,11 +60,8 @@
     <string name="waiting">Waiting for %1$s</string>
     <string name="heard">Last heard %1$s</string>
     <string name="not_heard">Not heard yet</string>
-    <string name="blue_on">Turn on Bluetooth mode</string>
-    <string name="blue_off">Turn off Bluetooth mode</string>
-    <string name="blue_help">Turn on Bluetooth mode on the other phones too. It uses more battery.</string>
-    <string name="blue_old">Bluetooth mode needs Android 10 or newer</string>
-    <string name="blue_denied">Bluetooth mode needs that permission to find your family</string>
+    <string name="blue_old">Bluetooth needs Android 10 or newer here</string>
+    <string name="blue_denied">Without that permission Lumbre cannot find your family over Bluetooth</string>
     <string name="blue_only">No internet. Phones linked by Bluetooth: %1$d</string>
     <string name="blue_looking">No internet. Looking for phones by Bluetooth</string>
     <string name="resting">At rest</string>
@@ -184,4 +181,18 @@
     <string name="plus">Photo, video and quick answers</string>
     <string name="tap_face">Tap a face, or hold it to choose several</string>
     <string name="today">Today</string>
+    <string name="reach">When there is no coverage</string>
+    <string name="no_cover">There is no coverage</string>
+    <string name="reach_ask">Look for your family over Bluetooth? It reaches 10 to 30 metres, and they have to say yes on their phones too.\n\nOver Wi-Fi, Lumbre already tries by itself. Whatever does not get through will go out when it can.</string>
+    <string name="reach_always">Yes, whenever needed</string>
+    <string name="reach_once">Only this time</string>
+    <string name="reach_no">No, thanks</string>
+    <string name="reach_tap">Tap to look for your family over Bluetooth</string>
+    <string name="blue_enable">No coverage, and Bluetooth is off. Tap to turn it on</string>
+    <string-array name="reach">
+        <item>Ask me</item>
+        <item>Use Bluetooth by itself</item>
+        <item>Bluetooth always on (more battery)</item>
+        <item>Never use Bluetooth</item>
+    </string-array>
 </resources>

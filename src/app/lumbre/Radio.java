@@ -51,6 +51,8 @@ public final class Radio extends Service implements Hearth.World {
     private Handler work;               // the memory of the tribe, away from the screen
     private volatile Lan lan;
     private volatile Blue blue;
+    private volatile boolean blocked;   // Bluetooth is off, or not allowed
+    private final Reach reach = new Reach(SystemClock.elapsedRealtime());
     private volatile Relay relay;
     private final Roads roads = new Roads();
     private Network network;
@@ -106,6 +108,10 @@ public final class Radio extends Service implements Hearth.World {
         if (!keys.isBlank() && hearth.holdsKeys()) Vault.save(this, keys = keys.blank()); // the secret lives on in the sealed files, and moves forward there
         relay = new Relay(keys.relay, this::topics, x -> hear(x, relay), up -> {
             linked = up;
+            reach.link(up, SystemClock.elapsedRealtime());
+            if (!up) wake.acquire(Reach.CALM + 3000);
+            else told = false;
+            main.postDelayed(this::look, (up ? Reach.STAY : Reach.CALM) + 500);
             Hearth h = hearth;
             h.online = up;
             if (up) h.hello();
@@ -131,6 +137,7 @@ public final class Radio extends Service implements Hearth.World {
         };
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks, main);
         if (getSystemService(ConnectivityManager.class).getActiveNetwork() == null) relay.network(false);
+        main.postDelayed(this::look, Reach.CALM + 500);
         if (screen) visible(true);
         else beat();
     }
@@ -213,15 +220,20 @@ public final class Radio extends Service implements Hearth.World {
     private void beat() {
         wake.acquire(3000);
         sender.execute(Keys.today() == topicsDay ? relay::beat : relay::reconnect); // new day, new meeting point
+        boolean lost = reach.lost(SystemClock.elapsedRealtime());
+        if (linked && silent()) { // they may be near and without coverage. A short look costs little
+            reach.look(SystemClock.elapsedRealtime(), Reach.PEEK);
+            main.postDelayed(this::look, Reach.PEEK + 500);
+        }
         openBlue();
         watch();
         changed();
-        boolean heard = linked || blueCount() > 0 || screen && near(); // is there anybody to talk to?
+        boolean heard = linked || blueCount() > 0 || (screen || lost) && near(); // is there anybody to talk to?
         if (beats++ % 3 == 0 && heard) work.post(hearth::hello);
         if (beats % 300 == 1) work.post(hearth::daily);
         rest();
         // Without coverage or Bluetooth there is no reason to wake the phone: Android calls us when the network is back.
-        boolean reachable = network != null || blue != null;
+        boolean reachable = network != null || blue != null || lost && near();
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(reachable ? AlarmManager.ELAPSED_REALTIME_WAKEUP : AlarmManager.ELAPSED_REALTIME,
                 SystemClock.elapsedRealtime() + (reachable ? BEAT : 30 * 60_000), beatIntent());
     }
@@ -229,6 +241,12 @@ public final class Radio extends Service implements Hearth.World {
     /** After ten quiet minutes we go back to waiting in silence. */
     private void rest() {
         if (listening && !recording && speaking == null && SystemClock.elapsedRealtime() - active > QUIET) listen(false);
+    }
+
+    /** Is somebody missing who was here today? Phones greet each other every twelve minutes. */
+    private boolean silent() {
+        for (Tribe.Person p : hearth.others()) if (now() - p.heard > 17 * 60_000 && now() - p.heard < 12 * 3_600_000L) return true;
+        return false;
     }
 
     private PendingIntent beatIntent() {
@@ -242,7 +260,7 @@ public final class Radio extends Service implements Hearth.World {
             if (b != null && b.open()) b.search(!yes);
         });
         if (!yes) {
-            nearby.release(); // listening for Wi-Fi multicast costs battery
+            if (!reach.lost(SystemClock.elapsedRealtime())) nearby.release(); // listening for Wi-Fi multicast costs battery
             return;
         }
         nearby.acquire();
@@ -273,22 +291,92 @@ public final class Radio extends Service implements Hearth.World {
     void openBlue() {
         sender.execute(() -> {
             Blue old = blue;
-            boolean wanted = Vault.prefs(this).getBoolean("blue", false);
+            boolean wanted = Build.VERSION.SDK_INT >= 29 && reach.blue(mode(), SystemClock.elapsedRealtime(), bridge());
+            if (!wanted) blocked = false;
             List<java.util.UUID> names = new ArrayList<>();
             for (Keys k : hearth.ring()) names.add(k.beacon(Math.max(Keys.today(), k.day)));
-            if (old != null && wanted && old.open() && old.names.equals(names)) return;
+            if (old == null ? !wanted : wanted && old.open() && old.names.equals(names)) return;
             blue = null;
             if (old != null) old.close();
-            if (wanted && Build.VERSION.SDK_INT >= 29) try {
+            blocked = false;
+            if (wanted) try {
                 blue = new Blue(this, names, this::hear, () -> {
                     hearth.hello(); // a phone came or went: compare messages
                     changed();
-                });
+                }, !screen);
             } catch (IOException | RuntimeException e) {
+                blocked = true;
                 android.util.Log.w("lumbre", "bluetooth", e); // off, or not allowed. The next beat tries again
             }
             changed();
         });
+    }
+
+    /** What to do without coverage, as chosen in this phone. */
+    int mode() {
+        SharedPreferences p = Vault.prefs(this);
+        return p.getInt("reach", p.getBoolean("blue", false) ? Reach.ALWAYS : Reach.ASK);
+    }
+
+    /** Somebody hears the family only through our Bluetooth. */
+    private boolean bridge() {
+        for (Tribe.Person p : hearth.others()) if ((roads(p.device) & (Roads.BLUE | Roads.NET)) == Roads.BLUE) return true;
+        return false;
+    }
+
+    /** Is there anybody whom Bluetooth might bring closer? */
+    private boolean apart() {
+        if (hearth.me != 0) for (Tribe.Person p : hearth.others()) if ((roads(p.device) & (Roads.BLUE | Roads.WIFI)) == 0) return true;
+        return false;
+    }
+
+    /** Coverage came or went a moment ago: is it time for Bluetooth, for Wi-Fi alone, or for a question? */
+    private void look() {
+        if (on != this) return;
+        long now = SystemClock.elapsedRealtime();
+        openBlue();
+        boolean lost = reach.lost(now);
+        if (lost) nearby.acquire(); // Wi-Fi without internet still joins those who are on it
+        else if (!screen) nearby.release();
+        if (!lost) getSystemService(NotificationManager.class).cancel(5);
+        changed();
+        if (!lost || screen || Build.VERSION.SDK_INT < 29 || !apart()) return;
+        main.postDelayed(() -> { // a longer wait before disturbing somebody who is not looking
+            if (on != this || screen || !reach.lost(SystemClock.elapsedRealtime())) return;
+            SharedPreferences p = Vault.prefs(this);
+            boolean ask = mode() == Reach.ASK && now() - p.getLong("reach.asked", 0) > Keys.DAY;
+            if (!ask && !blocked || blueCount() > 0 || told) return;
+            told = true;
+            if (ask) p.edit().putLong("reach.asked", now()).apply();
+            tell(5, "notes", getString(R.string.no_cover), getString(blocked ? R.string.blue_enable : R.string.reach_tap), "reach");
+        }, 40_000);
+    }
+
+    private boolean told; // the notification, once for each time without coverage
+
+    /** Should the screen ask now? */
+    boolean offer(boolean sending) {
+        return Build.VERSION.SDK_INT >= 29 && apart() && reach.ask(mode(), SystemClock.elapsedRealtime(), sending);
+    }
+
+    /** Bluetooth is wanted, and Android does not let us. */
+    boolean blocked() {
+        return blocked && blue == null && (mode() == Reach.ALWAYS || reach.lost(SystemClock.elapsedRealtime()));
+    }
+
+    void only() {
+        reach.once();
+        openBlue();
+    }
+
+    /** Something of ours went out. If somebody does not get it, they may be near and without coverage. */
+    void wrote() {
+        main.postDelayed(() -> {
+            if (on != this || !linked || !hearth.unanswered(now() - 60_000)) return;
+            reach.look(SystemClock.elapsedRealtime(), Reach.TRY);
+            openBlue();
+            main.postDelayed(this::look, Reach.TRY + 1000);
+        }, 12_000);
     }
 
     boolean blueOn() {

@@ -59,11 +59,8 @@
     <string name="waiting">Esperando a %1$s</string>
     <string name="heard">Última señal: %1$s</string>
     <string name="not_heard">Aún sin señal</string>
-    <string name="blue_on">Activar modo Bluetooth</string>
-    <string name="blue_off">Quitar modo Bluetooth</string>
-    <string name="blue_help">Activa el modo Bluetooth también en los otros móviles. Gasta más batería.</string>
-    <string name="blue_old">El modo Bluetooth necesita Android 10 o posterior</string>
-    <string name="blue_denied">El modo Bluetooth necesita ese permiso para encontrar a tu familia</string>
+    <string name="blue_old">El Bluetooth necesita aquí Android 10 o posterior</string>
+    <string name="blue_denied">Sin ese permiso, Lumbre no puede encontrar a tu familia por Bluetooth</string>
     <string name="blue_only">Sin internet. Móviles unidos por Bluetooth: %1$d</string>
     <string name="blue_looking">Sin internet. Buscando móviles por Bluetooth</string>
     <string name="resting">En reposo</string>
@@ -183,4 +180,18 @@
     <string name="plus">Foto, vídeo y respuestas rápidas</string>
     <string name="tap_face">Toca una cara, o mantenla para elegir a varios</string>
     <string name="today">Hoy</string>
+    <string name="reach">Cuando no haya cobertura</string>
+    <string name="no_cover">No hay cobertura</string>
+    <string name="reach_ask">¿Buscar a tu familia por Bluetooth? Alcanza de 10 a 30 metros, y ellos también tienen que decir que sí en su móvil.\n\nPor Wi-Fi, Lumbre ya lo intenta sola. Lo que no llegue saldrá en cuanto se pueda.</string>
+    <string name="reach_always">Sí, siempre que haga falta</string>
+    <string name="reach_once">Solo esta vez</string>
+    <string name="reach_no">No, gracias</string>
+    <string name="reach_tap">Toca para buscar a tu familia por Bluetooth</string>
+    <string name="blue_enable">Sin cobertura, y el Bluetooth está apagado. Toca para encenderlo</string>
+    <string-array name="reach">
+        <item>Preguntarme</item>
+        <item>Usar Bluetooth automáticamente</item>
+        <item>Bluetooth siempre encendido (más batería)</item>
+        <item>No usar Bluetooth</item>
+    </string-array>
 </resources>

@@ -574,34 +574,49 @@ public final class DeviceTest extends Instrumentation {
             network("disable");
             until("Android says there is no network", 60, () -> !radio().linked);
             Thread.sleep(3000);
+            boolean able = Build.VERSION.SDK_INT >= 29;
+            if (able) { // it asks once by itself
+                sees(R.string.no_cover);
+                click(R.string.reach_no);
+            }
             int calls = broker.calls;
             chat();
             type(R.string.write, "sin cobertura");
             click(R.string.send);
+            if (able) { // and once more when it matters
+                sees(R.string.no_cover);
+                click(R.string.reach_always);
+                until("Lumbre looks by itself", () -> radio().mode() == Reach.AUTO && (radio().blueOn() || radio().blocked()));
+                Thread.sleep(3000);
+                open(); // Android may be asking about Bluetooth
+                chat();
+            }
             sees(app.getString(R.string.waiting, ""));
             Thread.sleep(15_000);
             check(broker.calls == calls, "it does not even try");
+            check(find(app.getString(R.string.no_cover)) == null, "and no more questions");
             network("enable");
             until("it goes by itself when there is coverage", 120, () -> luna.texts().contains("sin cobertura"));
         });
-        test("bluetooth-switch", () -> {
+        test("bluetooth-choice", () -> {
+            open(); // whatever Android was asking about Bluetooth
+            home();
+            String[] ways = app.getResources().getStringArray(R.array.reach);
+            click(R.string.more);
+            click(R.string.reach);
+            click(ways[Reach.ALWAYS]);
             if (Build.VERSION.SDK_INT < 29) {
-                home();
-                click(R.string.more);
-                click(R.string.blue_on);
-                check(!Vault.prefs(app).getBoolean("blue", false), "older phones say that they cannot");
+                check(radio().mode() == Reach.ASK, "older phones say that they cannot");
                 return;
             }
-            home();
-            click(R.string.more);
-            click(R.string.blue_on);
-            until("it is on", () -> Vault.prefs(app).getBoolean("blue", false));
+            until("it is on", () -> radio().mode() == Reach.ALWAYS);
             Thread.sleep(4000);
             open();
             home();
             click(R.string.more);
-            click(R.string.blue_off);
-            until("it is off", () -> !Vault.prefs(app).getBoolean("blue", true) && !radio().blueOn());
+            click(R.string.reach);
+            click(ways[Reach.NEVER]);
+            until("it is off", () -> radio().mode() == Reach.NEVER && !radio().blueOn());
         });
         test("orders-from-other-apps", () -> {
             home();
@@ -1091,6 +1106,8 @@ public final class DeviceTest extends Instrumentation {
             AccessibilityNodeInfo no = find(app.getString(q == R.string.memory_help ? android.R.string.ok : R.string.later));
             if (no != null) press(no, AccessibilityNodeInfo.ACTION_CLICK);
         }
+        for (int q : new int[]{R.string.reach_always, R.string.reach_once, R.string.reach_no, R.string.no_cover}) if (app.getString(q).equals(wanted)) return;
+        if (find(app.getString(R.string.no_cover)) != null && find(app.getString(R.string.reach_no)) != null) press(find(app.getString(R.string.reach_no)), AccessibilityNodeInfo.ACTION_CLICK);
         AccessibilityNodeInfo slow = find(root(), "isn't responding", 1); // the emulator, not us
         if (slow != null && find("Wait") != null) press(find("Wait"), AccessibilityNodeInfo.ACTION_CLICK);
     }
