@@ -7,6 +7,12 @@ A new feature starts with a new line here.
 | Test | Feature |
 |---|---|
 | `start-family` | Start a family: name, animal, own relay |
+| `alone-first` | Reopen at the fire while alone |
+| `family-first` | Reopen with the family conversation in front |
+| `chat-back` | Drawn arrow and system Back both return to the fire |
+| `unread-badge` | Draw 1, 12 and 99+ within a round badge at 200% font scale and announce the full count |
+| `faces` | Each face opens its conversation, with its own count, colour and unfinished words; hold a face to choose several |
+| `private-notification` | The notification opens the private conversation |
 | `invite-qr` | Invite with a QR read from the screen; everybody meets everybody |
 | `text-everybody` | Write to the whole family, quick answers, "everybody has it" |
 | `text-receive` | Receive words, and a notification when Lumbre is not on the screen |

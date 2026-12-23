@@ -13,7 +13,7 @@
     <string name="own_relay">Use my own relay</string>
     <string name="relay_help">Any MQTT server with TLS. Choose it before lighting the fire: the QR carries it to everyone.</string>
     <string name="relay_bad">Write it as host:port, up to 24 letters</string>
-    <string name="hold">Hold to talk</string>
+    <string name="hold">Hold to talk to everybody</string>
     <string name="talking">You\'re talking</string>
     <string name="release">Let go when you finish</string>
     <string name="speaks">%1$s is talking</string>
@@ -23,7 +23,7 @@
     <string name="alone">Your fire is lit</string>
     <string name="alone_help">Tap Invite and show the QR to your family</string>
     <string name="off">The fire is out</string>
-    <string name="off_help">Tap the loudspeaker to switch it on</string>
+    <string name="off_help">Tap the ear to switch it on</string>
     <string name="invite">Invite</string>
     <string name="replay">Replay</string>
     <string name="more">More</string>
@@ -50,7 +50,7 @@
     <string name="need_mic">Lumbre needs the microphone so your family can hear you</string>
     <string name="listening">Listening</string>
     <string name="messages">Messages</string>
-    <string name="write">Write a message</string>
+    <string name="write">Write to everybody</string>
     <string name="send">Send</string>
     <string name="im_ok">I\'m OK</string>
     <string name="where">Where are you?</string>
@@ -71,7 +71,7 @@
     <string name="resting_help">I\'ll tell you if someone speaks or writes</string>
     <string name="listen">Listen</string>
     <string name="rest">Stop listening</string>
-    <string name="tap_speaker">Tap the loudspeaker to hear it</string>
+    <string name="tap_speaker">Tap the ear to hear it</string>
     <string name="tap_listen">Tap to listen</string>
     <string name="speaks_private">%1$s is talking to you alone</string>
     <string name="private_note">Private message</string>
@@ -176,4 +176,12 @@
         <item>Within reach over the same Wi-Fi</item>
         <item>Within reach over the internet</item>
     </string-array>
+    <string name="navigate_back">Back</string>
+    <string name="unread_badge">Unread messages: %1$d</string>
+    <string name="write_to">Write to %1$s</string>
+    <string name="hold_to">Hold to talk only to %1$s</string>
+    <string name="only_you">Only %1$s and you see this</string>
+    <string name="plus">Photo, video and quick answers</string>
+    <string name="tap_face">Tap a face, or hold it to choose several</string>
+    <string name="today">Today</string>
 </resources>

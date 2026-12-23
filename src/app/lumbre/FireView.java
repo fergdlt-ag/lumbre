@@ -32,6 +32,7 @@ final class FireView extends View {
     boolean talking, listening;
     int foot;                              // room taken by the controls below, in pixels
     Consumer<Long> onPick = id -> { };     // somebody was tapped
+    Consumer<Long> onHold = id -> { };     // or held
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -133,7 +134,7 @@ final class FireView extends View {
     }
 
     private float seatY(int i, int n) {
-        return fireY() - unit() * .10f - (float) Math.sin(angle(i, n)) * unit() * .64f;
+        return fireY() - unit() * .10f - (float) Math.sin(angle(i, n)) * unit() * .58f;
     }
 
     private void seats(Canvas c, float x, float y, float u, float t) {
@@ -247,8 +248,9 @@ final class FireView extends View {
         text.setColor(CREAM);
         text.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
         text.setTextSize(u * .082f);
-        while (text.measureText(title) > w * .88f && text.getTextSize() > u * .04f) text.setTextSize(text.getTextSize() * .94f);
-        c.drawText(cut(title, w * .92f), w / 2, h * .125f, text);
+        float room = w - 124 * getResources().getDisplayMetrics().density; // the button in the corner needs its place
+        while (text.measureText(title) > room && text.getTextSize() > u * .04f) text.setTextSize(text.getTextSize() * .94f);
+        c.drawText(cut(title, room), w / 2, h * .125f, text);
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         text.setTextSize(u * .042f);
         c.drawText(cut(detail, w * .9f), w / 2, h * .125f + u * .08f, text);
@@ -262,15 +264,36 @@ final class FireView extends View {
 
     // ---------------------------------------------------------------- touch
 
-    /** Tap the ones who should hear you. */
+    private Runnable holding;
+
+    /** Tap a face to open its conversation, hold it to choose several. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int n = seats.size();
         for (int i = 0; i < n; i++) {
             if (Math.hypot(e.getX() - seatX(i, n), e.getY() - seatY(i, n)) > (size(n) + .05f) * unit()) continue;
-            if (e.getActionMasked() == MotionEvent.ACTION_UP) onPick.accept(seats.get(i).id);
+            long id = seats.get(i).id;
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                holding = () -> {
+                    holding = null;
+                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                    onHold.accept(id);
+                };
+                postDelayed(holding, android.view.ViewConfiguration.getLongPressTimeout());
+            } else if (a == MotionEvent.ACTION_CANCEL) letGo();
+            else if (a == MotionEvent.ACTION_UP && letGo()) onPick.accept(id);
             return true;
         }
-        return false;
+        letGo();
+        return true;
+    }
+
+    /** True if the finger was not there long enough to be holding. */
+    private boolean letGo() {
+        boolean was = holding != null;
+        if (was) removeCallbacks(holding);
+        holding = null;
+        return was;
     }
 }
