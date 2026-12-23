@@ -494,7 +494,8 @@ public final class MainActivity extends Activity {
             backdrop.listening = r.listening;
             backdrop.invalidate();
             drawChat();
-            if (!h.doubts().isEmpty()) ask(h);
+            if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
+            else ask(h);
         }
         if (fire == null) return;
         fire.seats.clear();

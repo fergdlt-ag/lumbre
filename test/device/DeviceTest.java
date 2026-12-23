@@ -153,7 +153,6 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.send);
             until("it reaches both", () -> luna.texts().contains("hola familia") && ben.texts().contains("hola familia"));
             sees(R.string.reached_all);
-            if (Build.VERSION.SDK_INT >= 30) previews();
             click(R.string.im_ok);
             until("the quick answer too", () -> ben.texts().contains(app.getString(R.string.im_ok)));
         });
@@ -902,44 +901,6 @@ public final class DeviceTest extends Instrumentation {
     }
 
     // ---------------------------------------------------------------- the screen
-
-    // Temporary review images: only the app view in the synthetic family test.
-    @SuppressWarnings("deprecation")
-    private void previews() throws Exception {
-        android.content.res.Resources res = screen.getResources();
-        android.content.res.Configuration original = new android.content.res.Configuration(res.getConfiguration());
-        java.lang.reflect.Method chat = MainActivity.class.getDeclaredMethod("messages", java.util.Set.class);
-        chat.setAccessible(true);
-        for (String lang : new String[]{"en", "es", ""}) {
-            android.content.res.Configuration cfg = new android.content.res.Configuration(original);
-            if (!lang.isEmpty()) cfg.setLocale(new java.util.Locale(lang));
-            runOnMainSync(() -> {
-                res.updateConfiguration(cfg, res.getDisplayMetrics());
-                try { chat.invoke(screen, Hearth.nobody()); }
-                catch (Exception e) { throw new IllegalStateException(e); }
-            });
-            waitForIdleSync();
-            Thread.sleep(500);
-            if (lang.isEmpty()) break;
-            Bitmap[] bitmap = new Bitmap[1];
-            runOnMainSync(() -> {
-                View v = screen.findViewById(android.R.id.content);
-                float scale = 480f / v.getWidth();
-                bitmap[0] = Bitmap.createBitmap(480, Math.round(v.getHeight()*scale), Bitmap.Config.ARGB_8888);
-                android.graphics.Canvas c = new android.graphics.Canvas(bitmap[0]);
-                c.scale(scale, scale);
-                v.draw(c);
-            });
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            bitmap[0].compress(Bitmap.CompressFormat.JPEG, 90, out);
-            String data = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
-            for (int i = 0; i < data.length(); i += 2500) {
-                Bundle part = new Bundle();
-                part.putString("stream", "preview-" + lang + " " + data.substring(i, Math.min(i+2500, data.length())) + "\n");
-                sendStatus(0, part);
-            }
-        }
-    }
 
     private void open() throws Exception {
         screen = startActivitySync(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
