@@ -451,6 +451,33 @@ public final class DeviceTest extends Instrumentation {
             until("and hears the family", () -> mine("bienvenida"));
             check(luna.h.others().get(0).name.equals("Eva") && !radio().hearth.admin(), "under her name");
         });
+        test("scan-photo", () -> {
+            click(R.string.more);
+            click(R.string.leave);
+            click(R.string.leave);
+            sees(R.string.light);
+            int eva = luna.h.others().get(0).id;
+            boolean[][] m = Qr.draw(luna.h.invite(eva).toBytes());
+            Bitmap b = Bitmap.createBitmap(3000, 4000, Bitmap.Config.ARGB_8888); // as a camera would take it: large, tilted, on a table
+            android.graphics.Canvas c = new android.graphics.Canvas(b);
+            c.drawColor(0xFF6A5A48);
+            c.rotate(7, 1500, 2000);
+            android.graphics.Paint p = new android.graphics.Paint();
+            p.setColor(0xFFF4F4F0);
+            c.drawRect(700, 1200, 2300, 2800, p);
+            p.setColor(0xFF202024);
+            float s = 1600f / (Qr.N + 8);
+            for (int y = 0; y < Qr.N; y++) for (int x = 0; x < Qr.N; x++) if (m[y][x]) c.drawRect(700 + (x + 4) * s, 1200 + (y + 4) * s, 700 + (x + 5) * s, 1200 + (y + 5) * s, p);
+            File f = new File(dir("photo"), "qr.jpg"), none = new File(dir("photo"), "none.jpg");
+            Files.write(f.toPath(), Pictures.jpeg(b));
+            b.eraseColor(0xFF808080);
+            Files.write(none.toPath(), Pictures.jpeg(b));
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(2, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(none))));
+            sees(R.string.scan_none);
+            click(android.R.string.ok);
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(2, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(f))));
+            until("a photo of the QR brings her back", 90, () -> radio() != null && radio().hearth.me == eva);
+        });
         test("used-qr", () -> {
             Pal thief = new Pal(dir("thief"), "Ladrón", AT, Keys.fromBytes(luna.h.ring().get(1).toBytes()));
             Thread.sleep(20_000);

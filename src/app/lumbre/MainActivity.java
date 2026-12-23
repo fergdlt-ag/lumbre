@@ -895,8 +895,14 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
-        if (code != 1 || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
+        if (code == 2 && Vault.load(this) == null) away(() -> { // a photo of the invitation, taken with any camera
+            byte[] raw = Pictures.invitation(Pictures.fromGallery(this, u));
+            Keys k = Keys.fromBytes(raw);
+            return k != null ? () -> scanned(k) : () -> tell(Keys.ours(raw) ? R.string.scan_old : R.string.scan_none);
+        });
+        if (code != 1) return;
         String kind = String.valueOf(getContentResolver().getType(u));
         away(() -> {
             if (!kind.startsWith("video/")) {
@@ -1213,13 +1219,21 @@ public final class MainActivity extends Activity {
         scan = new ScanView(this, this::scanned);
         TextView hint = words(R.string.scan_help, 18, false);
         scan.onOld = () -> hint.setText(R.string.scan_old);
-        scan.onSlow = () -> hint.setText(R.string.scan_slow);
+        scan.onSlow = () -> hint.setText(getString(R.string.scan_slow, scan.looks));
         hint.setBackgroundColor(0xCC17405A);
         hint.setPadding(dp(24), dp(20), dp(24), dp(20));
         FrameLayout root = new FrameLayout(this);
         root.addView(scan, new FrameLayout.LayoutParams(FILL, FILL));
-        root.addView(hint, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
-        show(root, hint);
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.VERTICAL);
+        foot.setBackgroundColor(0xCC17405A);
+        foot.setPadding(dp(24), dp(16), dp(24), dp(16));
+        hint.setBackgroundColor(0);
+        hint.setPadding(0, 0, 0, dp(12));
+        foot.addView(hint);
+        foot.addView(button(R.string.scan_photo, false, v -> startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 2)));
+        root.addView(foot, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
+        show(root, foot);
     }
 
     /** The camera has read an invitation. */

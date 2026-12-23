@@ -33,6 +33,7 @@ A new feature starts with a new line here.
 | `switch-off` | Switch off, and on again |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |
+| `scan-photo` | A photo of the QR, taken with any camera, does as well; one without a QR says so |
 | `join` | Join somebody else's family |
 | `used-qr` | A used QR lets nobody in |
 | `removed` | What a removed phone shows, and clearing it |

@@ -91,13 +91,12 @@ final class ScanView extends TextureView implements TextureView.SurfaceTextureLi
             try {
                 int w = picture.getWidth(), h = picture.getHeight();
                 picture.getPixels(pixels, 0, w, 0, 0, w, h);
-                for (int i = 0; i < pixels.length; i++) grey[i] = (byte) ((pixels[i] >> 16 & 255) + 2 * (pixels[i] >> 8 & 255) + (pixels[i] & 255) >> 2);
-                raw = Qr.read(grey, w, w, h);
+                raw = Qr.read(Pictures.grey(pixels, grey), w, w, h);
             } catch (RuntimeException e) {
                 android.util.Log.w("lumbre", "scan", e); // the next picture may do
             }
             Keys k = Keys.fromBytes(raw);
-            boolean old = k == null && raw != null && raw.length > 3 && raw[0] == 'L' && raw[1] == 'B' && raw[2] == 'R';
+            boolean old = k == null && Keys.ours(raw);
             post(() -> {
                 if (camera == null) return;
                 looks++;

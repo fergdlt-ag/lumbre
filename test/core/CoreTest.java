@@ -208,6 +208,21 @@ public final class CoreTest {
         Thread.sleep(200);
         r1.send("m/film", k.seal(big, Keys.random(16), 1));
         check(ben.poll(500, TimeUnit.MILLISECONDS) == null && up.availablePermits() == 0, "and only while somebody wants it");
+        List<String> wanted = Collections.synchronizedList(new ArrayList<>(List.of(topic)));
+        BlockingQueue<byte[]> eva = new LinkedBlockingQueue<>();
+        Semaphore on = new Semaphore(0);
+        Relay[] r3 = {null};
+        int[] asked = {0};
+        r3[0] = new Relay(at, () -> {
+            List<String> now = new ArrayList<>(wanted);
+            if (asked[0]++ == 0) wanted.add("m/late"); // somebody wants a photo right after the list was read
+            return now;
+        }, eva::add, ok -> { if (ok) on.release(); });
+        on.tryAcquire(5, TimeUnit.SECONDS);
+        Thread.sleep(200);
+        r1.send("m/late", k.seal(big, Keys.random(16), 2));
+        check(eva.poll(3, TimeUnit.SECONDS) != null, "a topic wanted while still connecting is not forgotten");
+        r3[0].close();
         int calls = b.calls;
         r2.network(false);
         r2.beat(); r2.hurry(); Thread.sleep(2500); r2.beat();

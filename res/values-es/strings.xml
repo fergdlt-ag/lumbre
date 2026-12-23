@@ -38,7 +38,9 @@
     <string name="joined">¡%1$s está en la lumbre!</string>
     <string name="done">Listo</string>
     <string name="scan_old">Esa invitación es de otra versión de Lumbre. Pon la misma versión en los dos móviles.</string>
-    <string name="scan_slow">Sigo buscando. Llena casi toda la pantalla con el QR, sube el brillo del otro móvil y no te muevas.</string>
+    <string name="scan_slow">Sigo buscando (%1$d imágenes miradas). Llena casi toda la pantalla con el QR, sube el brillo del otro móvil y no te muevas.</string>
+    <string name="scan_photo">Usar una foto del QR</string>
+    <string name="scan_none">En esa foto no hay ninguna invitación de Lumbre. Hazla de frente, con el QR entero.</string>
     <string name="scan_help">En el otro móvil, abre Lumbre y toca Invitar. Después apunta aquí a su QR.</string>
     <string name="need_mic">Lumbre necesita el micrófono para que tu familia te oiga</string>
     <string name="listening">Escuchando</string>
