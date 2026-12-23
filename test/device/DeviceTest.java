@@ -1001,8 +1001,10 @@ public final class DeviceTest extends Instrumentation {
 
     private void home() throws Exception {
         if (!Radio.screen) open();
-        for (int n = 0; n < 4 && find(app.getString(R.string.more)) == null; n++) {
+        for (int n = 0; n < 6 && find(app.getString(R.string.more)) == null; n++) {
             back();
+            long end = SystemClock.elapsedRealtime() + 4000; // a slow phone needs a moment, and a second "back" would leave
+            while (Radio.screen && find(app.getString(R.string.more)) == null && find(app.getString(R.string.navigate_back)) == null && SystemClock.elapsedRealtime() < end) Thread.sleep(200);
             Thread.sleep(700);
             if (!Radio.screen) open();
         }

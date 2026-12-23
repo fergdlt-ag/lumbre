@@ -64,7 +64,7 @@ final class FireView extends View {
     }
 
     private float unit() {
-        return Math.min(getWidth(), (getHeight() - foot) * .74f);
+        return Math.min(getWidth(), (getHeight() - foot) * .68f);
     }
 
     @Override
@@ -248,8 +248,9 @@ final class FireView extends View {
         text.setColor(CREAM);
         text.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
         text.setTextSize(u * .082f);
-        while (text.measureText(title) > w * .88f && text.getTextSize() > u * .04f) text.setTextSize(text.getTextSize() * .94f);
-        c.drawText(cut(title, w * .92f), w / 2, h * .125f, text);
+        float room = w - 124 * getResources().getDisplayMetrics().density; // the button in the corner needs its place
+        while (text.measureText(title) > room && text.getTextSize() > u * .04f) text.setTextSize(text.getTextSize() * .94f);
+        c.drawText(cut(title, room), w / 2, h * .125f, text);
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         text.setTextSize(u * .042f);
         c.drawText(cut(detail, w * .9f), w / 2, h * .125f + u * .08f, text);
