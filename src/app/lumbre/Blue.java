@@ -29,17 +29,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 /**
  * The path with no network of any kind: Bluetooth Low Energy, for planes and emergencies. Needs Android 10.
  * Phones find each other by a secret name that changes daily, then open a direct channel. There is no
  * Bluetooth pairing, and none is needed: packets are already sealed. Each phone passes on what it hears,
- * so a voice can hop from phone to phone.
+ * so a voice can hop from phone to phone. Somebody else can connect too, but not stay: see Guests.
  */
 final class Blue {
-    private static final int MOST = 6; // links per phone; the radio cannot hold many more
-
     /** An open channel to one other phone. One byte before each packet tells the two sizes apart. */
     private final class Link {
         final BluetoothSocket socket;
@@ -47,7 +47,16 @@ final class Blue {
 
         Link(BluetoothSocket socket) {
             this.socket = socket;
+            Link out = guests.enter(this, now());
+            if (out == this) {
+                shut(socket);
+                return;
+            }
+            if (out != null) shut(out.socket);
             links.add(this);
+            clock.schedule(() -> {
+                if (guests.stranger(this)) shut(socket);
+            }, Guests.PROVE, TimeUnit.MILLISECONDS);
             Thread writer = new Thread(() -> {
                 try {
                     while (true) {
@@ -75,6 +84,7 @@ final class Blue {
                     // Out of range.
                 }
                 links.remove(this);
+                guests.leave(this);
                 peers.values().remove(this);
                 shut(socket);
                 writer.interrupt();
@@ -93,6 +103,8 @@ final class Blue {
     private final BiConsumer<byte[], Object> inbox;
     private final Runnable changed;
     private final List<Link> links = new CopyOnWriteArrayList<>();
+    private final Guests<Link> guests = new Guests<>();
+    private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
     private final Map<Long, Link> peers = new ConcurrentHashMap<>();
     private final Map<Long, Long> tried = new ConcurrentHashMap<>();
     private final ExecutorService caller = Executors.newSingleThreadExecutor();
@@ -152,8 +164,11 @@ final class Blue {
         while (open) {
             try {
                 BluetoothSocket s = door.accept();
-                if (links.size() < MOST) new Link(s);
-                else shut(s);
+                try {
+                    new Link(s);
+                } catch (java.util.concurrent.RejectedExecutionException e) {
+                    shut(s); // we are closing
+                }
             } catch (IOException e) {
                 open = false; // Bluetooth was switched off. Radio opens us again later
             }
@@ -163,9 +178,9 @@ final class Blue {
 
     /** Of two phones that see each other, the one with the higher number calls. One with an older name cannot see us, so we call. */
     private void meet(BluetoothDevice d, long peer, int psm, boolean older) {
-        long now = System.nanoTime() / 1_000_000;
+        long now = now();
         Long last = tried.get(peer);
-        if (!open || !older && peer >= me || peers.containsKey(peer) || links.size() >= MOST || last != null && now - last < 15_000) return;
+        if (!open || !older && peer >= me || peers.containsKey(peer) || !guests.room(now) || last != null && now - last < 15_000) return;
         tried.put(peer, now);
         caller.execute(() -> {
             BluetoothSocket s = null;
@@ -185,8 +200,17 @@ final class Blue {
         for (Link l : links) if (l != except) l.queue.offer(packet); // a clogged link drops packets
     }
 
+    private static long now() {
+        return System.nanoTime() / 1_000_000;
+    }
+
+    /** This link has brought something that only the family can make. True the first time. */
+    boolean prove(Object link) {
+        return link instanceof Link && guests.prove((Link) link);
+    }
+
     int count() {
-        return links.size();
+        return guests.count();
     }
 
     boolean open() {
@@ -196,6 +220,7 @@ final class Blue {
     void close() {
         open = false;
         caller.shutdown();
+        clock.shutdownNow();
         try {
             beacon.stopAdvertising(shown);
             scanner.stopScan(seen);

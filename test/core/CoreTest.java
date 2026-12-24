@@ -31,8 +31,27 @@ public final class CoreTest {
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); words(); roads(); reach(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); words(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
+    }
+
+    static void guests() {
+        Guests<String> g = new Guests<>();
+        check(g.enter("ana", 0) == null && g.prove("ana") && !g.prove("ana") && g.count() == 1, "whoever makes a packet of the family is one of them");
+        for (int n = 1; n <= 3; n++) check(g.enter("stranger " + n, n) == null, "strangers may come in");
+        check(g.count() == 1 && g.stranger("stranger 1") && !g.stranger("ana"), "but do not count");
+        check(!g.room(100) && "stranger 4".equals(g.enter("stranger 4", 100)) && !g.stranger("stranger 4"), "nor take all the places");
+        check("stranger 1".equals(g.enter("ben", 5001)) && g.prove("ben"), "and make way for the next one, who may be family");
+        for (int n = 0; n < 200; n++) g.enter("crowd " + n, 6000 + n * 100);
+        String[] rest = {"luna", "eva", "leo", "mum"};
+        for (int n = 0; n < 4; n++) {
+            long t = 100_000 + n * 10_000;
+            for (int k = 0; k < 20; k++) g.enter("more " + n + " " + k, t + k * 100);
+            check(!rest[n].equals(g.enter(rest[n], t + 6000)) && g.prove(rest[n]), "in a crowd of strangers there is still a place for " + rest[n]);
+        }
+        check(g.count() == Guests.MOST && "late".equals(g.enter("late", 900_000)), "six of the family fill the radio, and nobody pushes them out");
+        g.leave("eva");
+        check(g.count() == 5 && g.enter("late", 900_000) == null, "until one of them goes");
     }
 
     static void words() {

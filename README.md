@@ -94,6 +94,8 @@ What it does **not** protect against:
   They could slip false pieces into a recording they can hear, and you may hear those live. But the author's phone tells each listener, in an
   envelope, the fingerprint of the whole: false pieces are thrown away and the true ones come.
 - **Stolen keys keep working** until that phone is replaced or removed: the private keys between two phones do not renew themselves yet.
+- **Somebody close by who wants to disturb.** Anybody can connect over Bluetooth, though they understand nothing and nothing of theirs opens.
+  Whoever does not prove to have the family's key is cut off within half a minute, and strangers never get more than half of the places. Jamming the radio always works.
 - **Who talks to whom.** Family phones carry envelopes they cannot open, but see whom they are for. The relay sees internet
   addresses and times, never voices, words or names.
 - **A family whose phones are all lost.** There is no copy anywhere else.

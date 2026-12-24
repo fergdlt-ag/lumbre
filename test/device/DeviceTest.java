@@ -598,6 +598,11 @@ public final class DeviceTest extends Instrumentation {
             sees("ya estamos");
         });
         test("wifi-only", () -> {
+            java.lang.reflect.Field lan = Radio.class.getDeclaredField("lan");
+            lan.setAccessible(true);
+            ((Lan) lan.get(radio())).close();
+            lan.set(radio(), null); // as when this phone becomes a hotspot, and Android says nothing
+            until("Lumbre notices by itself that there is a Wi-Fi", 30, () -> radio().near());
             luna.nearby();
             broker.close();
             until("the relay is gone", () -> !radio().linked);
