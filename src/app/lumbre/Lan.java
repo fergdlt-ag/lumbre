@@ -20,12 +20,15 @@ final class Lan {
     private final InetSocketAddress group;
     private final MulticastSocket socket;
     private final List<NetworkInterface> doors = new ArrayList<>();
+    private final String names, state;
 
     Lan(Consumer<byte[]> inbox) throws IOException {
         this(NAMES, inbox);
     }
 
     Lan(String names, Consumer<byte[]> inbox) throws IOException {
+        this.names = names;
+        state = state(names);
         group = new InetSocketAddress(InetAddress.getByName("239.77.66.82"), PORT);
         socket = new MulticastSocket(PORT);
         socket.setTimeToLive(1); // never leaves the local network
@@ -39,6 +42,23 @@ final class Lan {
             }
         }
         new Thread(() -> listen(inbox), "lan").start();
+    }
+
+    /** The networks there are, and our addresses in them. */
+    private static String state(String names) {
+        StringBuilder s = new StringBuilder();
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
+                if (n.getName().matches(names) && n.isUp()) s.append(n.getName()).append(Collections.list(n.getInetAddresses()));
+        } catch (IOException | RuntimeException e) {
+            // Between two networks.
+        }
+        return s.toString();
+    }
+
+    /** Has a Wi-Fi come or gone since we opened? Android does not always say so. */
+    boolean stale() {
+        return !state(names).equals(state);
     }
 
     private void listen(Consumer<byte[]> inbox) {

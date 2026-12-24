@@ -36,7 +36,17 @@ final class Pal implements Hearth.World {
             h.online = up;
             if (up) work.execute(h::hello);
         });
-        work.scheduleWithFixedDelay(h::hello, 5, 5, TimeUnit.SECONDS);
+        work.scheduleWithFixedDelay(() -> {
+            try {
+                if (lan != null && lan.stale()) {
+                    leaves();
+                    nearby();
+                }
+            } catch (java.io.IOException e) {
+                android.util.Log.w("lumbretest", label, e);
+            }
+            h.hello();
+        }, 5, 5, TimeUnit.SECONDS);
     }
 
     private List<String> topics() {
