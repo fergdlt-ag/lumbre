@@ -102,6 +102,11 @@ final class TribeTest {
         boolean free = true;
         final Set<String> follows = new HashSet<>();
 
+        final Set<Long> far = new HashSet<>(); // phones that are not next to this one
+        boolean apart;                         // nobody is
+
+        public boolean near(long device) { return !apart && !far.contains(device); }
+
         public boolean roomy() { return free; }
 
         public void follow(byte[] m, boolean yes) { if (yes) follows.add(Voices.name(m)); else follows.remove(Voices.name(m)); }

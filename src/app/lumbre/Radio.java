@@ -452,6 +452,33 @@ public final class Radio extends Service implements Hearth.World {
         openBlue();
     }
 
+    /** Bluetooth for a few minutes, so that two phones can tell that they are together. */
+    void meet() {
+        reach.meet(SystemClock.elapsedRealtime());
+        openBlue();
+        main.postDelayed(this::look, Reach.TRY + 1000);
+    }
+
+    @Override
+    public boolean near(long device) {
+        if (roads.near(device, now())) return true;
+        refreshLan();
+        return false;
+    }
+
+    private long looked;
+
+    /** While somebody waits at a door, a Wi-Fi that has just come up must not go unnoticed. */
+    private void refreshLan() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - looked < 4000) return;
+        looked = now;
+        sender.execute(() -> {
+            Lan l = lan;
+            if (l == null || l.stale()) openLan();
+        });
+    }
+
     /** Something of ours went out. If somebody does not get it, they may be near and without coverage. */
     void wrote() {
         main.postDelayed(() -> {
@@ -552,6 +579,7 @@ public final class Radio extends Service implements Hearth.World {
 
     @Override
     public void send(Packet p, byte[] stream, int seq, Keys k) {
+        if (hearth != null && hearth.me == 0) refreshLan();
         if (p.time / Keys.DAY < k.day) return; // this phone's clock is wrong
         sender.execute(() -> {
             byte[] sealed = k.seal(p, stream, seq);

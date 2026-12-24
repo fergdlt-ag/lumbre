@@ -31,8 +31,29 @@ public final class CoreTest {
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); roads(); reach(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); words(); roads(); reach(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
+    }
+
+    static void words() {
+        for (String l : new String[]{"es", "en"}) {
+            Set<String> all = new HashSet<>(Arrays.asList(Words.list(l)));
+            check(all.size() == Words.MOST && all.stream().allMatch(w -> w.matches("[a-z]{3,12}")), "512 plain words, all different: " + l);
+            String four = Words.pick(l);
+            check(four.equals(Words.clean(four)) && !four.equals(Words.pick(l)), "four of them, by chance");
+        }
+        check("farol trigo ancla nube".equals(Words.clean("  Farol, trigo;ÁNCLA\nnube. ")), "typed in any way");
+        check(Words.clean("farol trigo ancla") == null && Words.clean("") == null, "but there have to be four");
+        check(!Arrays.equals(Words.key("a b c d", 1), Words.key("a b c d", 2)), "the same words mean something else for somebody else");
+        Roads r = new Roads();
+        r.heard(7, Roads.NET, 1000);
+        check(!r.near(7, 1000), "through the internet, anybody may be anywhere");
+        r.heard(7, Roads.WIFI, 2000);
+        check(r.near(7, 60_000) && !r.near(7, 200_000) && !r.near(8, 2000), "on the same Wi-Fi a moment ago, they are here");
+        Reach m = new Reach(0);
+        m.link(true, 0);
+        m.meet(1000);
+        check(m.blue(Reach.NEVER, 2000, false) && !m.blue(Reach.NEVER, 1000 + Reach.TRY, false), "Bluetooth for a few minutes to meet somebody");
     }
 
     static void crypto() {

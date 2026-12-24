@@ -9,6 +9,7 @@ final class Reach {
     static final long CALM = 20_000, STAY = 2 * 60_000, TRY = 10 * 60_000, PEEK = 30_000;
 
     private long since, back = -STAY, until; // without a connection since then, or -1. Connected again since. Bluetooth stays on until
+    private long meet = Long.MIN_VALUE; // two phones that are being introduced look for each other until then
     private boolean once, offered, insisted;
 
     Reach(long now) {
@@ -35,6 +36,11 @@ final class Reach {
         once = true;
     }
 
+    /** Somebody is coming in, and has to be next to us: whatever was chosen, for a few minutes. */
+    synchronized void meet(long now) {
+        meet = now + TRY;
+    }
+
     /** Somebody may be close by, and without coverage: look for them for a while. */
     synchronized void look(long now, long how) {
         until = Math.max(until, now + how);
@@ -42,6 +48,7 @@ final class Reach {
 
     /** Should Bluetooth be on? "Needed": somebody hears the others only through us. */
     synchronized boolean blue(int mode, long now, boolean needed) {
+        if (now < meet) return true;
         if (mode == NEVER) return false;
         if (mode == ALWAYS) return true;
         if (mode == ASK && !once) return false;

@@ -202,9 +202,23 @@
     <string name="move_bad">That server does not answer. Nothing has changed.</string>
     <string name="knock">%1$s wants to come in</string>
     <string name="knock_back">A new phone for %1$s</string>
-    <string name="knock_help">Is it the person in front of you? If their screen shows numbers, they have to be these:\n\n%1$s\n\nAnybody with a photo of the QR could be asking.</string>
+    <string name="knock_help">If their screen shows numbers, they have to be these:\n\n%1$s\n\nAnybody with a photo of the QR could be asking.</string>
     <string name="let_in">Yes, let them in</string>
     <string name="keep_out">No</string>
     <string name="entering_code">Show these numbers to whoever is letting you in:\n\n%1$s</string>
     <string name="unsure">Not confirmed yet</string>
+    <string name="words">My four words</string>
+    <string name="words_help">These four words are for you alone. With them you can come back from any phone if yours is lost or stolen.\n\nWrite them on paper, or learn them, and do not keep them in the phone.\n\nNever tell anybody, not even your family, and not over the phone. They are only typed into Lumbre, on your own phone. If you make new ones, the old ones stop working.</string>
+    <string name="words_ok">I have them</string>
+    <string name="words_done">Done. The family can now tell that it is you.</string>
+    <string name="words_four">Four words, with spaces between them</string>
+    <string name="words_wrong">Those were not the words. Try again.</string>
+    <string name="words_over">Those were not the words. Ask for another QR, or go to whoever invites you.</string>
+    <string name="door">Is it really you?</string>
+    <string name="door_words">You are not next to the phone that invited you. Type your four words.\n\nIf you do not remember them, go there: with both phones on the same Wi-Fi, or with Bluetooth on both, you need no words.</string>
+    <string name="door_far">You have to be next to the phone that invited you. Join the same Wi-Fi on both, or use Bluetooth on both.</string>
+    <string name="use_blue">Use Bluetooth</string>
+    <string name="knock_words">%1$s is not next to you, and has not typed the four words yet. Wait for that, or meet.\n\nDo not trust a voice or a video call: they can be forged. Never ask for the words.</string>
+    <string name="knock_far">%1$s has to be next to you to come in. Join the same Wi-Fi on both phones, or use Bluetooth on both.\n\nDo not trust a voice or a video call: they can be forged.</string>
+    <string name="knock_proven">The four words are right.</string>
 </resources>
