@@ -220,6 +220,7 @@ public final class Radio extends Service implements Hearth.World {
         sender.execute(() -> each(Keys.today() == topicsDay ? Relay::beat : Relay::reconnect)); // new day, new meeting point
         if (mute == 0 && beats % 3 == 0 && silent()) glance = SystemClock.elapsedRealtime() + 40_000; // the others may be waiting in the spare place
         tune();
+        refreshLan();
         boolean lost = reach.lost(SystemClock.elapsedRealtime());
         if (linked && silent()) { // they may be near and without coverage. A short look costs little
             reach.look(SystemClock.elapsedRealtime(), Reach.PEEK);
@@ -265,6 +266,7 @@ public final class Radio extends Service implements Hearth.World {
         }
         nearby.acquire();
         openLan();
+        main.postDelayed(lookout, 5000);
         beats = 0;
         beat();
         sender.execute(() -> each(Relay::hurry));
@@ -468,16 +470,29 @@ public final class Radio extends Service implements Hearth.World {
 
     private long looked;
 
-    /** While somebody waits at a door, a Wi-Fi that has just come up must not go unnoticed. */
+    /** A Wi-Fi or a hotspot that has just come up must not go unnoticed. */
     private void refreshLan() {
         long now = SystemClock.elapsedRealtime();
         if (now - looked < 4000) return;
         looked = now;
         sender.execute(() -> {
             Lan l = lan;
-            if (l == null || l.stale()) openLan();
+            if (l != null && !l.stale()) return;
+            openLan();
+            work.postDelayed(hearth::hello, 1000); // whoever is there will want to know
         });
     }
+
+    /** Android says nothing when this phone becomes a hotspot: its own network stays as it was. So we look, while somebody is looking at us. */
+    private final Runnable lookout = new Runnable() {
+        @Override
+        public void run() {
+            main.removeCallbacks(this);
+            if (on != Radio.this) return;
+            refreshLan();
+            if (screen) main.postDelayed(this, 5000);
+        }
+    };
 
     /** Something of ours went out. If somebody does not get it, they may be near and without coverage. */
     void wrote() {
@@ -579,7 +594,7 @@ public final class Radio extends Service implements Hearth.World {
 
     @Override
     public void send(Packet p, byte[] stream, int seq, Keys k) {
-        if (hearth != null && hearth.me == 0) refreshLan();
+        refreshLan();
         if (p.time / Keys.DAY < k.day) return; // this phone's clock is wrong
         sender.execute(() -> {
             byte[] sealed = k.seal(p, stream, seq);
@@ -612,6 +627,8 @@ public final class Radio extends Service implements Hearth.World {
             if (on != this) return;
             for (Keys k : ring) if ((p = (key = k).open(sealed, now())) != null) break;
             if (p == null || p.member == hearth.peers.me) return;
+            Blue b = blue;
+            if (b != null && b.prove(from)) changed();
             int road = from instanceof Relay ? Roads.NET : from == lan ? Roads.WIFI : Roads.BLUE; // counts even if another road was quicker
             if (!p.big() && p.type != Packet.BYE && roads.heard(p.member, road, now())) changed();
             if (!gate.fresh(p.stream, p.seq, now())) return;
