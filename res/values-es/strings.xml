@@ -199,4 +199,10 @@
     <string name="moving">La última mudanza no ha terminado: algún móvil tiene que venir todavía de %1$s.</string>
     <string name="move_ok">Hecho. Los móviles se mudarán solos, también los que ahora están apagados.</string>
     <string name="move_bad">Ese servidor no contesta. No ha cambiado nada.</string>
+    <string name="knock">%1$s quiere entrar</string>
+    <string name="knock_back">Un móvil nuevo para %1$s</string>
+    <string name="knock_help">¿Es la persona que tienes delante? Si en su pantalla salen números, tienen que ser estos:\n\n%1$s\n\nCualquiera con una foto del QR podría estar pidiéndolo.</string>
+    <string name="let_in">Sí, que entre</string>
+    <string name="keep_out">No</string>
+    <string name="entering_code">Enseña estos números a quien te deja entrar:\n\n%1$s</string>
 </resources>

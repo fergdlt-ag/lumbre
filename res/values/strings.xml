@@ -200,4 +200,10 @@
     <string name="moving">The last move is not over: some phones still have to come from %1$s.</string>
     <string name="move_ok">Done. The phones will move by themselves, also those that are off now.</string>
     <string name="move_bad">That server does not answer. Nothing has changed.</string>
+    <string name="knock">%1$s wants to come in</string>
+    <string name="knock_back">A new phone for %1$s</string>
+    <string name="knock_help">Is it the person in front of you? If their screen shows numbers, they have to be these:\n\n%1$s\n\nAnybody with a photo of the QR could be asking.</string>
+    <string name="let_in">Yes, let them in</string>
+    <string name="keep_out">No</string>
+    <string name="entering_code">Show these numbers to whoever is letting you in:\n\n%1$s</string>
 </resources>

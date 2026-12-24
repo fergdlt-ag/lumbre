@@ -107,9 +107,14 @@ public final class DeviceTest extends Instrumentation {
         });
         test("invite-qr", () -> {
             luna = new Pal(dir("luna"), "Luna", AT, invitation(null));
+            sees(app.getString(R.string.knock, "Luna"));
+            check(luna.h.me == 0, "nobody comes in with the QR alone");
+            click(R.string.let_in);
             until("Luna is in", () -> luna.h.me != 0 && radio().hearth.others().size() == 1);
             until("the screen goes back to the fire", () -> find(app.getString(R.string.invite_title)) == null);
             ben = new Pal(dir("ben"), "Ben", AT, invitation(null));
+            sees(app.getString(R.string.knock, "Ben"));
+            click(R.string.let_in);
             until("Ben is in, and knows Luna", () -> ben.h.others().size() == 2 && luna.h.others().size() == 2 && ben.h.peers.ready(luna.h.peers.me));
         });
     }
@@ -676,6 +681,8 @@ public final class DeviceTest extends Instrumentation {
             int number = luna.h.me;
             Pal old = luna;
             luna = new Pal(dir("luna2"), "x", AT, invitation(old));
+            sees(app.getString(R.string.knock_back, "Luna"));
+            click(R.string.let_in);
             until("she is Luna again", 90, () -> luna.h.me == number && luna.h.name.equals("Luna"));
             until("her conversations come back", 90, () -> luna.texts().contains("hola familia") && luna.texts().contains("solo para ti"));
             until("the old phone falls silent", 90, () -> old.h.closed);

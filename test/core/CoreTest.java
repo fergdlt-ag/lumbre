@@ -301,6 +301,12 @@ public final class CoreTest {
         check(eva.poll(3, TimeUnit.SECONDS) != null, "a topic wanted while still connecting is not forgotten");
         r3[0].close();
         int calls = b.calls;
+        int lines = b.calls;
+        r1.send(topic, new byte[3000]); // somebody else on the server, with something no phone of ours sends
+        r1.send(topic, new byte[]{9});
+        byte[] after = ben.poll(3, TimeUnit.SECONDS);
+        Thread.sleep(1000);
+        check(Arrays.equals(after, new byte[]{9}) && b.calls == lines && up.availablePermits() == 0, "something too large is let go by, and the line stays open");
         r2.network(false);
         r2.beat(); r2.hurry(); Thread.sleep(2500); r2.beat();
         check(b.calls == calls, "without a network the phone does not even try");

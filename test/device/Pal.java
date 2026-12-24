@@ -135,6 +135,8 @@ final class Pal implements Hearth.World {
     @Override
     public void news(int what, Tribe.Person p) {
         news.add(what + " " + p.name);
+        long device = p.device;
+        if (what == Hearth.KNOCK) work.schedule(() -> h.letIn(device, true), 1, TimeUnit.SECONDS); // the admin looks up, and taps
     }
 
     @Override

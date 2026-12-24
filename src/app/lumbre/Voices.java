@@ -105,6 +105,11 @@ final class Voices {
         }
     }
 
+    /** Forgets one piece, so that it can come again. */
+    void drop(byte[] voice, int n) {
+        if (write(voice, 4 + (long) n * piece, new byte[piece])) clip(voice).have.clear(n);
+    }
+
     void delete(byte[] voice) {
         delete(name(voice));
     }

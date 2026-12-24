@@ -676,7 +676,7 @@ public final class Radio extends Service implements Hearth.World {
         }
         if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply();
         int text = what == Hearth.JOINED ? R.string.joined : what == Hearth.MOVED ? R.string.moved
-                : what == Hearth.APPROVED ? R.string.up_news : what == Hearth.REPLACED ? R.string.replaced : what == Hearth.EXPELLED ? R.string.expelled : 0;
+                : what == Hearth.KNOCK ? R.string.knock : what == Hearth.APPROVED ? R.string.up_news : what == Hearth.REPLACED ? R.string.replaced : what == Hearth.EXPELLED ? R.string.expelled : 0;
         if (text != 0 && !screen) tell(what == Hearth.APPROVED ? 5 : 8, "notes", getString(R.string.app_name), getString(text, p.name), "open");
         changed();
     }

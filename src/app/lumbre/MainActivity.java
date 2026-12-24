@@ -532,6 +532,7 @@ public final class MainActivity extends Activity {
                 if (chat != null) return;
             }
         }
+        if (h != null && (inviting || fire != null || chat != null)) knock(h);
         if (inviting && r != null && r.entries > entries) {
             Toast.makeText(this, getString(R.string.joined, r.entered), Toast.LENGTH_LONG).show();
             home();
@@ -584,6 +585,8 @@ public final class MainActivity extends Activity {
             first.setText(R.string.again);
             title = getString(h.lockedOut() ? R.string.locked_out : R.string.entering);
             detail = getString(h.lockedOut() ? R.string.locked_help : r.linked || r.near() ? R.string.entering_help : R.string.unlinked);
+            String code = h.lockedOut() ? null : h.doorCode();
+            if (code != null) detail = getString(R.string.entering_code, code);
         } else {
             sign(seat(h.me, h.name, h.animal, true, false), new int[2], r.listening, (r.blueCount() > 0 ? Roads.BLUE : 0) | (r.near() ? Roads.WIFI : 0) | (r.linked ? Roads.NET : 0));
             List<Tribe.Person> others = h.others();
@@ -642,6 +645,23 @@ public final class MainActivity extends Activity {
         page.addView(words(p != null && p.gone ? R.string.expelled : R.string.replaced, 22, true), wide(80));
         page.addView(words(R.string.over_help, 17, false), wide(16));
         page.addView(button(R.string.over_clear, true, v -> startOver()), wide(32));
+    }
+
+    private AlertDialog knocked; // the question about somebody who has scanned our QR
+
+    /** Somebody has scanned one of our QRs. Whoever has a photo of it could be asking: the admin says who it is. */
+    private void knock(Hearth h) {
+        if (knocked != null && knocked.isShowing()) return;
+        List<Tribe.Person> all = h.knocking();
+        if (all.isEmpty()) return;
+        Tribe.Person p = all.get(0);
+        Tribe.Person was = h.tribe.get(p.id);
+        String code = h.peers.code(p.device);
+        knocked = new AlertDialog.Builder(this).setCancelable(false)
+                .setTitle(getString(was != null && !was.gone ? R.string.knock_back : R.string.knock, p.name))
+                .setMessage(getString(R.string.knock_help, code == null ? "…" : code))
+                .setPositiveButton(R.string.let_in, (d, w) -> h.letIn(p.device, true))
+                .setNegativeButton(R.string.keep_out, (d, w) -> h.letIn(p.device, false)).show();
     }
 
     /** The few questions that need a person. One at a time, and never twice in a row. */
@@ -900,7 +920,7 @@ public final class MainActivity extends Activity {
 
     /** The approved version, if it is newer than ours. */
     private Approval pending() {
-        Approval a = Radio.on == null ? null : Radio.on.hearth.approved;
+        Approval a = Radio.on == null ? null : Radio.on.hearth.approved();
         return a != null && a.version > version() ? a : null;
     }
 
@@ -970,7 +990,7 @@ public final class MainActivity extends Activity {
             s.append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
         }
         s.append(getString(any ? R.string.guard_ask : R.string.guard_none));
-        boolean approved = Radio.on != null && mine.same(Radio.on.hearth.approved);
+        boolean approved = Radio.on != null && mine.same(Radio.on.hearth.approved());
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(strange ? R.string.guard_strange : R.string.guard)
                 .setMessage(s).setNegativeButton(R.string.guard_close, null);
         if (strange) d.setNeutralButton(R.string.guard_ours, (x, y) -> { // only after an unknown change: no installing until it is explained

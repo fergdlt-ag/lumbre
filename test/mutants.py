@@ -21,6 +21,18 @@ M = [
 ('no maker rule','Hearth.java','if (!newer && !better) {','if (!newer) {'),
 ('anybody moves the family','Hearth.java','else if (kind == SERVER && boss) {','else if (kind == SERVER) {'),
 ('door leaks family','Hearth.java','        Keys door = first.door(today(), peers.me, ticket(person), server.now);','        Keys door = Keys.fromBytes(current().toBytes());'),
+('qr lets in alone','Hearth.java','        world.news(KNOCK, p);','        letIn(device, true);'),
+('no is a yes','Hearth.java','        if (!yes || k == null || !admin() || world.now() - k.seen > Keys.DAY) return;','        if (k == null || !admin() || world.now() - k.seen > Keys.DAY) return;'),
+('recordings up for grabs','Hearth.java','        if (owner != null && owner.kind != Item.DELETED && (owner.id != i.id || owner.author != i.author)) return;',''),
+('deletion keeps a recording','Hearth.java','owner != null && owner.kind != Item.DELETED && (','owner != null && ('),
+('false pieces stay','Hearth.java','if (sound(i, n) == null) voices.drop(i.voice, n);','if (sound(i, n) == null) continue;'),
+('question lost','Hearth.java','        waiting(disk.load("knocking"));',''),
+('approval untold','Hearth.java','        tellApproval(device);\n        // A withdrawal','        // A withdrawal'),
+('history from outsiders','Hearth.java','if (history && (!i.isFor(from.id) || i.time > welcomed + Keys.SKEW)) return;','if (history && i.time > welcomed + Keys.SKEW) return;'),
+('history from later','Hearth.java','if (history && (!i.isFor(from.id) || i.time > welcomed + Keys.SKEW)) return;','if (history && !i.isFor(from.id)) return;'),
+('approvals forever','Hearth.java','            if (a.by != 0 && (p == null || !p.admin || p.gone)) continue;',''),
+('former admins approve','Hearth.java','kind == UPDATE && from != null && from.admin','kind == UPDATE && from != null'),
+('no change of mind','Hearth.java','if (theirs == null || a.at > theirs.at)','if (theirs == null || a.version > theirs.version)'),
 ]
 
 SEED = str(time.time_ns())
