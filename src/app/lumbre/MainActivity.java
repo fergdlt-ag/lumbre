@@ -1585,7 +1585,7 @@ public final class MainActivity extends Activity {
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -1622,6 +1622,7 @@ public final class MainActivity extends Activity {
             under.append("  ").append(i.family && has.size() >= i.list.length - 1 ? getString(R.string.reached_all)
                     : has.isEmpty() ? getString(R.string.waiting, names(set(i.list))) : getString(R.string.reached, names(has)));
         }
+        if (i.unsure) under.append("  ").append(getString(R.string.unsure));
         TextView text = new TextView(this), small = new TextView(this);
         if (!i.media()) text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
                 : h.missing(i) ? "\u26a0  " + getString(R.string.voice_missing) : i.length == 0 ? getString(R.string.voice_coming) : "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60));

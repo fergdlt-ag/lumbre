@@ -677,6 +677,17 @@ public final class DeviceTest extends Instrumentation {
             luna.h.write("¿sigues ahí?", Hearth.nobody());
             until("it is still there", 90, () -> mine("¿sigues ahí?"));
         });
+        test("not-confirmed", () -> {
+            chat();
+            Item his = mine(ben.h.circle(0, "¿cenamos?").get(0).id);
+            check(find(app.getString(R.string.unsure)) == null, "what came from its author needs no mark");
+            his.unsure = true; // as if somebody else had handed it back
+            runOnMainSync(() -> radio().changed());
+            until("the conversation says so", () -> words(root(), new StringBuilder()).contains(app.getString(R.string.unsure)));
+            his.unsure = false;
+            runOnMainSync(() -> radio().changed());
+            until("until the author confirms it", () -> !words(root(), new StringBuilder()).contains(app.getString(R.string.unsure)));
+        });
         test("new-phone", () -> {
             int number = luna.h.me;
             Pal old = luna;
@@ -685,6 +696,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.let_in);
             until("she is Luna again", 90, () -> luna.h.me == number && luna.h.name.equals("Luna"));
             until("her conversations come back", 90, () -> luna.texts().contains("hola familia") && luna.texts().contains("solo para ti"));
+            until("and we confirm our own words", 90, () -> luna.h.circle(0, "hola familia").stream().noneMatch(i -> i.unsure));
             until("the old phone falls silent", 90, () -> old.h.closed);
             old.close();
         });

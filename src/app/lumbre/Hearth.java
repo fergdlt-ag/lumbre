@@ -61,7 +61,7 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13;
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14;
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
@@ -650,11 +650,14 @@ final class Hearth {
         voices.end(i.voice, n);
         i.length = n;
         i.whole = true;
+        byte[] seal = voices.print(i.voice, n);
+        if (seal != null) voices.seal(i.voice, seal);
         story.touch(i);
         Packet p = packet(Packet.OVER);
         p.voice = i.voice;
         p.n = n;
         world.send(p, stream, n, current());
+        for (int id : i.sent) if (tribe.get(id) != null) tellSeal(tribe.get(id).device, i);
         keep();
         world.changed();
     }
@@ -695,6 +698,7 @@ final class Hearth {
             Tribe.Person p = tribe.get(id);
             if (id == me || i.sent.contains(id) || p == null || p.gone || !peers.ready(p.device) || mail.pending(p.device) >= Mail.EACH) continue;
             post(p.device, i.pack(), i.id, false);
+            tellSeal(p.device, i);
             i.sent.add(id);
             story.touch(i);
         }
@@ -718,6 +722,49 @@ final class Hearth {
     }
 
     /** An envelope that other phones carry until it arrives. */
+    /**
+     * The author tells each listener which are all the pieces of a recording, photo or video. Whoever has the key could make
+     * others, but not say this in the author's name: it goes in an envelope between the two of us.
+     */
+    private void tellSeal(long device, Item i) {
+        byte[] seal = sealOf(i);
+        if (seal != null) post(device, seal, 0, false);
+    }
+
+    private byte[] sealOf(Item i) {
+        byte[] seal = i.author != me || !i.whole || i.kind == Item.DELETED || i.voice == null ? null : store(i).clip(i.voice).seal;
+        return seal == null ? null : inside(SEAL, ByteBuffer.allocate(16 + Voices.SEAL).put(i.voice).put(seal).array());
+    }
+
+    private Voices store(Item i) {
+        return i.media() ? media : voices;
+    }
+
+    /** False if we do not know the message yet: this envelope waits for it. */
+    private boolean sealed(Tribe.Person from, ByteBuffer b) {
+        byte[] voice = read(b, new byte[16]), seal = read(b, new byte[Voices.SEAL]);
+        Item i = story.byVoice(voice);
+        if (i == null) return false;
+        int count = ByteBuffer.wrap(seal).getInt();
+        if (i.author != from.id || i.kind == Item.DELETED || count < 1 || count > (i.media() ? i.pieces() : Ear.MAX) || i.media() && count != i.pieces()
+                || store(i).clip(voice).seal != null) return true;
+        store(i).seal(voice, seal);
+        if (store(i).spoilt(voice)) again(i);
+        else if (!i.media()) finished(voice);
+        if (i.media()) pull();
+        else fetch();
+        return true;
+    }
+
+    /** Somebody slipped in pieces that are not the author's. */
+    private void again(Item i) {
+        store(i).again(i.voice);
+        i.whole = false;
+        story.touch(i);
+        keep();
+        world.changed();
+    }
+
     private void post(long device, byte[] inside, long item, boolean door) {
         Note n = seal(device, inside, door);
         if (n == null) return;
@@ -1134,6 +1181,7 @@ final class Hearth {
             Server s = Server.unpack(b, world.now());
             if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
         }
+        else if (kind == SEAL) return sealed(from, b);
         else if (kind == UPDATE && from != null && from.admin) {
             byte[] hash = new byte[32];
             Approval a = new Approval(b.getInt(), hex(read(b, hash)));
@@ -1271,6 +1319,17 @@ final class Hearth {
             erase(previous, previous == null ? i : previous.marker());
             return;
         }
+        if (previous != null && previous.unsure && !history && previous.author == i.author) { // the author's own word at last
+            if (Arrays.equals(previous.pack(), i.pack())) {
+                previous.unsure = false;
+                story.touch(previous);
+                keep();
+                world.changed();
+                return;
+            }
+            story.delete(previous); // somebody had changed it
+        }
+        i.unsure = history && i.author != me;
         if (previous != null && previous.kind == Item.DELETED && previous.author != i.author && from.id == i.author)
             story.delete(previous);
         Item owner = i.voice == null ? null : story.byVoice(i.voice);
@@ -1339,6 +1398,11 @@ final class Hearth {
         Item i = story.byVoice(voice);
         Voices.Clip c = voices.clip(voice);
         if (i == null || c.end < 0) return;
+        if (!i.whole && voices.spoilt(voice)) {
+            again(i);
+            failed(i.id);
+            return;
+        }
         if (i.length != c.end || i.whole != c.whole()) {
             i.length = c.end;
             i.whole = c.whole();
@@ -1383,7 +1447,7 @@ final class Hearth {
         if (c.whole()) {
             fetching = null;
             tries.remove(i.id);
-            finished(i.voice);
+            finished(i.voice); // or it was not the author's, and we try later
             fetch();
             return;
         }
@@ -1472,6 +1536,8 @@ final class Hearth {
         }
         synchronized (this) {
             media.end(i.voice, i.pieces());
+            byte[] seal = media.print(i.voice, i.pieces());
+            if (seal != null) media.seal(i.voice, seal);
             i.whole = true;
             story.add(i);
             deliver(i);
@@ -1540,6 +1606,12 @@ final class Hearth {
         Item i = pulling;
         Voices.Clip c = media.clip(i.voice);
         media.end(i.voice, i.pieces());
+        if (media.spoilt(i.voice)) {
+            again(i);
+            failed(i.id);
+            stop();
+            return;
+        }
         if (c.whole()) {
             i.whole = true;
             story.touch(i);
@@ -1655,7 +1727,7 @@ final class Hearth {
                 end.n = c.end;
                 world.send(end, stream, sent, current());
             }
-        }, 200 + Keys.RANDOM.nextInt(1000));
+        }, story.byVoice(p.voice) != null && story.byVoice(p.voice).author == me ? 50 : 200 + Keys.RANDOM.nextInt(1000)); // the author first: theirs are the true ones
     }
 
     // ---------------------------------------------------------------- giving a history back
@@ -1681,7 +1753,11 @@ final class Hearth {
         String at = place(b);
         if (at == null) return;
         List<Item> some = story.with(p.id, at, BATCH, me);
-        for (Item i : some) hand(p.device, i.pack());
+        for (Item i : some) {
+            hand(p.device, i.pack());
+            byte[] seal = sealOf(i);
+            if (seal != null) hand(p.device, seal);
+        }
         Item last = some.isEmpty() ? null : some.get(some.size() - 1);
         hand(p.device, inside(END, ByteBuffer.allocate(64 + 4).put(at.getBytes(UTF_8))
                 .put((last == null ? at : Story.place(last.time, last.id)).getBytes(UTF_8)).putInt(some.size()).array()));

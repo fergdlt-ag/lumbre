@@ -13,6 +13,7 @@ import java.util.Map;
  * so a phone can keep a recording for others without being able to play it.
  */
 final class Voices {
+    static final int SEAL = 4 + 32;
     static final long KEEP = 30 * Keys.DAY; // voices and videos stay for a month; photos until somebody deletes them
 
     private final String prefix;
@@ -22,6 +23,7 @@ final class Voices {
         final BitSet have = new BitSet();
         int end = -1;  // how many pieces there are, once we know
         long heard;
+        byte[] seal;   // how many pieces there are and the fingerprint of them all, in the author's own word. Null if we have not heard it
 
         boolean whole() {
             return end >= 0 && have.nextClearBit(0) >= end;
@@ -53,6 +55,7 @@ final class Voices {
         Clip c = clips.get(name);
         if (c != null) return c;
         clips.put(name, c = new Clip());
+        c.seal = disk.load("seal-" + prefix + name);
         if (file(voice).exists()) try (RandomAccessFile f = new RandomAccessFile(file(voice), "r")) {
             c.end = f.readInt() - 1;
             byte[] one = new byte[piece], none = new byte[piece];
@@ -78,7 +81,7 @@ final class Voices {
 
     void end(byte[] voice, int n) {
         Clip c = clip(voice);
-        if (n < 0 || n > most || c.end == n) return;
+        if (n < 0 || n > most || c.end == n || c.seal != null && n != java.nio.ByteBuffer.wrap(c.seal).getInt()) return;
         c.end = n;
         write(voice, 0, new byte[]{0, 0, (byte) (n + 1 >> 8), (byte) (n + 1)});
     }
@@ -105,6 +108,43 @@ final class Voices {
         }
     }
 
+    /** The number of pieces and the fingerprint of them all, just as they travel. Null if one is missing. */
+    byte[] print(byte[] voice, int count) {
+        Clip c = clip(voice);
+        if (count < 1 || count > most || c.have.nextClearBit(0) < count) return null;
+        try (RandomAccessFile f = new RandomAccessFile(file(voice), "r")) {
+            java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] one = new byte[piece];
+            f.seek(4);
+            for (int n = 0; n < count; n++) {
+                f.readFully(one);
+                d.update(one);
+            }
+            return java.nio.ByteBuffer.allocate(SEAL).putInt(count).put(d.digest()).array();
+        } catch (IOException | java.security.GeneralSecurityException e) {
+            return null;
+        }
+    }
+
+    void seal(byte[] voice, byte[] seal) {
+        clip(voice).seal = seal;
+        disk.save("seal-" + prefix + name(voice), seal);
+        end(voice, java.nio.ByteBuffer.wrap(seal).getInt());
+    }
+
+    /** Are all the pieces here, and yet not the author's? */
+    boolean spoilt(byte[] voice) {
+        Clip c = clip(voice);
+        return c.seal != null && c.whole() && !Arrays.equals(c.seal, print(voice, c.end));
+    }
+
+    /** Throws the pieces away, so that they come again. What the author said about them stays. */
+    void again(byte[] voice) {
+        byte[] seal = clip(voice).seal;
+        delete(voice);
+        seal(voice, seal);
+    }
+
     /** Forgets one piece, so that it can come again. */
     void drop(byte[] voice, int n) {
         if (write(voice, 4 + (long) n * piece, new byte[piece])) clip(voice).have.clear(n);
@@ -117,6 +157,7 @@ final class Voices {
     void delete(String name) {
         clips.remove(name);
         disk.file(prefix + name).delete();
+        disk.file("seal-" + prefix + name).delete();
     }
 
     /** The names of all recordings, the oldest first. */
@@ -132,10 +173,7 @@ final class Voices {
     void forgetOld(long now) {
         for (String n : disk.names(prefix)) {
             File f = disk.file(n);
-            if (f.lastModified() < now - KEEP) {
-                clips.remove(n.substring(prefix.length()));
-                f.delete();
-            }
+            if (f.lastModified() < now - KEEP) delete(n.substring(prefix.length()));
         }
     }
 }

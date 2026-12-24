@@ -206,4 +206,5 @@
     <string name="let_in">Yes, let them in</string>
     <string name="keep_out">No</string>
     <string name="entering_code">Show these numbers to whoever is letting you in:\n\n%1$s</string>
+    <string name="unsure">Not confirmed yet</string>
 </resources>
