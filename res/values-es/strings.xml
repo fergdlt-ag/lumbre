@@ -205,4 +205,5 @@
     <string name="let_in">Sí, que entre</string>
     <string name="keep_out">No</string>
     <string name="entering_code">Enseña estos números a quien te deja entrar:\n\n%1$s</string>
+    <string name="unsure">Sin confirmar</string>
 </resources>

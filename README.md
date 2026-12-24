@@ -77,10 +77,14 @@ What it does **not** protect against:
 - **An unlocked phone.** Whoever holds it can read everything on it. An admin can cut it off, but not erase it from afar.
 - **A dishonest admin.** They could take over somebody's place. Everybody is told, and private conversations do not move until the
   other person says yes. But new messages do go to the new phone: if in doubt, ask in person.
-- **A relative returning your history** could, with a modified app, alter what others said in it. Only a phone that got its identity back
-  accepts one, and only for a month; only from conversations that relative was in, and only what was said before the return.
+- **A relative returning your history** could, with a modified app, alter what others said in it. So what somebody else hands back says
+  "Not confirmed yet" until the author's own phone confirms it, or puts it right. If the author has left, or has lost those messages, it stays so.
+  Your own old words cannot be confirmed by anybody. Only a phone that got its identity back accepts a history, and only for a month;
+  only from conversations that relative was in, and only what was said before the return.
 - **A dishonest relative** has the family key, so they can disturb: change the name others see, or flood the family with packets. Remove them, and the key changes.
   A recording, photo or video belongs to the first message that names it: nobody can claim, or delete, another person's.
+  They could slip false pieces into a recording they can hear, and you may hear those live. But the author's phone tells each listener, in an
+  envelope, the fingerprint of the whole: false pieces are thrown away and the true ones come.
 - **Stolen keys keep working** until that phone is replaced or removed: the private keys between two phones do not renew themselves yet.
 - **Who talks to whom.** Family phones carry envelopes they cannot open, but see whom they are for. The relay sees internet
   addresses and times, never voices, words or names.

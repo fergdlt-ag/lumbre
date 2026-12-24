@@ -38,6 +38,7 @@ final class Story {
                 if (i == null) continue;
                 i.fresh = (flags & 1) != 0;
                 i.whole = (flags & 2) != 0;
+                i.unsure = (flags & 4) != 0;
                 i.length = length;
                 i.sent.addAll(sent);
                 i.reached.addAll(reached);
@@ -76,6 +77,7 @@ final class Story {
         dirty.add(i.time / MONTH);
         if (!i.fresh) news.remove(i);
         if (i.whole) partial.remove(i);
+        else if (i.media() && byId.get(i.id) == i) partial.add(i);
     }
 
     void delete(Item i) {
@@ -174,7 +176,7 @@ final class Story {
             }
             ByteBuffer b = ByteBuffer.allocate(size);
             for (Item i : in) {
-                b.put(i.pack()).put((byte) ((i.fresh ? 1 : 0) | (i.whole ? 2 : 0))).putShort((short) i.length);
+                b.put(i.pack()).put((byte) ((i.fresh ? 1 : 0) | (i.whole ? 2 : 0) | (i.unsure ? 4 : 0))).putShort((short) i.length);
                 for (Set<Integer> s : java.util.Arrays.asList(i.sent, i.reached)) {
                     b.put((byte) s.size());
                     for (int p : s) b.putInt(p);

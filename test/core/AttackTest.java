@@ -81,6 +81,8 @@ final class AttackTest {
         door();
         owners();
         givers();
+        confirmed();
+        pieces();
         approvals();
         nonsense();
         floods();
@@ -562,6 +564,8 @@ final class AttackTest {
             p.n = n;
             tell(luna, p);
         }
+        tell(luna, forged(Packet.DIRECT, ana, envelope(ana, luna, real.pack()).pack()));
+        check(luna.h.voices.clip(real.voice).have.isEmpty(), "false pieces are thrown away as soon as the key comes");
         luna.on = true;
         luna.h.hello();
         pass(900_000);
@@ -591,6 +595,120 @@ final class AttackTest {
         check(back.contains("para todos"), "a history brings back what its giver was told");
         check(!back.contains("entre Ana y Ben"), "but not what was said where the giver was not");
         check(!back.contains("después de volver"), "nor anything newer than the return: that comes from its author");
+    }
+
+    static Item find(Phone p, String text) {
+        for (Item c : p.h.circles()) for (Item i : p.h.circle(c.circle(), "")) if (i.text.equals(text)) return i;
+        return null;
+    }
+
+    /** What others hand back in somebody's name waits for that person's word. */
+    static void confirmed() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), ben = join(ana, "Ben", 2, 0), eve = join(ana, "Eve", 3, 0), mum = join(ana, "Mum", 4, 0);
+        pass(300_000);
+        mum.h.write("true words", to(ben, eve));
+        mum.h.write("other words", to(ben, eve));
+        pass(300_000);
+        ben.on = mum.on = ana.on = false;
+        ana.on = true;
+        Phone ben2 = join(ana, "", 0, ben.number());
+        ana.on = false;
+        tell(ben2, forged(Packet.DIRECT, eve, envelope(eve, ben2, inside(5, new byte[0])).pack()));
+        Item good = Item.unpack(find(eve, "true words").pack()), changed = Item.unpack(find(eve, "other words").pack());
+        changed.text = "changed words";
+        Item invented = words(mum, now - 60_000, "invented words", ben, eve, mum);
+        for (Item i : new Item[]{good, changed, invented}) for (int twice = 0; twice < 2; twice++)
+            tell(ben2, forged(Packet.DIRECT, eve, envelope(eve, ben2, i.pack()).pack()));
+        for (String s : new String[]{"true words", "changed words", "invented words"})
+            check(find(ben2, s) != null && find(ben2, s).unsure, "what somebody else hands back is not confirmed yet: " + s);
+        ben2.restart();
+        check(find(ben2, "true words").unsure, "and that is remembered");
+        mum.on = ana.on = true;
+        mum.h.hello();
+        pass(300_000);
+        mum.h.confirm(ben.number(), true); // "yes, it is him"
+        pass(900_000);
+        check(!find(ben2, "true words").unsure, "the author confirms their words by themselves");
+        check(find(ben2, "changed words") == null && find(ben2, "other words") != null && !find(ben2, "other words").unsure, "and puts right what was changed");
+        check(find(ben2, "invented words").unsure, "but never confirms what they did not say");
+    }
+
+    /** A piece of a recording or photo as any listener could make it: they all have the key. */
+    static Packet piece(Phone as, Item i, int n) throws Exception {
+        int size = i.media() ? Packet.BIG : Packet.CHUNK;
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(i.key, "AES"),
+                new javax.crypto.spec.GCMParameterSpec(128, ByteBuffer.allocate(12).putInt(8, n).array()));
+        byte[] fill = new byte[size];
+        Arrays.fill(fill, (byte) 99);
+        byte[] sealed = c.doFinal(fill);
+        Packet p = forged(i.media() ? Packet.PIECE : Packet.TALK, as, Arrays.copyOf(sealed, size));
+        p.voice = i.voice;
+        p.n = n;
+        p.tag = Arrays.copyOfRange(sealed, size, sealed.length);
+        return p;
+    }
+
+    /** A listener puts words in the mouth of whoever is speaking. */
+    static void pieces() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), eve = join(ana, "Eve", 2, 0), luna = join(ana, "Luna", 3, 0);
+        pass(300_000);
+        for (int early = 0; early < 2; early++) { // before the author's fingerprint, or after it
+            Item talk = ana.h.speak(to());
+            pass(2000);
+            check(piece(eve, talk, 0).audio.length == Packet.CHUNK && luna.h.voices.clip(talk.voice).have.isEmpty(), "nothing has come yet");
+            if (early == 1) luna.on = false;
+            else {
+                for (int n = 0; n < 12; n++) tell(luna, piece(eve, talk, n));
+                check(luna.h.sound(talk, 3)[0] == 99, "false pieces come first");
+            }
+            speak(ana, talk, 12);
+            pass(20_000);
+            if (early == 1) {
+                for (int n = 0; n < 12; n += 2) tell(luna, piece(eve, talk, n));
+                luna.on = true;
+                luna.h.hello();
+            }
+            Packet end = forged(Packet.OVER, eve, new byte[Packet.CHUNK]);
+            end.voice = talk.voice;
+            end.n = 3;
+            pass(900_000);
+            tell(luna, end);
+            pass(900_000);
+            check(whole(luna, talk), "and make way for what the author said (" + early + ")");
+            tell(luna, forged(Packet.DIRECT, eve, envelope(eve, luna, inside(14, ByteBuffer.allocate(52).put(talk.voice).putInt(3).put(new byte[32]).array())).pack()));
+            pass(60_000);
+            check(whole(luna, talk), "nobody else can say which pieces are the true ones");
+        }
+        Item open = ana.h.speak(to());
+        pass(2000);
+        tell(luna, forged(Packet.DIRECT, eve, envelope(eve, luna, inside(14, ByteBuffer.allocate(52).put(open.voice).putInt(3).put(new byte[32]).array())).pack()));
+        speak(ana, open, 12);
+        pass(900_000);
+        check(whole(luna, open), "not even before the author does");
+
+        for (boolean told : new boolean[]{false, true}) { // whether the fingerprint comes before the false pieces, or after them
+            luna.on = false;
+            byte[] data = new byte[9000];
+            Item photo = ana.h.share(Item.PHOTO, new java.io.ByteArrayInputStream(data), 9000, 100, 100, to());
+            pass(60_000);
+            tell(luna, forged(Packet.DIRECT, ana, envelope(ana, luna, photo.pack()).pack()));
+            if (told) tell(luna, forged(Packet.DIRECT, ana, envelope(ana, luna, inside(14, ByteBuffer.allocate(52).put(photo.voice)
+                    .put(ana.h.media.clip(photo.voice).seal).array())).pack()));
+            for (int n = 0; n < photo.pieces(); n++) tell(luna, piece(eve, photo, n));
+            luna.on = true;
+            luna.h.hello();
+            pass(3_600_000);
+            byte[] seen = new byte[9000];
+            Item got = luna.h.circle(0, "").stream().filter(i -> i.id == photo.id).findFirst().get();
+            check(got.whole && luna.h.read(got, 0, seen, 0, 9000) == 9000 && Arrays.equals(seen, data), "the same for a photo");
+            luna.restart();
+            check(luna.h.circle(0, "").stream().anyMatch(i -> i.id == photo.id && i.whole && !i.unsure), "and it stays so");
+        }
     }
 
     /** An approval holds while whoever made it is an admin. */

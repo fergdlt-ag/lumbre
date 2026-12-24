@@ -38,6 +38,7 @@ A new feature starts with a new line here.
 | `bluetooth-choice` | What to do without coverage: ask, Bluetooth by itself, always, never (see below) |
 | `orders-from-other-apps` | Other apps cannot make it listen |
 | `rubbish` | Thousands of broken packets do not stop it |
+| `not-confirmed` | Words handed back by somebody else say so until their author confirms them |
 | `new-phone` | A person gets identity and history back on a new phone; the old one falls silent |
 | `remove` | Remove somebody; the family key changes |
 | `wakes-after-update` | After an update it goes back to waiting by itself |
