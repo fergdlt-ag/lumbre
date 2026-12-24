@@ -62,7 +62,7 @@ final class Story {
         if (i.kind == Item.DELETED) markers.add(i);
         if (i.fresh) news.add(i);
         if (i.media() && !i.whole) partial.add(i);
-        if (i.voice != null) byVoice.put(Voices.name(i.voice), i);
+        if (i.voice != null && (i.kind != Item.DELETED || !byVoice.containsKey(Voices.name(i.voice)))) byVoice.put(Voices.name(i.voice), i);
     }
 
     boolean add(Item i) {
@@ -84,7 +84,7 @@ final class Story {
         markers.remove(i);
         news.remove(i);
         partial.remove(i);
-        if (i.voice != null) byVoice.remove(Voices.name(i.voice));
+        if (i.voice != null) byVoice.remove(Voices.name(i.voice), i);
         touch(i);
     }
 

@@ -78,6 +78,10 @@ final class AttackTest {
         again();
         moving();
         history();
+        door();
+        owners();
+        givers();
+        approvals();
         nonsense();
         floods();
         backlog();
@@ -467,6 +471,161 @@ final class AttackTest {
         tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, inside(5, new byte[0])).pack()));
         tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, lie.pack()).pack()));
         check(ben2.h.circles().isEmpty(), "nor to somebody who came back more than a month ago");
+    }
+
+    /** A QR is a ticket for whoever holds it, or a photo of it: the admin says who may come in. */
+    static void door() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), luna = join(ana, "Luna", 0, 0);
+        luna.h.write("lo que nos dijimos", to(ana));
+        pass(300_000);
+        ana.opens = false;
+        Phone mallory = new Phone("Luna", ana.h.invite(0), 4); // a photo of the QR, used first
+        pass(600_000);
+        check(mallory.h.me == 0 && ana.h.knocking().size() == 1 && ana.h.knocking().get(0).name.equals("Luna"), "a QR alone lets nobody in: the admin is asked");
+        ana.h.letIn(ana.h.knocking().get(0).device, false);
+        pass(600_000);
+        check(mallory.h.me == 0 && ana.h.others().size() == 1, "and whoever the admin does not recognise stays out");
+        Phone eva = new Phone("Eva", ana.h.invite(0), 3);
+        pass(120_000);
+        ana.h.letIn(ana.h.knocking().get(0).device, true);
+        pass(300_000);
+        check(eva.h.me != 0 && ana.h.others().size() == 2, "whoever the admin recognises comes in");
+
+        // The admin is busy, and the phone restarts meanwhile.
+        Phone leo = new Phone("Leo", ana.h.invite(0), 7);
+        pass(20_000);
+        ana.restart();
+        pass(240_000);
+        check(!leo.h.lockedOut() && ana.h.knocking().size() == 1 && ana.h.knocking().get(0).name.equals("Leo"), "the question waits, and survives a restart");
+        ana.h.letIn(leo.h.peers.me, true);
+        pass(300_000);
+        check(leo.h.me != 0 && ana.h.tribe.get(leo.h.me).animal == 7, "and a late yes is still a yes");
+        ana.restart();
+        check(ana.h.knocking().isEmpty(), "answered once, it is not asked again");
+
+        // Luna's new phone: whoever scans the QR first is not Luna, and gets nothing of hers.
+        Phone thief = new Phone("", ana.h.invite(luna.number()), 0);
+        pass(600_000);
+        check(thief.h.me == 0 && ana.h.tribe.get(luna.number()).device == luna.h.peers.me && thief.h.circles().isEmpty(),
+                "a QR to give somebody their place back gives nothing until the admin says it is them");
+        ana.h.letIn(ana.h.knocking().get(0).device, false);
+        ana.opens = true;
+        Phone luna2 = join(ana, "", 0, luna.number());
+        pass(900_000);
+        check(luna2.texts(luna2.h.circle(to(ana))).contains("lo que nos dijimos") && thief.h.me == 0, "and then Luna has her place and her past back");
+    }
+
+    /** A recording belongs to the message that named it first. */
+    static void owners() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), ben = join(ana, "Ben", 2, 0), luna = join(ana, "Luna", 3, 0);
+        pass(300_000);
+        Item talk = speak(ana, to(ben, luna), 12);
+        pass(300_000);
+        Item mine = Item.unpack(talk.pack());
+        mine.id = Keys.RANDOM.nextLong();
+        mine.author = ben.number();
+        tell(luna, forged(Packet.DIRECT, ben, envelope(ben, luna, mine.pack()).pack()));
+        tell(luna, forged(Packet.DIRECT, ben, envelope(ben, luna, mine.marker().pack()).pack()));
+        pass(300_000);
+        check(whole(luna, talk), "nobody can claim the recording of another, and delete it with their own message");
+        Item gone = luna.h.circle(talk.circle(), "").stream().filter(i -> i.id == mine.id).findFirst().orElse(null);
+        check(gone == null || gone.kind == Item.DELETED, "the borrowed claim is not even shown");
+
+        Item later = ana.h.speak(to(ben, luna));
+        Item first = Item.unpack(later.pack());
+        first.id = Keys.RANDOM.nextLong();
+        first.author = ben.number();
+        Item marker = first.marker();
+        tell(luna, forged(Packet.DIRECT, ben, envelope(ben, luna, marker.pack()).pack())); // a deletion that names it, before it exists
+        speak(ana, later, 12);
+        pass(300_000);
+        check(whole(luna, later), "nor keep it from its own message by deleting it in advance");
+
+        ana.h.delete(ana.h.circle(talk.circle(), "").stream().filter(i -> i.id == talk.id).findFirst().get());
+        pass(300_000);
+        mine.id = Keys.RANDOM.nextLong();
+        tell(luna, forged(Packet.DIRECT, ben, envelope(ben, luna, mine.pack()).pack()));
+        luna.restart();
+        check(luna.h.circle(talk.circle(), "").stream().anyMatch(i -> i.id == talk.id && i.kind == Item.DELETED), "nor make a withdrawal disappear");
+
+        // Pieces of somebody else's making, sent before the message with the key.
+        luna.on = false;
+        Item real = speak(ana, to(ben, luna), 12);
+        pass(1000);
+        for (int n = 0; n < 12; n++) {
+            Packet p = forged(Packet.TALK, ben, Keys.random(Packet.CHUNK));
+            p.voice = real.voice;
+            p.n = n;
+            tell(luna, p);
+        }
+        luna.on = true;
+        luna.h.hello();
+        pass(900_000);
+        check(whole(luna, real), "false pieces that come before the key make way for the real ones");
+    }
+
+    /** Whoever gives a history back gives what they were told, and only what came before. */
+    static void givers() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), ben = join(ana, "Ben", 2, 0), luna = join(ana, "Luna", 3, 0);
+        pass(300_000);
+        Item ours = words(ana, now - 60_000, "entre Ana y Ben", ana, ben);
+        Item all = words(ana, now - 50_000, "para todos", ana, ben, luna);
+        ben.on = false;
+        Phone ben2 = join(ana, "", 0, ben.number());
+        pass(300_000);
+        Item after = words(ana, now + 1_000, "después de volver", ana, ben, luna);
+        now += 2 * Keys.SKEW;
+        for (Item x : new Item[]{ours, all, after}) {
+            tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, inside(5, new byte[0])).pack()));
+            tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, x.pack()).pack()));
+        }
+        pass(60_000);
+        List<String> back = new ArrayList<>(ben2.texts(all.circle()));
+        back.addAll(ben2.texts(ours.circle()));
+        check(back.contains("para todos"), "a history brings back what its giver was told");
+        check(!back.contains("entre Ana y Ben"), "but not what was said where the giver was not");
+        check(!back.contains("después de volver"), "nor anything newer than the return: that comes from its author");
+    }
+
+    /** An approval holds while whoever made it is an admin. */
+    static void approvals() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), ben = join(ana, "Ben", 2, 0), luna = join(ana, "Luna", 3, 0);
+        ana.h.appoint(ben.number(), true);
+        pass(300_000);
+        ben.h.approve(new Approval(Integer.MAX_VALUE, "ab".repeat(32)));
+        pass(300_000);
+        check(luna.h.approved() != null && luna.h.approved().version == Integer.MAX_VALUE, "an admin's approval reaches everybody");
+        ana.h.approve(new Approval(124, "cd".repeat(32)));
+        pass(300_000);
+        check(luna.h.approved().version == Integer.MAX_VALUE, "a lower version does not undo another admin's");
+        Phone eva = join(ana, "Eva", 4, 0);
+        pass(600_000);
+        check(eva.h.approved() != null && eva.h.approved().version == Integer.MAX_VALUE, "whoever comes in later hears it from the admin who made it");
+        ana.h.appoint(ben.number(), false);
+        pass(300_000);
+        check(luna.h.approved() != null && luna.h.approved().version == 124 && ben.h.approved().version == 124,
+                "once that admin is not one, their approval counts no more, not even one for a version that will never exist");
+        ana.h.approve(new Approval(123, "ef".repeat(32)));
+        pass(300_000);
+        check(luna.h.approved().version == 123, "an admin can step back from their own approval");
+        Approval forged = new Approval(999, "00".repeat(32));
+        tell(luna, forged(Packet.DIRECT, ben, envelope(ben, luna, inside(8, ByteBuffer.allocate(36).putInt(forged.version).put(new byte[32]).array())).pack()));
+        pass(60_000);
+        check(luna.h.approved().version == 123, "and somebody who is no longer an admin cannot approve anything");
+        luna.restart();
+        check(luna.h.approved() != null && luna.h.approved().version == 123 && luna.h.approved().by == ana.number(), "it is remembered with its maker");
+        ben.on = false;
+        ana.h.appoint(ben.number(), true);
+        pass(300_000);
+        check(luna.h.approved().version != 999, "what they sent while they were not an admin does not count once they are one again");
     }
 
     static void nonsense() throws Exception {

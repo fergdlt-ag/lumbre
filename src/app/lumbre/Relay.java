@@ -110,7 +110,12 @@ final class Relay {
                 size |= (b & 127) << shift;
                 shift += 7;
             } while (b > 127 && shift < 28);
-            if (size > 2048) throw new IOException("oversized");
+            if (size > 2048) { // nothing of ours is so large: let it go by, rather than hang up and be sent it again
+                byte[] junk = new byte[2048];
+                for (int left = size; left > 0; left -= Math.min(left, junk.length)) in.readFully(junk, 0, Math.min(left, junk.length));
+                o.answered();
+                continue;
+            }
             byte[] data = new byte[size];
             in.readFully(data);
             o.answered();

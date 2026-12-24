@@ -23,6 +23,7 @@ final class TribeTest {
         final String label;
         final Keys first;
         boolean on = true;
+        boolean opens = true;   // as an admin, says "yes, it is them" to whoever scans its QR
         Set<String> can = null; // whom it can reach, by label. null: everybody
         Hearth h;
         final List<String> news = new ArrayList<>();
@@ -113,7 +114,11 @@ final class TribeTest {
 
         public void over(Item i) { }
 
-        public void news(int what, Tribe.Person p) { news.add(what + " " + p.name); }
+        public void news(int what, Tribe.Person p) {
+            news.add(what + " " + p.name);
+            long device = p.device;
+            if (what == Hearth.KNOCK && opens) later(() -> h.letIn(device, true), 1500); // the admin looks up, and taps
+        }
 
         List<String> texts(long circle) {
             List<String> t = new ArrayList<>();
@@ -320,7 +325,7 @@ final class TribeTest {
 
         ben.h.approve(new Approval(9, "ab".repeat(32)));
         pass(300_000);
-        check(ana2.h.approved.version == 9 && luna2.h.approved.hash.equals("ab".repeat(32)), "an approved version is announced to everybody");
+        check(ana2.h.approved().version == 9 && luna2.h.approved().hash.equals("ab".repeat(32)), "an approved version is announced to everybody");
 
         List<String> before = ben.texts(0);
         for (Phone p : Arrays.asList(ben, luna2, ana2)) p.restart();

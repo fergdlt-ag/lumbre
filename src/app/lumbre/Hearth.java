@@ -58,7 +58,7 @@ final class Hearth {
         void follow(byte[] media, boolean yes);
     }
 
-    static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6; // news
+    static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
     private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13;
@@ -93,7 +93,7 @@ final class Hearth {
     volatile boolean forgotten; // this phone is being cleared: write nothing more
     boolean online, closed; // closed: this phone no longer speaks for anybody
     volatile boolean ears;     // this phone is listening
-    Approval approved;
+    private final Map<Integer, Approval> approvals = new java.util.TreeMap<>(); // each admin's latest, by who made it: 0 for one kept by version 1.23
     private Server server;
     private final Map<Long, Long> toldServer = new HashMap<>();
 
@@ -101,9 +101,12 @@ final class Hearth {
     private final Set<Long> trusted = new HashSet<>();                // new phones that may have their history back
     private final Map<Long, String> sources = new LinkedHashMap<>();  // who offers us our history, and how far we are
     private final Map<String, long[]> tickets = new HashMap<>();      // {person or 0, until}
+    private final Map<Long, Tribe.Person> knocking = new LinkedHashMap<>(); // scanned a QR, and wait for an admin to say who it is
+    private final Set<Long> newcomers = new HashSet<>();                     // of those, who came with a QR for somebody new
     private final Set<Long> greeting = new HashSet<>();
     private final Map<Long, byte[]> got = new HashMap<>();
     private final Map<Long, Long> toldTribe = new HashMap<>();
+    private final Set<Long> toldApproval = new HashSet<>();
     private boolean answering, saving, dirtyMail, dirtyTribe, gotDoor;
     private byte[] fetching, puzzle;
     private int knocks;
@@ -137,6 +140,7 @@ final class Hearth {
         openRing(disk.load("keys"));
         for (String n : voices.oldest()) strange.add(n);
         strange.removeIf(story::knows);
+        waiting(disk.load("knocking"));
         byte[] saved = disk.load("tribe");
         if (saved != null) recall(saved);
         else if (inviter == peers.me) { // we light the fire
@@ -154,16 +158,22 @@ final class Hearth {
     }
 
     /** Did nobody open the door? */
-    boolean lockedOut() {
-        return me == 0 && knocks >= KNOCKS;
+    synchronized boolean lockedOut() {
+        return me == 0 && knocks >= patience();
+    }
+
+    /** Two minutes for somebody to open, and ten once the admin's phone has answered: a person has to look, and say yes. */
+    private int patience() {
+        return doorCode() == null ? KNOCKS : 5 * KNOCKS;
     }
 
     /** Until an admin lets us in, we keep calling, but not for ever. */
     private synchronized void knock() {
-        if (me != 0 || ++knocks > KNOCKS) return; // two minutes. Then the person decides
+        if (me != 0 || knocks >= patience()) return; // then the person decides
+        knocks++;
         hello();
         world.later(this::knock, 5000);
-        if (knocks == KNOCKS) world.changed();
+        if (knocks == patience()) world.changed();
     }
 
     // ---------------------------------------------------------------- the family key
@@ -292,11 +302,15 @@ final class Hearth {
         for (long d : trusted) b.putLong(d);
         b.putInt(sources.size());
         for (Map.Entry<Long, String> e : sources.entrySet()) b.putLong(e.getKey()).put(e.getValue().getBytes(UTF_8));
-        b.putInt(approved == null ? 0 : approved.version);
-        if (approved != null) b.put(bytes(approved.hash));
+        Approval best = approved();
+        b.putInt(best == null ? 0 : best.version);
+        if (best != null) b.put(bytes(best.hash));
         b.putInt(tribe.people().size());
         for (Tribe.Person p : tribe.people()) b.putInt(p.id).putLong(p.heard);
-        return Arrays.copyOf(b.array(), b.position());
+        ByteBuffer all = ByteBuffer.allocate(4 + 48 * approvals.size()).putInt(approvals.size());
+        for (Approval a : approvals.values()) all.putInt(a.by).putLong(a.at).putInt(a.version).put(bytes(a.hash));
+        byte[] start = Arrays.copyOf(b.array(), b.position());
+        return ByteBuffer.allocate(start.length + all.position()).put(start).put(all.array(), 0, all.position()).array();
     }
 
     private void recall(byte[] raw) {
@@ -317,12 +331,23 @@ final class Hearth {
         int v = b.getInt();
         if (v != 0) {
             b.get(at);
-            approved = new Approval(v, hex(at));
+            approvals.put(0, new Approval(v, hex(at)));
         }
         for (int n = b.hasRemaining() ? b.getInt() : 0; n > 0; n--) { // files of version 1.10 end before this
             Tribe.Person p = tribe.get(b.getInt());
             long heard = b.getLong();
             if (p != null) p.heard = heard;
+        }
+        if (b.remaining() >= 4) { // files of version 1.23 end before this
+            approvals.clear();
+            for (int n = b.getInt(); n > 0; n--) {
+                int by = b.getInt();
+                long when = b.getLong();
+                Approval a = new Approval(b.getInt(), hex(read(b, new byte[32])));
+                a.by = by;
+                a.at = when;
+                approvals.put(by, a);
+            }
         }
     }
 
@@ -405,8 +430,19 @@ final class Hearth {
         int most = 5 * Tribe.ENTRY;
         for (int at = 0; at < all.length; at += most)
             post(device, inside(TRIBE, Arrays.copyOfRange(all, at, Math.min(all.length, at + most))), 0, door);
-        if (approved != null) post(device, inside(UPDATE, ByteBuffer.allocate(36).putInt(approved.version).put(bytes(approved.hash)).array()), 0, false);
+        toldApproval.remove(device);
+        tellApproval(device);
         tellServer(device);
+    }
+
+    /**
+     * Each admin speaks for their own approval only, so that it ends when they stop being an admin. For the same reason
+     * nobody else tells a phone that has just come in: we do, when we first hear it.
+     */
+    private void tellApproval(long device) {
+        Approval a = approvals.get(me);
+        if (a == null || !admin() || !a.same(approved()) || !peers.ready(device) || !toldApproval.add(device)) return;
+        post(device, inside(UPDATE, ByteBuffer.allocate(36).putInt(a.version).put(bytes(a.hash)).array()), 0, false);
     }
 
     /** One decision of an admin reaches this phone. */
@@ -530,10 +566,27 @@ final class Hearth {
 
     synchronized void approve(Approval a) {
         if (!admin()) return;
-        approved = a;
+        a.by = me;
+        a.at = world.now();
+        approvals.put(me, a);
         dirtyTribe = true;
         for (Tribe.Person o : others()) tell(o.device);
         keep();
+    }
+
+    /**
+     * The version to install. It counts only while whoever approved it is an admin: an admin who has been removed
+     * cannot hold the family to their choice, not even to a version that will never exist. Approvals kept by version 1.23
+     * do not say who made them: any admin's approval takes their place.
+     */
+    synchronized Approval approved() {
+        Approval best = null;
+        for (Approval a : approvals.values()) {
+            Tribe.Person p = tribe.get(a.by);
+            if (a.by != 0 && (p == null || !p.admin || p.gone)) continue;
+            if (best == null || best.by == 0 || a.by != 0 && a.version > best.version) best = a;
+        }
+        return best;
     }
 
     // ---------------------------------------------------------------- saying something
@@ -887,6 +940,7 @@ final class Hearth {
         }
         Tribe.Person p = tribe.byDevice(device);
         if (p == null || closed) return;
+        tellApproval(device);
         // A withdrawal can outlive both the original and the envelope carrying it.
         if (!story.markers.isEmpty()) {
             Set<Long> pending = new HashSet<>();
@@ -1080,13 +1134,17 @@ final class Hearth {
             Server s = Server.unpack(b, world.now());
             if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
         }
-        else if (kind == UPDATE && boss) {
+        else if (kind == UPDATE && from != null && from.admin) {
             byte[] hash = new byte[32];
             Approval a = new Approval(b.getInt(), hex(read(b, hash)));
-            if (approved == null || a.version > approved.version) {
-                approved = a;
+            a.by = from.id;
+            a.at = n.time;
+            Approval before = approved(), theirs = approvals.get(from.id);
+            if (theirs == null || a.at > theirs.at) { // an admin may change their mind, also to an older version
+                approvals.put(from.id, a);
                 dirtyTribe = true;
-                world.news(APPROVED, from);
+                Approval after = approved();
+                if (after != null && !after.same(before)) world.news(APPROVED, from);
             }
         }
         return true;
@@ -1124,21 +1182,74 @@ final class Hearth {
             tell(device);
             return;
         }
-        if (!inviting()) return;
+        if (knocking.containsKey(device) || !inviting()) return;
         for (Keys k : ring) if (Arrays.equals(k.ticket, t) && k.epoch == 0) k.until = world.now() + Keys.DAY; // time to come in
         long[] good = tickets.remove(hex(t)); // it works once
         if (good == null) return;
         int id = good[0] == 0 ? Tribe.number(device) : (int) good[0];
         if (good[0] == 0 && (tribe.get(id) != null && !tribe.get(id).gone || tribe.people().size() >= Item.PEOPLE)) return;
-        Tribe.Person p = tribe.draft(id, world.now());
+        Tribe.Person p = new Tribe.Person();
+        p.id = id;
+        p.device = device;
+        Tribe.Person was = tribe.get(id);
+        p.name = good[0] == 0 || was == null ? called : was.name;
+        p.animal = good[0] == 0 || was == null ? kind : was.animal;
+        p.seen = world.now();
+        if (good[0] == 0) newcomers.add(device);
+        saveRing();
+        // Whoever has the QR, or a photo of it, could be anybody: the admin says whether it is the person in front of them.
+        knocking.put(device, p);
+        saveKnocking();
+        world.news(KNOCK, p);
+        world.changed();
+    }
+
+    /** Phones that have scanned one of our QRs, and wait for us to say who they are. */
+    synchronized List<Tribe.Person> knocking() {
+        if (knocking.values().removeIf(p -> world.now() - p.seen > Keys.DAY || !admin())) saveKnocking();
+        newcomers.retainAll(knocking.keySet());
+        return new ArrayList<>(knocking.values());
+    }
+
+    /** The question must survive a restart: the QR worked once, and does not work again. */
+    private void saveKnocking() {
+        ByteBuffer b = ByteBuffer.allocate(knocking.size() * (8 + 4 + 8 + 1 + 1 + Packet.NAME));
+        for (Tribe.Person p : knocking.values()) b.putLong(p.device).putInt(p.id).putLong(p.seen).put((byte) p.animal)
+                .put((byte) (newcomers.contains(p.device) ? 1 : 0)).put(Arrays.copyOf(p.name.getBytes(UTF_8), Packet.NAME));
+        disk.save("knocking", b.array());
+    }
+
+    private void waiting(byte[] saved) {
+        for (ByteBuffer b = ByteBuffer.wrap(saved == null ? new byte[0] : saved); b.hasRemaining(); ) {
+            Tribe.Person p = new Tribe.Person();
+            p.device = b.getLong();
+            p.id = b.getInt();
+            p.seen = b.getLong();
+            p.animal = b.get() & 255;
+            if (b.get() == 1) newcomers.add(p.device);
+            p.name = Note.clean(read(b, new byte[Packet.NAME]));
+            knocking.put(p.device, p);
+        }
+    }
+
+    /** "Yes, it is them": in they come, with their name, or their place back. Until then they have nothing. */
+    synchronized void letIn(long device, boolean yes) {
+        Tribe.Person k = knocking.remove(device);
+        boolean newcomer = newcomers.remove(device);
+        saveKnocking();
+        world.changed();
+        if (!yes || k == null || !admin() || world.now() - k.seen > Keys.DAY) return;
+        Tribe.Person was = tribe.get(k.id);
+        if (newcomer && (was != null && !was.gone || tribe.people().size() >= Item.PEOPLE)) return;
+        if (!newcomer && was == null) return;
+        Tribe.Person p = tribe.draft(k.id, world.now());
         p.device = device;
         p.gone = false;
-        if (good[0] == 0) {
-            p.name = called;
-            p.animal = kind;
+        if (newcomer) {
+            p.name = k.name;
+            p.animal = k.animal;
         }
         p.seen = world.now();
-        saveRing();
         decide(p);
     }
 
@@ -1147,6 +1258,7 @@ final class Hearth {
         if (i == null || !i.isFor(me)) return;
         boolean history = i.author != from.id; // only someone who is giving us our past may hand us the words of others
         if (history && !sources.containsKey(from.device)) return;
+        if (history && (!i.isFor(from.id) || i.time > welcomed + Keys.SKEW)) return; // a history holds what its giver was told, before we came back
         if (i.time > world.now() + Keys.SKEW) return;
         if (sources.containsKey(from.device)) batch.computeIfAbsent(from.device, k -> new TreeSet<>()).add(Story.place(i.time, i.id));
         Item previous = story.get(i.id);
@@ -1161,6 +1273,9 @@ final class Hearth {
         }
         if (previous != null && previous.kind == Item.DELETED && previous.author != i.author && from.id == i.author)
             story.delete(previous);
+        Item owner = i.voice == null ? null : story.byVoice(i.voice);
+        // A recording belongs to the message that named it, not to whoever names it next. A deletion plays nothing: it stays, but keeps nothing.
+        if (owner != null && owner.kind != Item.DELETED && (owner.id != i.id || owner.author != i.author)) return;
         history |= i.time < world.now() - Mail.KEEP || sources.containsKey(from.device);
         if (history) for (int p : i.list) { // long since delivered
             i.sent.add(p);
@@ -1173,7 +1288,10 @@ final class Hearth {
         world.arrived(i);
         if (i.kind == Item.VOICE) { // pieces that came before the key
             Voices.Clip c = voices.clip(i.voice);
-            for (int n = c.have.nextSetBit(0); n >= 0; n = c.have.nextSetBit(n + 1)) say(i, n);
+            for (int n = c.have.nextSetBit(0); n >= 0; n = c.have.nextSetBit(n + 1)) {
+                if (sound(i, n) == null) voices.drop(i.voice, n); // not the author's: the real one can still come
+                else say(i, n);
+            }
             finished(i.voice);
         }
         if (i.media()) pull();
@@ -1673,6 +1791,11 @@ final class Hearth {
         }
         save();
         world.changed();
+    }
+
+    /** What the newcomer shows the admin who invited them: the same numbers the admin sees. */
+    synchronized String doorCode() {
+        return me == 0 ? peers.code(inviter) : null;
     }
 
     synchronized boolean returning() {

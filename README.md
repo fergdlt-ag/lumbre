@@ -7,7 +7,8 @@ No accounts, no phone numbers, no ads, no libraries, no cloud. About 7,000 lines
 
 1. Install the APK on each phone (Android 8 or newer).
 2. On the first phone: **Start a new family**, a name, an animal. Then **Invite**.
-3. On the next phone: **Scan my family's QR**, a name, an animal. That is all.
+3. On the next phone: **Scan my family's QR**, a name, an animal. The admin's phone asks whether it is really that person, and shows
+   numbers that the new phone shows too. The admin says yes, and that is all.
 4. Hold the red button to talk. Let go when you finish.
 
 **At rest by default.** Lumbre stays silent and only tells you when somebody speaks or writes. Tap the small loudspeaker
@@ -65,7 +66,7 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
 | Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
 | Around it all | A family key that moves forward every day and cannot be turned back, and is replaced whenever a phone is removed or changed. AES-256-GCM |
-| The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing |
+| The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing, and nobody who scans it comes in, or gets a history back, until the admin says it is them |
 | Receipts | Only the phone that opened an envelope can prove that it arrived |
 | Who is who | Only admins decide, and every phone checks it for itself |
 | Traffic analysis | All packets have the same size, except pieces of photos and videos. The voice codec has a constant rate. The meeting point changes daily |
@@ -77,8 +78,9 @@ What it does **not** protect against:
 - **A dishonest admin.** They could take over somebody's place. Everybody is told, and private conversations do not move until the
   other person says yes. But new messages do go to the new phone: if in doubt, ask in person.
 - **A relative returning your history** could, with a modified app, alter what others said in it. Only a phone that got its identity back
-  accepts one, and only for a month.
+  accepts one, and only for a month; only from conversations that relative was in, and only what was said before the return.
 - **A dishonest relative** has the family key, so they can disturb: change the name others see, or flood the family with packets. Remove them, and the key changes.
+  A recording, photo or video belongs to the first message that names it: nobody can claim, or delete, another person's.
 - **Stolen keys keep working** until that phone is replaced or removed: the private keys between two phones do not renew themselves yet.
 - **Who talks to whom.** Family phones carry envelopes they cannot open, but see whom they are for. The relay sees internet
   addresses and times, never voices, words or names.
@@ -100,6 +102,7 @@ GitHub stores the files, but it decides nothing. The admins do.
 
 So somebody who takes over the GitHub account, or even the signing key, still cannot reach the family's phones through an update.
 It does not help if an admin approves a bad version, or if somebody installs an APK received some other way.
+An approval counts only while whoever made it is an admin: once they are not, their choice goes with them, and that of the other admins counts.
 
 ## The relay
 
