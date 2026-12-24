@@ -1,7 +1,7 @@
 # Lumbre
 
 A walkie-talkie and message exchange for one family. Everyone sits around the same fire.
-No accounts, no phone numbers, no ads, no libraries, no cloud. About 7,000 lines of Java.
+No accounts, no phone numbers, no ads, no libraries, no cloud. About 10,000 lines of Java.
 
 ## Use it
 

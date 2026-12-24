@@ -109,7 +109,7 @@ public final class DeviceTest extends Instrumentation {
             luna = new Pal(dir("luna"), "Luna", AT, invitation(null));
             sees(app.getString(R.string.knock, "Luna"));
             sees(app.getString(R.string.knock_far, "Luna"));
-            sees(R.string.use_blue);
+            until("Bluetooth is offered", () -> words(root(), new StringBuilder()).toLowerCase().contains(app.getString(R.string.use_blue).toLowerCase()));
             check(luna.h.me == 0 && find(app.getString(R.string.let_in)) == null, "nobody comes in with the QR alone, nor from far away");
             luna.nearby();
             click(R.string.let_in);
@@ -913,7 +913,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.words);
             String[] four = {null};
             until("four words are on the screen", () -> {
-                for (String line : words(root(), new StringBuilder()).split("[|\n]")) if (Words.clean(line) != null && line.trim().equals(Words.clean(line))) four[0] = line.trim();
+                for (String line : words(root(), new StringBuilder()).split("[\\[\\]\\n]")) if (Words.clean(line) != null && line.trim().equals(Words.clean(line))) four[0] = line.trim();
                 return four[0] != null;
             });
             click(R.string.words_ok);

@@ -578,7 +578,7 @@ final class AttackTest {
         Phone cheat = new Phone("", ana.h.invite(id), 0);
         pass(60_000);
         byte[] stolen = Hearth.proof(good, clara.h.peers.me, 12345);
-        tell(ana, forged(Packet.DIRECT, cheat, envelope(cheat, ana, inside(17, stolen)).pack()));
+        ana.receive(forged(Packet.DIRECT, cheat, envelope(cheat, ana, inside(17, stolen)).pack()).pack(), topic(cheat.h.ring().get(0))); // at the door
         pass(30_000);
         check(!ana.h.sure(cheat.h.peers.me), "a proof made for somebody else proves nothing");
         ana.h.letIn(cheat.h.peers.me, false);

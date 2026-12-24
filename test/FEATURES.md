@@ -54,7 +54,7 @@ A new feature starts with a new line here.
 | `is-it-really` | Somebody has a new phone: "ask me later" waits, "no" gives nothing back, "yes" gives the conversation back |
 | `used-qr` | A used QR lets nobody in |
 | `removed` | What a removed phone shows, and clearing it |
-| `come-back` | With her own four words, from far away. The QR that gives an identity back asks for nothing |
+| `come-back` | With her own four words, from far away. The QR that gives an identity back asks for no name |
 
 ## The layers
 
