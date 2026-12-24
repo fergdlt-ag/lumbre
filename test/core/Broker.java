@@ -40,7 +40,7 @@ final class Broker {
                     while (v.available() > 0) { subs.get(s).add(v.readUTF()); if (v.read() != 0) throw new IOException("qos"); n++; }
                     int[] ack = new int[3 + n]; ack[0] = 2 + n; ack[2] = id;
                     reply(s, 0x90, ack);
-                } else if (type == 0xA2) { v.readShort(); subs.get(s).remove(v.readUTF()); reply(s, 0xB0, 0, 3);
+                } else if (type == 0xA2) { int id = v.readShort(); subs.get(s).remove(v.readUTF()); reply(s, 0xB0, 2, id >> 8, id);
                 } else if (type == 0xC0) { if (!mute) reply(s, 0xD0, 0); }
                 else if (type == 0x30) {
                     String t = v.readUTF();

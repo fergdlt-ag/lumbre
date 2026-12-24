@@ -111,6 +111,7 @@ final class Relay {
                 shift += 7;
             } while (b > 127 && shift < 28);
             if (size > 2048) { // nothing of ours is so large: let it go by, rather than hang up and be sent it again
+                if (type >> 4 != 3) throw new IOException("lost our place"); // only what others publish can be of any size
                 byte[] junk = new byte[2048];
                 for (int left = size; left > 0; left -= Math.min(left, junk.length)) in.readFully(junk, 0, Math.min(left, junk.length));
                 o.answered();
