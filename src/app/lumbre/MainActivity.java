@@ -533,6 +533,7 @@ public final class MainActivity extends Activity {
             }
         }
         if (h != null && (inviting || fire != null || chat != null)) knock(h);
+        if (h != null && fire != null) door(h);
         if (inviting && r != null && r.entries > entries) {
             Toast.makeText(this, getString(R.string.joined, r.entered), Toast.LENGTH_LONG).show();
             home();
@@ -648,20 +649,92 @@ public final class MainActivity extends Activity {
     }
 
     private AlertDialog knocked; // the question about somebody who has scanned our QR
+    private String knockedAs;    // and what we knew of them when we asked
 
     /** Somebody has scanned one of our QRs. Whoever has a photo of it could be asking: the admin says who it is. */
     private void knock(Hearth h) {
-        if (knocked != null && knocked.isShowing()) return;
         List<Tribe.Person> all = h.knocking();
-        if (all.isEmpty()) return;
-        Tribe.Person p = all.get(0);
+        Tribe.Person p = all.isEmpty() ? null : all.get(0);
+        boolean sure = p != null && h.sure(p.device);
+        String as = p == null ? "" : p.device + " " + sure + h.proven(p.device);
+        if (knocked != null && knocked.isShowing()) {
+            if (as.equals(knockedAs)) return;
+            knocked.dismiss();
+        }
+        if (p == null) return;
+        knockedAs = as;
         Tribe.Person was = h.tribe.get(p.id);
         String code = h.peers.code(p.device);
-        knocked = new AlertDialog.Builder(this).setCancelable(false)
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setCancelable(false)
                 .setTitle(getString(was != null && !was.gone ? R.string.knock_back : R.string.knock, p.name))
-                .setMessage(getString(R.string.knock_help, code == null ? "…" : code))
-                .setPositiveButton(R.string.let_in, (d, w) -> h.letIn(p.device, true))
-                .setNegativeButton(R.string.keep_out, (d, w) -> h.letIn(p.device, false)).show();
+                .setMessage(!sure ? getString(h.hasWords(p.device) ? R.string.knock_words : R.string.knock_far, p.name)
+                        : (h.proven(p.device) ? getString(R.string.knock_proven) + "\n\n" : "") + getString(R.string.knock_help, code == null ? "…" : code))
+                .setNegativeButton(R.string.keep_out, (d, w) -> h.letIn(p.device, false));
+        if (sure) b.setPositiveButton(R.string.let_in, (d, w) -> h.letIn(p.device, true));
+        else b.setNeutralButton(R.string.use_blue, null); // see "stay"
+        stay(knocked = b.show());
+    }
+
+    /** This button does something, and leaves the question where it was. */
+    private void stay(AlertDialog d) {
+        Button blue = d.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (blue != null) blue.setOnClickListener(v -> reach(MEET));
+    }
+
+    private AlertDialog door; // what the family asks of whoever wants to come in
+    private int doorTries;
+
+    /** We are not next to whoever invited us: closer, or our four words. */
+    private void door(Hearth h) {
+        int[] w = h.wanted();
+        if (door != null && door.isShowing()) {
+            if (w != null && w[2] == doorTries) return;
+            door.dismiss();
+        }
+        if (w == null) return;
+        doorTries = w[2];
+        boolean over = w[2] >= Hearth.GUESSES, words = w[1] == 1 && !over;
+        EditText f = field(getString(R.string.words), "");
+        f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setCancelable(false).setTitle(R.string.door)
+                .setMessage(getString(over ? R.string.words_over : words ? R.string.door_words : R.string.door_far) + (w[2] > 0 && !over ? "\n\n" + getString(R.string.words_wrong) : ""));
+        if (words) b.setView(f).setPositiveButton(android.R.string.ok, null);
+        if (over) b.setPositiveButton(R.string.again, (d, x) -> startOver());
+        else b.setNeutralButton(R.string.use_blue, null);
+        door = b.create();
+        door.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        door.show();
+        stay(door);
+        if (words) door.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String typed = Words.clean(f.getText().toString());
+            if (typed == null) f.setError(getString(R.string.words_four));
+            else away(() -> {
+                byte[] key = Words.key(typed, w[0]);
+                h.type(key);
+                return () -> { };
+            });
+        });
+    }
+
+    /** Four words to come back with from any phone. Whoever holds this one unlocked could change them: Android asks first who it is. */
+    private void words() {
+        Radio r = Radio.on;
+        if (r == null || r.hearth.me == 0) return;
+        Intent who = r.hearth.hasWords() ? getSystemService(android.app.KeyguardManager.class).createConfirmDeviceCredentialIntent(getString(R.string.words), null) : null;
+        if (who == null) newWords(r.hearth);
+        else startActivityForResult(who, 6);
+    }
+
+    private void newWords(Hearth h) {
+        String four = Words.pick(java.util.Locale.getDefault().getLanguage());
+        AlertDialog d = new AlertDialog.Builder(this).setCancelable(false).setTitle(four).setMessage(R.string.words_help)
+                .setNegativeButton(R.string.later, null)
+                .setPositiveButton(R.string.words_ok, (x, y) -> away(() -> {
+                    h.words(Words.key(four, h.me));
+                    return () -> toast(R.string.words_done);
+                })).create();
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.show();
     }
 
     /** The few questions that need a person. One at a time, and never twice in a row. */
@@ -690,6 +763,11 @@ public final class MainActivity extends Activity {
             for (Tribe.Person p : h.others()) items.put(p.name, () -> h.appoint(p.id, true));
             items.put(getString(R.string.later), () -> { });
             menu(R.string.second, items);
+            return;
+        }
+        if (talked && !h.hasWords() && !h.returning() && !prefs.getBoolean("words", false)) {
+            prefs.edit().putBoolean("words", true).apply();
+            words();
         }
     }
 
@@ -893,6 +971,7 @@ public final class MainActivity extends Activity {
         if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
         items.put(getString(R.string.reach), this::reachMenu);
         if (h != null) items.put(getString(R.string.rename), this::rename);
+        if (h != null) items.put(getString(R.string.words), this::words);
         items.put(getString(R.string.loud), this::loud);
         if (h != null) items.put(getString(R.string.sound), this::sound);
         if (h != null) items.put(getString(R.string.signs), this::signs);
@@ -1026,7 +1105,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private static final int ONCE = -1;
+    private static final int ONCE = -1, MEET = -2;
     private int wish = Reach.ASK; // what was being chosen when Android asked for permission
 
     /** What to do without coverage: planes, mountains and blackouts. */
@@ -1044,12 +1123,13 @@ public final class MainActivity extends Activity {
             requestPermissions(needs, 4);
             return;
         }
-        if (how != ONCE) prefs.edit().putInt("reach", how).commit();
+        if (how != ONCE && how != MEET) prefs.edit().putInt("reach", how).commit();
         android.bluetooth.BluetoothAdapter a = getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
         boolean now = how != Reach.AUTO || Radio.on == null || !Radio.on.linked; // with coverage there is no hurry
         if (blue && now && a != null && !a.isEnabled()) startActivityForResult(new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), 3);
         if (Radio.on == null) return;
         if (how == ONCE) Radio.on.only();
+        else if (how == MEET) Radio.on.meet();
         else Radio.on.openBlue();
         refresh();
     }
@@ -1355,6 +1435,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         if (code == 3 && Radio.on != null) Radio.on.openBlue(); // Bluetooth is on, or not
+        if (code == 6 && result == RESULT_OK && Radio.on != null) newWords(Radio.on.hearth);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         if (code == 2 && Vault.load(this) == null) away(() -> { // a photo of the invitation, taken with any camera

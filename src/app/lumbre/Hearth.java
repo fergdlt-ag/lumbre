@@ -51,6 +51,9 @@ final class Hearth {
 
         void news(int what, Tribe.Person p);
 
+        /** Is this phone next to ours, on the same Wi-Fi or within reach of Bluetooth? Nobody can be there from far away. */
+        boolean near(long device);
+
         /** Is there a connection that costs nothing, good enough for a video? */
         boolean roomy();
 
@@ -61,9 +64,10 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14;
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, WORDS = 15, PROVE = 16, PROOF = 17;
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
+    static final int GUESSES = 5;
     private static final long LATE = 5 * 60_000;
 
     final Peers peers;
@@ -103,6 +107,13 @@ final class Hearth {
     private final Map<String, long[]> tickets = new HashMap<>();      // {person or 0, until}
     private final Map<Long, Tribe.Person> knocking = new LinkedHashMap<>(); // scanned a QR, and wait for an admin to say who it is
     private final Set<Long> newcomers = new HashSet<>();                     // of those, who came with a QR for somebody new
+    private final Set<Long> proven = new HashSet<>();                        // of those, who has typed their words
+    private final Map<Long, List<String>> wrong = new HashMap<>();           // and who has typed others
+    private final Map<Integer, byte[]> words = new java.util.TreeMap<>();              // what came out of each person's words, and since when: see Words
+    private final Set<Long> toldWords = new HashSet<>(), toldProof = new HashSet<>();
+    private int[] wanted;                                                    // at the door: {who we say we are, do they know our words, wrong tries}
+    private long wantedAt;
+    private byte[] typed;
     private final Set<Long> greeting = new HashSet<>();
     private final Map<Long, byte[]> got = new HashMap<>();
     private final Map<Long, Long> toldTribe = new HashMap<>();
@@ -141,6 +152,8 @@ final class Hearth {
         for (String n : voices.oldest()) strange.add(n);
         strange.removeIf(story::knows);
         waiting(disk.load("knocking"));
+        byte[] kept = disk.load("words");
+        for (ByteBuffer b = ByteBuffer.wrap(kept == null ? new byte[0] : kept); b.hasRemaining(); ) words.put(b.getInt(), read(b, new byte[40]));
         byte[] saved = disk.load("tribe");
         if (saved != null) recall(saved);
         else if (inviter == peers.me) { // we light the fire
@@ -860,7 +873,7 @@ final class Hearth {
         if (late && ring.stream().noneMatch(key::same)) return;
         if (late && p.type != Packet.HELLO && p.type != Packet.KEY && p.type != Packet.NOTE && p.type != Packet.DIRECT && p.type != Packet.GOT) return;
         // Strangers are ignored, except the admin who invited us, or somebody new at the door we have opened.
-        if (who == null && !(me == 0 && p.member == inviter) && !(late && key.epoch == 0 && inviting())) {
+        if (who == null && !(me == 0 && p.member == inviter) && !(late && key.epoch == 0 && (inviting() || knocking.containsKey(p.member)))) {
             if (p.type == Packet.NOTE) keepMail(Note.unpack(p.audio), now, late);
             if (p.type == Packet.GOT) arrived(p.audio);
             if (p.type == Packet.HELLO) for (Note n : mail.all()) // a phone that was replaced still has to hear that it is over
@@ -988,6 +1001,8 @@ final class Hearth {
         Tribe.Person p = tribe.byDevice(device);
         if (p == null || closed) return;
         tellApproval(device);
+        tellWords(device);
+        if (typed != null && device != inviter && toldProof.add(device)) post(device, inside(PROOF, proof(typed, peers.me, device)), 0, false);
         // A withdrawal can outlive both the original and the envelope carrying it.
         if (!story.markers.isEmpty()) {
             Set<Long> pending = new HashSet<>();
@@ -1147,6 +1162,17 @@ final class Hearth {
         ByteBuffer b = ByteBuffer.wrap(raw);
         int kind = b.get();
         if (kind == CLAIM) letIn(n.from, b);
+        else if (kind == PROOF && !closed) return proof(n.from, from, read(b, new byte[32]));
+        else if (kind == PROVE) {
+            if (me != 0 || n.from != inviter) return true;
+            int before = wanted == null ? 0 : wanted[2];
+            wanted = new int[]{b.getInt(), b.get(), b.get()};
+            wantedAt = world.now();
+            if (wanted[2] > before) typed = null; // those were not the ones
+            else if (typed != null) type(typed); // it got lost
+            world.changed();
+            world.later(world::changed, 15_500); // perhaps nobody asks any more
+        }
         else if (kind == TRIBE && boss) {
             byte[] list = new byte[b.remaining()];
             b.get(list);
@@ -1182,6 +1208,7 @@ final class Hearth {
             if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
         }
         else if (kind == SEAL) return sealed(from, b);
+        else if (kind == WORDS) hearWords(from, b);
         else if (kind == UPDATE && from != null && from.admin) {
             byte[] hash = new byte[32];
             Approval a = new Approval(b.getInt(), hex(read(b, hash)));
@@ -1230,7 +1257,11 @@ final class Hearth {
             tell(device);
             return;
         }
-        if (knocking.containsKey(device) || !inviting()) return;
+        if (knocking.containsKey(device)) {
+            if (!sure(device)) askProof(device);
+            return;
+        }
+        if (!inviting()) return;
         for (Keys k : ring) if (Arrays.equals(k.ticket, t) && k.epoch == 0) k.until = world.now() + Keys.DAY; // time to come in
         long[] good = tickets.remove(hex(t)); // it works once
         if (good == null) return;
@@ -1256,7 +1287,128 @@ final class Hearth {
     synchronized List<Tribe.Person> knocking() {
         if (knocking.values().removeIf(p -> world.now() - p.seen > Keys.DAY || !admin())) saveKnocking();
         newcomers.retainAll(knocking.keySet());
+        proven.retainAll(knocking.keySet());
         return new ArrayList<>(knocking.values());
+    }
+
+    // ---------------------------------------------------------------- is it really them?
+
+    /**
+     * A voice, a face or a photo of a QR can be forged from far away. So whoever wants to come in has to be next to us,
+     * or type the four words that only they know.
+     */
+    synchronized boolean sure(long device) {
+        return proven.contains(device) || world.near(device);
+    }
+
+    synchronized boolean proven(long device) {
+        return proven.contains(device);
+    }
+
+    /** Could this phone come in from far away, with its words? */
+    synchronized boolean hasWords(long device) {
+        Tribe.Person k = knocking.get(device);
+        return k != null && !newcomers.contains(device) && words.containsKey(k.id);
+    }
+
+    private void askProof(long device) {
+        List<String> bad = wrong.get(device);
+        hand(device, inside(PROVE, ByteBuffer.allocate(6).putInt(knocking.get(device).id).put((byte) (hasWords(device) ? 1 : 0))
+                .put((byte) (bad == null ? 0 : bad.size())).array()));
+    }
+
+    /** Bound to both phones: what a cheat gets somebody to type at their door does not open ours. */
+    static byte[] proof(byte[] key, long from, long to) {
+        return Keys.hmac(key, ByteBuffer.allocate(22).put("proof".getBytes(UTF_8)).put((byte) 1).putLong(from).putLong(to).array());
+    }
+
+    private boolean proves(int person, long device, byte[] p) {
+        byte[] w = words.get(person);
+        return w != null && java.security.MessageDigest.isEqual(p, proof(Arrays.copyOfRange(w, 8, 40), device, peers.me));
+    }
+
+    /** False if we do not know yet who this is. */
+    private boolean proof(long device, Tribe.Person from, byte[] p) {
+        if (from != null) { // already in: this saves us the question "is it really them?"
+            if (doubts.contains(from.id) && proves(from.id, device, p)) confirm(from.id, true);
+            return true;
+        }
+        Tribe.Person k = knocking.get(device);
+        if (k == null) return false;
+        if (!hasWords(device) || proven.contains(device)) return true;
+        if (proves(k.id, device, p)) {
+            proven.add(device);
+            world.news(KNOCK, k);
+        } else {
+            List<String> bad = wrong.computeIfAbsent(device, x -> new ArrayList<>());
+            if (!bad.contains(hex(p))) bad.add(hex(p)); // the same one may come over several roads
+            askProof(device);
+            if (bad.size() >= GUESSES) { // guessing: this QR is worth nothing now
+                forgetKnock(device);
+                saveKnocking();
+            }
+        }
+        world.changed();
+        return true;
+    }
+
+    private Tribe.Person forgetKnock(long device) {
+        proven.remove(device);
+        wrong.remove(device);
+        newcomers.remove(device);
+        return knocking.remove(device);
+    }
+
+    /** At the door: {who we say we are, 1 if our words would do, wrong tries}. Null if nobody asks. */
+    synchronized int[] wanted() {
+        return me != 0 || wanted == null || typed != null || world.now() - wantedAt > 15_000 && wanted[2] < GUESSES ? null : wanted.clone();
+    }
+
+    /** What the person has typed at the door, already calculated. */
+    synchronized void type(byte[] key) {
+        typed = key;
+        world.changed();
+        hand(inviter, inside(PROOF, proof(key, peers.me, inviter)));
+    }
+
+    /** Has this person got words that the family knows? */
+    synchronized boolean hasWords() {
+        return words.containsKey(me);
+    }
+
+    /** Our own new words, already calculated. */
+    synchronized void words(byte[] key) {
+        if (me == 0 || closed) return;
+        words.put(me, ByteBuffer.allocate(40).putLong(world.now()).put(key).array());
+        saveWords();
+        toldWords.clear();
+        for (Tribe.Person o : others()) tellWords(o.device);
+    }
+
+    private void saveWords() {
+        ByteBuffer b = ByteBuffer.allocate(44 * words.size());
+        for (Map.Entry<Integer, byte[]> e : words.entrySet()) b.putInt(e.getKey()).put(e.getValue());
+        disk.save("words", b.array());
+    }
+
+    private void tellWords(long device) {
+        if (words.containsKey(me) && peers.ready(device) && toldWords.add(device)) sendWords(device, me);
+    }
+
+    private void sendWords(long device, int person) {
+        post(device, inside(WORDS, ByteBuffer.allocate(44).putInt(person).put(words.get(person)).array()), 0, false);
+    }
+
+    /** Each one speaks for their own. Only somebody who has come back is told theirs, by an admin. */
+    private void hearWords(Tribe.Person from, ByteBuffer b) {
+        int person = b.getInt();
+        byte[] w = read(b, new byte[40]), old = words.get(person);
+        if (person == me ? old != null || !from.admin : person != from.id) return;
+        long when = ByteBuffer.wrap(w).getLong();
+        if (when > world.now() + Keys.SKEW || old != null && ByteBuffer.wrap(old).getLong() >= when) return;
+        words.put(person, w);
+        saveWords();
+        world.changed();
     }
 
     /** The question must survive a restart: the QR worked once, and does not work again. */
@@ -1282,8 +1434,9 @@ final class Hearth {
 
     /** "Yes, it is them": in they come, with their name, or their place back. Until then they have nothing. */
     synchronized void letIn(long device, boolean yes) {
-        Tribe.Person k = knocking.remove(device);
-        boolean newcomer = newcomers.remove(device);
+        if (yes && !sure(device)) return; // not even in a hurry
+        boolean newcomer = newcomers.contains(device);
+        Tribe.Person k = forgetKnock(device);
         saveKnocking();
         world.changed();
         if (!yes || k == null || !admin() || world.now() - k.seen > Keys.DAY) return;
@@ -1299,6 +1452,7 @@ final class Hearth {
         }
         p.seen = world.now();
         decide(p);
+        if (words.containsKey(p.id)) sendWords(device, p.id);
     }
 
     /** A message for us. */

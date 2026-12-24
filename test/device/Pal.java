@@ -62,6 +62,11 @@ final class Pal implements Hearth.World {
         lan = new Lan(this::hear);
     }
 
+    void leaves() {
+        lan.close();
+        lan = null;
+    }
+
     void close() {
         relay.close();
         if (lan != null) lan.close();
@@ -137,6 +142,13 @@ final class Pal implements Hearth.World {
         news.add(what + " " + p.name);
         long device = p.device;
         if (what == Hearth.KNOCK) work.schedule(() -> h.letIn(device, true), 1, TimeUnit.SECONDS); // the admin looks up, and taps
+    }
+
+    boolean near = true;     // does it take the others to be next to it?
+
+    @Override
+    public boolean near(long device) {
+        return near;
     }
 
     @Override

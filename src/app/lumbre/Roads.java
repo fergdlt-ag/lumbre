@@ -22,6 +22,7 @@ final class Roads {
     /** Something genuine came from this phone. True if that changes what "of" says. */
     synchronized boolean heard(long device, int road, long now) {
         int was = of(device, now);
+        boolean here = near(device, now);
         if (traces.size() > 200) traces.clear();
         Trace t = traces.computeIfAbsent(device, x -> new Trace());
         if (now - t.last > PAUSE) {
@@ -30,7 +31,14 @@ final class Roads {
         }
         t.last = now;
         for (int i = 0; i < ALL.length; i++) if (ALL[i] == road) t.heard[i] = now;
-        return of(device, now) != was;
+        return of(device, now) != was || near(device, now) != here;
+    }
+
+    /** Has it reached us a moment ago without going through the internet? */
+    synchronized boolean near(long device, long now) {
+        Trace t = traces.get(device);
+        for (int i = 0; t != null && i < ALL.length; i++) if (ALL[i] != NET && t.heard[i] > 0 && now - t.heard[i] < 2 * 60_000) return true;
+        return false;
     }
 
     /** The roads that work, added up. */

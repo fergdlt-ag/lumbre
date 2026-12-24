@@ -201,9 +201,23 @@
     <string name="move_bad">Ese servidor no contesta. No ha cambiado nada.</string>
     <string name="knock">%1$s quiere entrar</string>
     <string name="knock_back">Un móvil nuevo para %1$s</string>
-    <string name="knock_help">¿Es la persona que tienes delante? Si en su pantalla salen números, tienen que ser estos:\n\n%1$s\n\nCualquiera con una foto del QR podría estar pidiéndolo.</string>
+    <string name="knock_help">Si en su pantalla salen números, tienen que ser estos:\n\n%1$s\n\nCualquiera con una foto del QR podría estar pidiéndolo.</string>
     <string name="let_in">Sí, que entre</string>
     <string name="keep_out">No</string>
     <string name="entering_code">Enseña estos números a quien te deja entrar:\n\n%1$s</string>
     <string name="unsure">Sin confirmar</string>
+    <string name="words">Mis cuatro palabras</string>
+    <string name="words_help">Estas cuatro palabras son solo para ti. Con ellas puedes volver desde cualquier móvil si pierdes el tuyo o te lo roban.\n\nApúntalas en papel o apréndetelas, y no las guardes en el móvil.\n\nNo se las digas a nadie, tampoco a tu familia ni por teléfono. Solo se escriben en Lumbre, en tu propio móvil. Si creas otras, estas dejan de valer.</string>
+    <string name="words_ok">Ya las tengo</string>
+    <string name="words_done">Hecho. La familia ya puede saber que eres tú.</string>
+    <string name="words_four">Cuatro palabras, separadas por espacios</string>
+    <string name="words_wrong">Esas no eran las palabras. Prueba otra vez.</string>
+    <string name="words_over">Esas no eran las palabras. Pide otro QR, o ve junto a quien te invita.</string>
+    <string name="door">¿Eres tú de verdad?</string>
+    <string name="door_words">No estás junto al móvil que te invitó. Escribe tus cuatro palabras.\n\nSi no las recuerdas, ve allí: con los dos móviles en el mismo wifi, o con Bluetooth en los dos, no hacen falta.</string>
+    <string name="door_far">Tienes que estar junto al móvil que te invitó. Conectad los dos al mismo wifi, o usad Bluetooth en los dos.</string>
+    <string name="use_blue">Usar Bluetooth</string>
+    <string name="knock_words">%1$s no está junto a ti y todavía no ha escrito sus cuatro palabras. Espera a que lo haga, o quedad en persona.\n\nNo te fíes de una voz ni de una videollamada: se pueden falsificar. No le pidas las palabras.</string>
+    <string name="knock_far">%1$s tiene que estar junto a ti para entrar. Conectad los dos móviles al mismo wifi, o usad Bluetooth en los dos.\n\nNo te fíes de una voz ni de una videollamada: se pueden falsificar.</string>
+    <string name="knock_proven">Las cuatro palabras son correctas.</string>
 </resources>

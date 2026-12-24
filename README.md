@@ -7,8 +7,8 @@ No accounts, no phone numbers, no ads, no libraries, no cloud. About 7,000 lines
 
 1. Install the APK on each phone (Android 8 or newer).
 2. On the first phone: **Start a new family**, a name, an animal. Then **Invite**.
-3. On the next phone: **Scan my family's QR**, a name, an animal. The admin's phone asks whether it is really that person, and shows
-   numbers that the new phone shows too. The admin says yes, and that is all.
+3. On the next phone: **Scan my family's QR**, a name, an animal. Both phones have to be together, on the same
+   Wi-Fi or with Bluetooth on both. The admin's phone shows numbers that the new phone shows too. The admin says yes, and that is all.
 4. Hold the red button to talk. Let go when you finish.
 
 **At rest by default.** Lumbre stays silent and only tells you when somebody speaks or writes. Tap the small loudspeaker
@@ -32,6 +32,11 @@ Meanwhile a yellow button says how many messages are missing, and lets you try a
 and shows you a QR. You are yourself again, with your name, your animal and your conversations, and the old phone falls silent.
 What you shared with the admin comes back at once. For the rest, each relative is asked "is it really her?" and taps yes.
 Have two admins, so that one can help the other.
+
+**Four words.** A voice or a face on a call can be forged, so nobody comes in from far away on somebody's word alone. Lumbre gives each person four words
+(**More > My four words**). Keep them on paper or in your head, not in the phone. If your phone is stolen on a trip, take any other, scan
+the QR that an admin sends you, type your words, and you are back at once, and nobody else is asked whether it is you.
+Without them, meet an admin. Nobody ever needs to hear your words: whoever asks for them is a cheat.
 
 ### Without internet
 
@@ -66,7 +71,8 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
 | Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
 | Around it all | A family key that moves forward every day and cannot be turned back, and is replaced whenever a phone is removed or changed. AES-256-GCM |
-| The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing, and nobody who scans it comes in, or gets a history back, until the admin says it is them |
+| The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing, and nobody who scans it comes in, or gets a history back, until the admin says it is them. They have to be next to the admin, or know their four words |
+| The four words | By chance, one in 68 thousand million, and five tries for each QR. The family's phones keep the outcome of a slow calculation, not the words. What is typed at one door opens no other |
 | Receipts | Only the phone that opened an envelope can prove that it arrived |
 | Who is who | Only admins decide, and every phone checks it for itself |
 | Traffic analysis | All packets have the same size, except pieces of photos and videos. The voice codec has a constant rate. The meeting point changes daily |
@@ -75,6 +81,8 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 What it does **not** protect against:
 
 - **An unlocked phone.** Whoever holds it can read everything on it. An admin can cut it off, but not erase it from afar.
+- **Somebody who gets your four words out of you.** They still need an admin to show them a QR. An admin who still has version 1.25 or older lets people in
+  from far away. A cheat inside your home's Wi-Fi counts as near: look at the numbers.
 - **A dishonest admin.** They could take over somebody's place. Everybody is told, and private conversations do not move until the
   other person says yes. But new messages do go to the new phone: if in doubt, ask in person.
 - **A relative returning your history** could, with a modified app, alter what others said in it. So what somebody else hands back says

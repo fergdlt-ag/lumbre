@@ -452,6 +452,18 @@ public final class Radio extends Service implements Hearth.World {
         openBlue();
     }
 
+    /** Bluetooth for a few minutes, so that two phones can tell that they are together. */
+    void meet() {
+        reach.meet(SystemClock.elapsedRealtime());
+        openBlue();
+        main.postDelayed(this::look, Reach.TRY + 1000);
+    }
+
+    @Override
+    public boolean near(long device) {
+        return roads.near(device, now());
+    }
+
     /** Something of ours went out. If somebody does not get it, they may be near and without coverage. */
     void wrote() {
         main.postDelayed(() -> {
