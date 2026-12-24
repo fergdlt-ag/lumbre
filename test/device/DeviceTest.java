@@ -122,6 +122,13 @@ public final class DeviceTest extends Instrumentation {
             until("Ben is in, and knows Luna", () -> ben.h.others().size() == 2 && luna.h.others().size() == 2 && ben.h.peers.ready(luna.h.peers.me));
             ben.leaves();
             luna.leaves();
+            java.lang.reflect.Field roads = Radio.class.getDeclaredField("roads"), traces = Roads.class.getDeclaredField("traces");
+            roads.setAccessible(true);
+            traces.setAccessible(true);
+            Object all = roads.get(radio());
+            synchronized (all) {
+                ((java.util.Map<?, ?>) traces.get(all)).clear(); // these never pause, as real phones do, and so would seem to be here for half an hour
+            }
         });
     }
 
@@ -611,30 +618,33 @@ public final class DeviceTest extends Instrumentation {
             luna.lan.close();
             luna.lan = null;
             network("disable");
-            until("Android says there is no network", 60, () -> !radio().linked);
-            Thread.sleep(3000);
-            boolean able = Build.VERSION.SDK_INT >= 29;
-            if (able) { // it asks once by itself
-                sees(R.string.no_cover);
-                click(R.string.reach_no);
-            }
-            int calls = broker.calls;
-            chat();
-            type(R.string.write, "sin cobertura");
-            click(R.string.send);
-            if (able) { // and once more when it matters
-                sees(R.string.no_cover);
-                click(R.string.reach_always);
-                until("Lumbre looks by itself", () -> radio().mode() == Reach.AUTO && (radio().blueOn() || radio().blocked()));
+            try {
+                until("Android says there is no network", 60, () -> !radio().linked);
                 Thread.sleep(3000);
-                open(); // Android may be asking about Bluetooth
+                boolean able = Build.VERSION.SDK_INT >= 29;
+                if (able) { // it asks once by itself
+                    sees(R.string.no_cover);
+                    click(R.string.reach_no);
+                }
+                int calls = broker.calls;
                 chat();
+                type(R.string.write, "sin cobertura");
+                click(R.string.send);
+                if (able) { // and once more when it matters
+                    sees(R.string.no_cover);
+                    click(R.string.reach_always);
+                    until("Lumbre looks by itself", () -> radio().mode() == Reach.AUTO && (radio().blueOn() || radio().blocked()));
+                    Thread.sleep(3000);
+                    open(); // Android may be asking about Bluetooth
+                    chat();
+                }
+                sees(app.getString(R.string.waiting, ""));
+                Thread.sleep(15_000);
+                check(broker.calls == calls, "it does not even try");
+                check(find(app.getString(R.string.no_cover)) == null, "and no more questions");
+            } finally {
+                network("enable"); // or everything after this would fail too
             }
-            sees(app.getString(R.string.waiting, ""));
-            Thread.sleep(15_000);
-            check(broker.calls == calls, "it does not even try");
-            check(find(app.getString(R.string.no_cover)) == null, "and no more questions");
-            network("enable");
             until("it goes by itself when there is coverage", 120, () -> luna.texts().contains("sin cobertura"));
         });
         test("bluetooth-choice", () -> {
