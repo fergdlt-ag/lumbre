@@ -488,12 +488,20 @@ public final class DeviceTest extends Instrumentation {
             sees(app.getString(R.string.outing_help).split("\n")[0]);
             click(app.getString(android.R.string.cancel));
             type(R.string.where_to, "Al monte");
+            StringBuilder gpx = new StringBuilder("<gpx><trk><name>Otro</name><trkseg>");
+            for (int n = 0; n <= 80; n++) gpx.append("<trkpt lat='").append(40.85 + n / 2000.).append("' lon='").append(-3.95 + n / 3000.).append("'><ele>").append(1800 + Math.round(600 * Math.sin(n / 80. * Math.PI) + 40 * Math.sin(n / 4.))).append("</ele></trkpt>");
+            File file = new File(app.getCacheDir(), "way.gpx");
+            Files.write(file.toPath(), gpx.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8"));
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
+            until("the route is on the map", () -> find(root(), "5.0 km", 1) != null);
+            file.delete();
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);
             click(R.string.set_off);
             until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
             Item trip = luna.latest(Item.OUTING);
-            until("to which place", () -> luna.h.walk(trip).goal != null && luna.h.walk(trip).goal[0] == 40_850_000);
+            until("to which place", () -> luna.h.walk(trip).goal != null && luna.h.walk(trip).goal[0] > 40_860_000);
+            until("and by which way", () -> luna.h.walk(trip).plan != null && luna.h.walk(trip).plan.steep());
             until("and where we are", () -> {
                 android.location.Location l = new android.location.Location("gps");
                 l.setLatitude(40.85);
@@ -509,6 +517,9 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
             wait("Al monte", 2);
+            until("the mountain is over the conversation", () -> find(root(), "of 5.0 km", 1) != null);
+            click("✕");
+            until("until we put it away", () -> find(root(), "of 5.0 km", 1) == null);
             until("the map is in the bubble", () -> {
                 Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
                 int seen = 0;
@@ -517,6 +528,10 @@ public final class DeviceTest extends Instrumentation {
             });
             clickStart("Al monte");
             sees(R.string.on_map);
+            click(R.string.strip_on);
+            back();
+            until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
+            clickStart("Al monte");
             click(R.string.im_back);
             until("Luna knows that we are back", () -> luna.h.walk(trip).over && radio().hearth.outing() == null);
             sees(app.getString(R.string.back_since, "").trim());

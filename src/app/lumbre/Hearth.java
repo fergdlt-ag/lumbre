@@ -67,7 +67,7 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, TRACK = 19; // 15 and 17 were the four words of versions 1.26 to 1.29
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, TRACK = 19, PLAN = 20; // 15 and 17 were the four words of versions 1.26 to 1.29
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
@@ -757,6 +757,7 @@ final class Hearth {
             post(p.device, i.pack(), i.id, false);
             tellSeal(p.device, i);
             if (i.kind == Item.OUTING) for (int n = 0; n < route(i).pages(); n++) tellRoute(p.device, i, n);
+            if (i.kind == Item.OUTING && route(i).plan != null) for (byte[] s : route(i).sheets) post(p.device, inside(PLAN, ByteBuffer.allocate(8 + Plan.SIZE).putLong(i.id).put(s).array()), 0, false);
             i.sent.add(id);
             story.touch(i);
         }
@@ -1254,7 +1255,7 @@ final class Hearth {
             if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
         }
         else if (kind == SEAL) return sealed(from, b);
-        else if (kind == TRACK) return walks(from, b);
+        else if (kind == TRACK || kind == PLAN) return walks(from, b, kind == PLAN);
         else if (kind == UPDATE && from != null && from.admin) {
             byte[] hash = new byte[32];
             Approval a = new Approval(b.getInt(), hex(read(b, hash)));
@@ -1868,12 +1869,19 @@ final class Hearth {
         return null;
     }
 
-    /** Null if we are already on one. */
-    synchronized Item go(String place, long due, Set<Integer> to) {
-        return go(place, due, to, null, null);
+    /** The newest outing of this conversation that has a plan with heights and is still going on, or null. */
+    synchronized Item climbing(long circle) {
+        Item out = null;
+        for (Item i : outings()) if (i.circle() == circle && route(i).plan != null && route(i).plan.steep()) out = i;
+        return out;
     }
 
-    synchronized Item go(String place, long due, Set<Integer> to, int[] goal, int[] end) {
+    /** Null if we are already on one. */
+    synchronized Item go(String place, long due, Set<Integer> to) {
+        return go(place, due, to, null, null, null);
+    }
+
+    synchronized Item go(String place, long due, Set<Integer> to, int[] goal, int[] end, Plan plan) {
         if (me == 0 || closed || outing() != null) return null;
         Item i = item(Item.OUTING, to);
         if (!Route.sane(i.time, due)) return null;
@@ -1884,6 +1892,7 @@ final class Hearth {
         r.told = i.time;
         r.goal = goal;
         r.end = end;
+        r.plan(plan);
         walked.add(i);
         story.add(i);
         deliver(i);
@@ -1929,14 +1938,14 @@ final class Hearth {
     }
 
     /** False if we do not know the message yet: this envelope waits for it. */
-    private boolean walks(Tribe.Person from, ByteBuffer b) {
+    private boolean walks(Tribe.Person from, ByteBuffer b, boolean plan) {
         Item i = story.get(b.getLong());
         if (i == null) return false;
         // Only their own phone says where they are, and not one that came later and nobody here knows.
         if (i.kind != Item.OUTING || i.author != from.id || unproven.contains(from.device) && !i.guest) return true;
         Route r = route(i);
         boolean before = r.over;
-        if (!r.hear(b, world.now())) return true;
+        if (plan ? !r.sheet(read(b, new byte[Plan.SIZE])) : !r.hear(b, world.now())) return true;
         walked.add(i);
         keep();
         if (r.over && !before) world.back(i);

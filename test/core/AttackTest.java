@@ -540,6 +540,10 @@ final class AttackTest {
         pass(60_000);
         Route r = ben.h.walk(item(ben, trip.id));
         check(r.points.size() == 1 && !r.over, "not even an admin says where somebody is, or that they are safe");
+        byte[] sheet = java.nio.ByteBuffer.allocate(8 + Plan.SIZE).putLong(trip.id).put((byte) Plan.SHEETS).put((byte) 3).put((byte) Plan.SHEET).put(new byte[200]).array();
+        tell(ben, forged(Packet.DIRECT, ana, envelope(ana, ben, inside(20, sheet)).pack()));
+        pass(60_000);
+        check(ben.h.walk(item(ben, trip.id)).pack()[33] == 0, "nor where they want to go");
         tell(ben, forged(Packet.DIRECT, clara, envelope(clara, ben, inside(19, page)).pack()));
         pass(60_000);
         check(ben.h.walk(item(ben, trip.id)).over, "their own phone does");

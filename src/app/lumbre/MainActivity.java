@@ -218,6 +218,8 @@ public final class MainActivity extends Activity {
         swap = () -> { };
         hears = says = note = null;
         faces = null;
+        strip = null;
+        planned = null;
         around = "";
         closeScan();
         if (camera != null) camera.close();
@@ -1249,6 +1251,10 @@ public final class MainActivity extends Activity {
         row.setOnScrollChangeListener((v, x, y, a, b) -> along = x);
         top.addView(row, new LinearLayout.LayoutParams(0, WRAP, 1));
         root.addView(top);
+        strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.setVisibility(View.GONE);
+        root.addView(strip, wide(4));
         note = words(R.string.unlinked, 15, false);
         note.setPadding(dp(8), dp(4), dp(8), 0);
         root.addView(note);
@@ -1473,6 +1479,7 @@ public final class MainActivity extends Activity {
             Keys k = Keys.fromBytes(raw);
             return k != null ? () -> scanned(k) : () -> tell(Keys.ours(raw) ? R.string.scan_old : R.string.scan_none);
         });
+        if (code == 4) open(u);
         if (code != 1) return;
         String kind = String.valueOf(getContentResolver().getType(u));
         away(() -> {
@@ -1692,11 +1699,12 @@ public final class MainActivity extends Activity {
             h.read(circle);
             if (h.fresh() == 0) getSystemService(android.app.NotificationManager.class).cancel(2);
         }
+        drawStrip(h);
         List<Item> all = h.circle(circle, search);
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(i.guest).append(!mineHeld(h, i)).append(h.missing(i)).append(i.media() ? h.progress(i) : 0).append(i.kind == Item.OUTING ? standing(h.walk(i)) + h.walk(i).points.size() : "");
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(i.guest).append(!mineHeld(h, i)).append(h.missing(i)).append(i.media() ? h.progress(i) : 0).append(i.kind == Item.OUTING ? standing(h.walk(i)) + h.walk(i).points.size() + (h.walk(i).plan != null) : "");
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -1805,6 +1813,79 @@ public final class MainActivity extends Activity {
 
     private int[] goal, end; // of the outing that we are planning
     private boolean ending;  // the next tap on the map says where we end
+    private Plan plan;       // from a GPX file
+    private java.util.function.Consumer<Plan> planned; // the screen that waits for it
+
+    /** A GPX file: from Wikiloc, from a watch, from a friend. */
+    private void open(Uri file) {
+        new Thread(() -> {
+            Plan p = null;
+            try (java.io.InputStream in = getContentResolver().openInputStream(file)) {
+                p = Plan.read(new java.io.BufferedInputStream(in));
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("lumbre", "gpx", e);
+            }
+            Plan read = p;
+            runOnUiThread(() -> {
+                if (read == null) tell(R.string.gpx_bad);
+                else if (planned != null) planned.accept(read);
+            });
+        }, "gpx").start();
+    }
+
+    private LinearLayout strip; // over the conversation: the mountain, while somebody is on it
+    private String stripped = "";
+
+    private void drawStrip(Hearth h) {
+        if (strip == null) return;
+        Item i = h.climbing(circle);
+        if (i == null || prefs.getLong("unstrip", 0) == i.id) {
+            strip.setVisibility(View.GONE);
+            stripped = "";
+            return;
+        }
+        Route r = h.walk(i);
+        String now = i.id + " " + r.points.size() + " " + r.due;
+        if (strip.getChildCount() > 0 && stripped.equals(now)) return;
+        stripped = now;
+        strip.removeAllViews();
+        strip.setVisibility(View.VISIBLE);
+        strip.setBackground(round(0xD917384A, 16));
+        strip.setPadding(dp(10), dp(4), dp(4), dp(6));
+        int at = r.plan.at(r.points.values());
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView text = small(R.string.outing), shut = small(R.string.outing);
+        text.setText(Radio.on.called(i.author) + "  \u00b7  " + progress(r.plan, at));
+        text.setGravity(Gravity.START);
+        text.setSingleLine();
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        shut.setText("\u2715");
+        shut.setTextSize(18);
+        shut.setGravity(Gravity.CENTER);
+        shut.setContentDescription(getString(R.string.strip_off));
+        shut.setOnClickListener(v -> {
+            prefs.edit().putLong("unstrip", i.id).apply();
+            drawStrip(h);
+        });
+        line.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
+        line.addView(shut, new LinearLayout.LayoutParams(dp(44), dp(32)));
+        strip.addView(line);
+        ProfileView hill = new ProfileView(this);
+        hill.show(r.plan, at);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(FILL, dp(58));
+        size.setMargins(0, 0, dp(6), 0);
+        strip.addView(hill, size);
+        strip.setOnClickListener(v -> map(i));
+    }
+
+    private String progress(Plan p, int at) {
+        java.text.NumberFormat km = java.text.NumberFormat.getInstance();
+        km.setMaximumFractionDigits(1);
+        km.setMinimumFractionDigits(1);
+        String all = km.format(p.far[Plan.COUNT - 1] / 1000);
+        return at < 0 ? getString(R.string.climb_all, all, p.climb(0)) : getString(R.string.climb_left, km.format(p.far[at] / 1000), all, p.climb(at));
+    }
 
     private void plan() {
         Set<Integer> to = new TreeSet<>(chosen);
@@ -1812,6 +1893,7 @@ public final class MainActivity extends Activity {
         chosen.addAll(to);
         viewing = returnChat = true;
         goal = end = null;
+        plan = null;
         ending = false;
         java.util.Calendar back = java.util.Calendar.getInstance();
         back.add(java.util.Calendar.HOUR_OF_DAY, 4);
@@ -1855,20 +1937,46 @@ public final class MainActivity extends Activity {
             else goal = new int[]{lat, lon};
             mark.run();
         };
-        which.addView(there, new LinearLayout.LayoutParams(0, WRAP, 1));
-        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, WRAP, 1);
+        which.addView(there, new LinearLayout.LayoutParams(0, FILL, 1));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, FILL, 1);
         second.setMargins(dp(8), 0, 0, 0);
         which.addView(here, second);
+        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, FILL, 1);
+        third.setMargins(dp(8), 0, 0, 0);
+        Button file = button(R.string.gpx, false, v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 4));
+        which.addView(file, third);
+        which.setBaselineAligned(false); // all three as high as the highest
+        for (Button b : new Button[]{there, here, file}) b.setTextSize(15);
         root.addView(which, wide(8));
         TextView hint = words(R.string.pick_place, 14, false);
         root.addView(hint, wide(4));
+        ProfileView hill = new ProfileView(this);
+        hill.setVisibility(View.GONE);
+        root.addView(hill, new LinearLayout.LayoutParams(FILL, dp(64)));
         LinearLayout.LayoutParams all = new LinearLayout.LayoutParams(FILL, 0, 1);
         all.setMargins(0, dp(6), 0, 0);
         root.addView(map, all);
 
+        boolean[] taken = {false}; // the words are chosen, not written: nothing to look for
+        java.util.function.Consumer<String> named = name -> {
+            taken[0] = true;
+            place.setText(name);
+            taken[0] = false;
+        };
+        planned = p -> {
+            plan = p;
+            goal = p.points[p.steep() ? p.top() : Plan.COUNT - 1];
+            end = p.points[Plan.COUNT - 1];
+            map.whole(p);
+            mark.run();
+            hill.setVisibility(p.steep() ? View.VISIBLE : View.GONE);
+            hill.show(p, -1);
+            found.removeAllViews();
+            hint.setText(p.steep() ? progress(p, -1) : getString(R.string.gpx_flat));
+            if (place.getText().toString().trim().isEmpty() && !p.name.isEmpty()) named.accept(p.name);
+        };
         int[] near = near();
         if (near != null) map.go(near[0] / 1e6, near[1] / 1e6, 12);
-        boolean[] taken = {false}; // the words came from the list: nothing to look for
         Runnable[] look = {null};
         place.addTextChangedListener(watch(words -> {
             if (look[0] != null) place.removeCallbacks(look[0]);
@@ -1892,9 +2000,7 @@ public final class MainActivity extends Activity {
                         row.setPadding(dp(16), dp(10), dp(16), dp(10));
                         row.setText("📍  " + p.name + (p.where.isEmpty() ? "" : "  ·  " + p.where));
                         row.setOnClickListener(v -> {
-                            taken[0] = true;
-                            place.setText(p.name);
-                            taken[0] = false;
+                            named.accept(p.name);
                             place.clearFocus();
                             getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(place.getWindowToken(), 0);
                             goal = new int[]{p.lat, p.lon};
@@ -1921,10 +2027,11 @@ public final class MainActivity extends Activity {
         go.setMargins(dp(8), 0, 0, 0);
         foot.addView(button(R.string.set_off, true, v -> new AlertDialog.Builder(this).setTitle(recipients()).setMessage(R.string.outing_help)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.set_off, (d, w) -> {
-                    if (Radio.on == null || Radio.on.hearth.go(place.getText().toString(), back.getTimeInMillis(), to, goal, end) == null) return;
+                    if (Radio.on == null || Radio.on.hearth.go(place.getText().toString(), back.getTimeInMillis(), to, goal, end, plan) == null) return;
                     Radio.walk(this);
                     java.util.List<int[]> places = new java.util.ArrayList<>();
                     for (int[] p : new int[][]{near(), goal, end}) if (p != null) places.add(p);
+                    if (plan != null) places.addAll(java.util.Arrays.asList(plan.points));
                     Tiles.of(this).keep(Globe.around(places, 1500, 300));
                     messages(to);
                     sent();
@@ -1960,7 +2067,7 @@ public final class MainActivity extends Activity {
     private void route(LinearLayout bubble, TextView text, Hearth h, Item i) {
         Route r = h.walk(i);
         String name = i.text.isEmpty() ? getString(R.string.outing) : i.text;
-        if (!r.points.isEmpty() || r.goal != null) {
+        if (!r.points.isEmpty() || r.goal != null || r.plan != null) {
             MapView map = new MapView(this, true);
             map.show(r);
             bubble.addView(map, 0, new LinearLayout.LayoutParams(dp(240), dp(170)));
@@ -1988,6 +2095,14 @@ public final class MainActivity extends Activity {
         title.setText(r.called(i.author) + (i.text.isEmpty() ? "" : ": " + i.text));
         root.addView(title);
         root.addView(how, wide(4));
+        ProfileView hill = new ProfileView(this);
+        TextView left = words(R.string.outing, 15, false);
+        root.addView(left, wide(4));
+        root.addView(hill, new LinearLayout.LayoutParams(FILL, dp(80)));
+        Button again = button(R.string.strip_on, false, v -> {
+            prefs.edit().remove("unstrip").apply();
+            v.setVisibility(View.GONE);
+        });
         MapView view = new MapView(this, false);
         view.setContentDescription(getString(R.string.outing));
         LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(FILL, 0, 1);
@@ -2005,6 +2120,7 @@ public final class MainActivity extends Activity {
                 tell(R.string.no_map);
             }
         }), wide(8));
+        root.addView(again, wide(8));
         LinearLayout mineOnly = new LinearLayout(this);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, WRAP, 1), other = new LinearLayout.LayoutParams(0, WRAP, 1);
         other.setMargins(dp(8), 0, 0, 0);
@@ -2016,6 +2132,15 @@ public final class MainActivity extends Activity {
             boolean mine = i.author == r.hearth.me && w.on(System.currentTimeMillis());
             how.setText(standing(w));
             view.show(w);
+            boolean steep = w.plan != null && w.plan.steep();
+            left.setVisibility(steep ? View.VISIBLE : View.GONE);
+            hill.setVisibility(steep ? View.VISIBLE : View.GONE);
+            again.setVisibility(steep && prefs.getLong("unstrip", 0) == i.id ? View.VISIBLE : View.GONE);
+            if (steep) {
+                int at = w.plan.at(w.points.values());
+                left.setText(progress(w.plan, at));
+                hill.show(w.plan, at);
+            }
             mineOnly.setVisibility(mine ? View.VISIBLE : View.GONE);
         };
         path.run();

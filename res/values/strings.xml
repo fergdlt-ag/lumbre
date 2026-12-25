@@ -245,4 +245,11 @@
     <string name="pick_place">Tap the map to mark the place, or write its name</string>
     <string name="pin_goal">I\'m going here</string>
     <string name="pin_end">I end here</string>
+    <string name="gpx">GPX route</string>
+    <string name="gpx_bad">Lumbre cannot read a route in this file. It has to be a GPX file</string>
+    <string name="gpx_flat">This route has no heights, so there is no profile</string>
+    <string name="climb_all">%1$s km, %2$d m to climb</string>
+    <string name="climb_left">%1$s of %2$s km, %3$d m left to climb</string>
+    <string name="strip_off">Hide the profile</string>
+    <string name="strip_on">Show the profile over the conversation</string>
 </resources>

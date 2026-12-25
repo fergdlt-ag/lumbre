@@ -244,4 +244,11 @@
     <string name="pick_place">Toca el mapa para marcar el sitio, o escribe su nombre</string>
     <string name="pin_goal">Voy aquí</string>
     <string name="pin_end">Acabo aquí</string>
+    <string name="gpx">Ruta GPX</string>
+    <string name="gpx_bad">Lumbre no sabe leer una ruta en este archivo. Tiene que ser un GPX</string>
+    <string name="gpx_flat">Esta ruta no trae alturas, así que no hay perfil</string>
+    <string name="climb_all">%1$s km, %2$d m de subida</string>
+    <string name="climb_left">%1$s de %2$s km, quedan %3$d m de subida</string>
+    <string name="strip_off">Quitar el perfil</string>
+    <string name="strip_on">Ver el perfil sobre la conversación</string>
 </resources>
