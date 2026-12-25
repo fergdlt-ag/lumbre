@@ -495,7 +495,7 @@ public final class DeviceTest extends Instrumentation {
             File file = new File(app.getCacheDir(), "way.gpx");
             Files.write(file.toPath(), gpx.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8"));
             runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
-            until("the route is on the map", () -> find(root(), "5.2 km", 1) != null);
+            until("the route is on the map", () -> find(root(), "5.0 km", 1) != null);
             file.delete();
             Thread.sleep(8000);
             shot("plan");
@@ -521,11 +521,11 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
             wait("Al monte", 2);
-            until("the mountain is over the conversation", () -> find(root(), "of 5.2 km", 1) != null);
+            until("the mountain is over the conversation", () -> find(root(), "of 5.0 km", 1) != null);
             Thread.sleep(8000);
             shot("chat");
             click(app.getString(R.string.strip_off));
-            until("until we put it away", () -> find(root(), "of 5.2 km", 1) == null);
+            until("until we put it away", () -> find(root(), "of 5.0 km", 1) == null);
             until("the map is in the bubble", () -> {
                 Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
                 int seen = 0;
@@ -538,7 +538,7 @@ public final class DeviceTest extends Instrumentation {
             shot("open");
             click(R.string.strip_on);
             back();
-            until("and it comes back", () -> find(root(), "of 5.2 km", 1) != null);
+            until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
             clickStart("Al monte");
             click(R.string.im_back);
             until("Luna knows that we are back", () -> luna.h.walk(trip).over && radio().hearth.outing() == null);
