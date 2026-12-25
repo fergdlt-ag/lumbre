@@ -149,6 +149,11 @@ public final class Radio extends Service implements Hearth.World {
         else if ("beat".equals(a) && on == this) beat();
         else if ("listen".equals(a) && on == this) listen(true);
         else if ("rest".equals(a) && on == this) listen(false);
+        else if ("walk".equals(a) && on == this) walk(true);
+        else if (("back".equals(a) || "longer".equals(a)) && on == this) {
+            Item o = hearth.outing();
+            if (o != null) back(o, "back".equals(a));
+        }
         return keys == null ? START_NOT_STICKY : START_STICKY;
     }
 
@@ -169,6 +174,7 @@ public final class Radio extends Service implements Hearth.World {
         });
         sender.shutdown();
         speaker.shutdownNow();
+        getSystemService(android.location.LocationManager.class).removeUpdates(steps);
         nearby.release();
         changed();
     }
@@ -182,6 +188,95 @@ public final class Radio extends Service implements Hearth.World {
         Vault.prefs(this).edit().putBoolean("off", true).apply();
         if (on == this) hearth.bye();
         stopSelf();
+    }
+
+    // ---------------------------------------------------------------- an outing
+
+    private static final long PACE = 5 * 60_000;
+    private volatile boolean walking; // Android tells us where we are
+
+    private final android.location.LocationListener steps = new android.location.LocationListener() {
+        @Override
+        public void onLocationChanged(android.location.Location l) {
+            if (l.hasAccuracy() && l.getAccuracy() > 200) return;
+            wake.acquire(3000);
+            hearth.here(l.getTime(), l.getLatitude(), l.getLongitude());
+            main.post(() -> {
+                if (on != Radio.this) return;
+                walk(false); // it may have lasted too long
+                worry();
+            });
+        }
+
+        @Override
+        public void onProviderEnabled(String p) { }
+
+        @Override
+        public void onProviderDisabled(String p) { }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onStatusChanged(String p, int s, android.os.Bundle b) { }
+    };
+
+    /** Follows us only while we are on an outing, and only by satellite, which needs no coverage. "Seen": the person is looking, so Android lets us. */
+    private void walk(boolean seen) {
+        boolean want = hearth.outing() != null && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (want == walking && !(want && seen)) return;
+        walking = want;
+        android.location.LocationManager lm = getSystemService(android.location.LocationManager.class);
+        lm.removeUpdates(steps);
+        if (!foreground() && want) { // after a restart Android waits until Lumbre is opened
+            walking = false;
+            foreground();
+        }
+        if (walking) try {
+            lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, PACE, 0, steps, work.getLooper());
+        } catch (RuntimeException e) {
+            walking = false;
+            android.util.Log.w("lumbre", "location", e); // no satellites in this device
+        }
+    }
+
+    /** From the screen: Android only follows somebody who has just asked for it. */
+    static void walk(Context c) {
+        c.startForegroundService(new Intent(c, Radio.class).setAction("walk"));
+    }
+
+    void back(Item i, boolean over) {
+        hearth.back(i, over ? hearth.walk(i).due : Math.max(now(), hearth.walk(i).due) + 60 * 60_000, over);
+        getSystemService(NotificationManager.class).cancel(9);
+        walk(false);
+        changed();
+    }
+
+    /** The one who is out may have no coverage, or no battery. So it is our phone that looks at the clock. */
+    private void worry() {
+        for (Item i : hearth.late()) {
+            Route r = hearth.walk(i);
+            java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
+            boolean mine = i.author == hearth.me;
+            String text = mine ? getString(R.string.back_ask) : getString(R.string.late_text, clock.format(new java.util.Date(r.due)))
+                    + "\n" + (r.seen() == 0 ? getString(R.string.not_seen) : getString(R.string.seen_at, when(this, r.seen())));
+            Notification.Builder n = new Notification.Builder(this, "air").setSmallIcon(R.drawable.fire)
+                    .setContentTitle(mine ? getString(R.string.back_title_ask) : getString(R.string.late, called(i.author)))
+                    .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
+                    .setContentIntent(screen(19, "notes " + i.circle()));
+            if (mine) n.addAction(action(getString(R.string.im_back), service(6, "back"))).addAction(action(getString(R.string.hour_more), service(7, "longer")));
+            getSystemService(NotificationManager.class).notify(mine ? null : String.valueOf(i.id), 9, n.build());
+        }
+    }
+
+    /** The hour, and the day if it is not today. */
+    static String when(Context c, long time) {
+        return android.text.format.DateUtils.formatDateTime(c, time, android.text.format.DateUtils.FORMAT_SHOW_TIME
+                | (android.text.format.DateUtils.isToday(time) ? 0 : android.text.format.DateUtils.FORMAT_SHOW_DATE | android.text.format.DateUtils.FORMAT_ABBREV_ALL));
+    }
+
+    @Override
+    public void back(Item i) {
+        getSystemService(NotificationManager.class).cancel(String.valueOf(i.id), 9);
+        if (!screen) tell(5, "notes", getString(R.string.app_name), getString(R.string.is_back, called(i.author)), "notes " + i.circle());
     }
 
     private PendingIntent service(int code, String action) {
@@ -205,7 +300,7 @@ public final class Radio extends Service implements Hearth.World {
                 .addAction(action(getString(R.string.stop), service(1, "stop"))).build();
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    | (listening ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0));
+                    | (listening ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0) | (walking ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0));
             else startForeground(1, n);
             return true;
         } catch (RuntimeException e) {
@@ -236,6 +331,8 @@ public final class Radio extends Service implements Hearth.World {
         if (beats++ % 3 == 0 && heard) work.post(hearth::hello);
         if (beats % 300 == 1) work.post(hearth::daily);
         rest();
+        walk(false);
+        worry();
         // Without coverage or Bluetooth there is no reason to wake the phone: Android calls us when the network is back.
         boolean reachable = network != null || blue != null || lost && near();
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(reachable ? AlarmManager.ELAPSED_REALTIME_WAKEUP : AlarmManager.ELAPSED_REALTIME,
@@ -751,6 +848,7 @@ public final class Radio extends Service implements Hearth.World {
         if (air != null && air.item == i) air = null;
         Pictures.SMALL.remove(i.id);
         NotificationManager nm = getSystemService(NotificationManager.class);
+        if (i.kind == Item.OUTING) nm.cancel(String.valueOf(i.id), 9);
         if (announced == i.id) nm.cancel(2);
         if (ringing == i.id) nm.cancel(3);
     }
@@ -758,7 +856,8 @@ public final class Radio extends Service implements Hearth.World {
     /** Words meant only for some never show outside the app. */
     private void announce(Item i) {
         announced = i.id;
-        tell(2, "notes", called(i.author), !i.family ? getString(R.string.private_note) : i.kind == Item.PHOTO ? getString(R.string.photo) : i.kind == Item.VIDEO ? getString(R.string.video) : i.text, "notes " + i.circle());
+        tell(2, "notes", called(i.author), !i.family ? getString(R.string.private_note) : i.kind == Item.PHOTO ? getString(R.string.photo) : i.kind == Item.VIDEO ? getString(R.string.video)
+                : i.kind == Item.OUTING ? getString(R.string.outing_to, i.text) : i.text, "notes " + i.circle());
     }
 
     private void tell(int id, String channel, String title, String text, String action) {

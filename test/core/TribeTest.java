@@ -114,6 +114,8 @@ final class TribeTest {
 
         public void changed() { }
 
+        public void back(Item i) { news.add("back"); }
+
         public void arrived(Item i) { news.add("item " + i.text); }
 
         public void piece(Item i, int n, byte[] audio) { heard.merge(i.id, 1, Integer::sum); }
@@ -203,6 +205,83 @@ final class TribeTest {
             return i.length == of.length;
         }
         return false;
+    }
+
+    static Item item(Phone p, long id) {
+        for (Item c : p.h.circles()) for (Item i : p.h.circle(c.circle(), "")) if (i.id == id) return i;
+        return null;
+    }
+
+    /** Envelopes under way. */
+    private static int under(Phone p) {
+        p.h.save();
+        Mail m = new Mail(p.h.peers.me);
+        m.fromBytes(new Disk(p.dir, p.key).load("mail"));
+        int n = 0;
+        for (Note o : m.all()) if (o.from == p.h.peers.me) n++;
+        return n;
+    }
+
+    static void outing() throws Exception {
+        AttackTest.fresh();
+        Phone ana = new Phone("Ana", null, 1), clara = join(ana, "Clara", 0, 0), ben = join(ana, "Ben", 2, 0);
+        pass(300_000);
+        Item trip = clara.h.go("Pe\u00f1alara", now + 4 * 3_600_000L, to(ben));
+        long due = trip.due, start = now;
+        check(clara.h.go("twice", due, to()) == null && clara.h.outing() == trip, "one outing at a time");
+        for (int n = 0; n < 20; n++) {
+            clara.h.here(now, 40.85 + n / 1000., -3.95);
+            pass(300_000);
+        }
+        Item seen = item(ben, trip.id);
+        check(seen != null && seen.text.equals("Pe\u00f1alara") && seen.due == due && seen.kind == Item.OUTING, "Ben sees where she is going");
+        check(ben.h.walk(seen).points.size() == 20 && ben.h.walk(seen).points.lastEntry().getValue()[0] == 40_869_000 && ben.h.walk(seen).points.lastEntry().getValue()[1] == -3_950_000, "and the whole way, also when packets are lost");
+        check(item(ana, trip.id) == null, "Ana was not told, and does not know");
+
+        // Up there is no coverage.
+        clara.on = false;
+        for (int n = 20; n < 60; n++) {
+            clara.h.here(now, 40.85 + n / 1000., -3.95);
+            now += 150_000;
+        }
+        check(ben.h.walk(seen).points.size() == 20 && under(clara) < 12, "without coverage it waits, and does not pile up");
+        clara.restart();
+        clara.on = true;
+        clara.h.hello();
+        pass(900_000);
+        check(ben.h.walk(seen).points.size() == 60, "one moment of coverage, and all of it arrives");
+        ben.restart();
+        check(ben.h.walk(item(ben, trip.id)).points.size() == 60, "and stays");
+
+        // She is not back in time.
+        now = due - 60_000;
+        check(clara.h.late().isEmpty() && ben.h.late().isEmpty(), "nobody is late yet");
+        now = due + 60_000;
+        check(clara.h.late().size() == 1 && clara.h.late().isEmpty() && ben.h.late().isEmpty(), "her own phone asks her first, once");
+        clara.h.back(clara.h.outing(), due + 3_600_000L, false);
+        pass(300_000);
+        now = due + Route.GRACE + 60_000;
+        check(ben.h.late().isEmpty(), "she said that it takes an hour more");
+        clara.on = false;
+        now = due + 3_600_000L + Route.GRACE + 60_000;
+        check(ben.h.late().size() == 1 && ben.h.late().isEmpty() && ana.h.late().isEmpty(), "his phone worries by itself, although hers says nothing");
+        clara.on = true;
+        clara.h.back(clara.h.outing(), clara.h.walk(clara.h.outing()).due, true);
+        pass(300_000);
+        check(ben.h.walk(item(ben, trip.id)).over && ben.news.contains("back") && clara.h.outing() == null, "she is back, and he knows");
+        clara.h.here(now, 41, -3);
+        pass(60_000);
+        check(clara.h.walk(item(clara, trip.id)).points.size() == 60, "and from then on nobody follows her");
+
+        clara.h.delete(item(clara, trip.id));
+        pass(300_000);
+        for (Phone p : new Phone[]{clara, ben}) check(item(p, trip.id).kind == Item.DELETED && p.dir.list((d, n) -> n.startsWith("route-")).length == 0, "a deleted outing leaves no trace of where she was");
+
+        Item forgotten = clara.h.go("", now + 3_600_000L, to());
+        clara.h.here(now, 40, -3);
+        pass(120_000);
+        now = forgotten.due + Route.LONG + 1000;
+        check(clara.h.outing() == null && ben.h.late().isEmpty(), "whoever forgets to say it is not followed for ever");
     }
 
     static void run() throws Exception {

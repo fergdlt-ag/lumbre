@@ -80,6 +80,7 @@ final class AttackTest {
         history();
         door();
         call();
+        astray();
         impostor();
         owners();
         givers();
@@ -519,6 +520,30 @@ final class AttackTest {
         Phone luna2 = join(ana, "", 0, luna.number());
         pass(900_000);
         check(luna2.texts(luna2.h.circle(to(ana))).contains("lo que nos dijimos") && thief.h.me == 0, "and then Luna has her place and her past back");
+    }
+
+    /** Nobody else says where Clara is, or that she is back. */
+    static void astray() throws Exception {
+        fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1), clara = join(ana, "Clara", 0, 0), ben = join(ana, "Ben", 2, 0);
+        pass(60_000);
+        Item trip = clara.h.go("up", now + 3_600_000L, to());
+        clara.h.here(now, 40, -3);
+        pass(60_000);
+        Route lie = new Route(trip.time, trip.due);
+        lie.told = now;
+        lie.over = true;
+        lie.add(100, 50_000_000, 0);
+        byte[] page = java.nio.ByteBuffer.allocate(8 + 18 + 192).putLong(trip.id).put(lie.page(0)).array();
+        tell(ben, forged(Packet.DIRECT, ana, envelope(ana, ben, inside(19, page)).pack()));
+        pass(60_000);
+        Route r = ben.h.walk(item(ben, trip.id));
+        check(r.points.size() == 1 && !r.over, "not even an admin says where somebody is, or that they are safe");
+        tell(ben, forged(Packet.DIRECT, clara, envelope(clara, ben, inside(19, page)).pack()));
+        pass(60_000);
+        check(ben.h.walk(item(ben, trip.id)).over, "their own phone does");
+        for (int[] bad : new int[][]{{-1, 0, 0}, {5, 91_000_000, 0}, {5, 0, 181_000_000}, {5, Integer.MIN_VALUE, 0}, {Integer.MAX_VALUE, 0, 0}}) check(!r.add(bad[0], bad[1], bad[2]), "no such place");
     }
 
     /** Somebody calls with Clara's voice: "I have a new phone, send me the QR". */

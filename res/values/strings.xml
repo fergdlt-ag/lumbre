@@ -221,4 +221,25 @@
     <string name="together_ok">The phones have found each other. Now the other person has to say on their phone that it is you.</string>
     <string name="back_note">If you two had messages, they come back when you meet %1$s in person</string>
     <string name="together_now">Together now? Tap here</string>
+    <string name="outing">Outing</string>
+    <string name="outing_to">Outing: %1$s</string>
+    <string name="where_to">Where are you going?</string>
+    <string name="back_at">Back at %1$s</string>
+    <string name="set_off">Set off</string>
+    <string name="outing_help">They see where you are, every five minutes, until you say that you are back. Without coverage your phone remembers the way and sends it later.\n\nIf you are half an hour late, their phones warn them, even if yours is off.</string>
+    <string name="not_seen">Nobody has seen them yet</string>
+    <string name="seen_at">Last seen: %1$s</string>
+    <string name="back_since">Back since %1$s</string>
+    <string name="back_late">Should be back since %1$s</string>
+    <string name="im_back">I\'m back</string>
+    <string name="hour_more">One hour more</string>
+    <string name="on_map">Open in my map app</string>
+    <string name="no_map">There is no map app on this phone</string>
+    <string name="need_place">To show the way, Lumbre needs your precise location</string>
+    <string name="place_off">The location of this phone is off. Turn it on, and try again.</string>
+    <string name="back_title_ask">Are you back?</string>
+    <string name="back_ask">It is the time you said. If you say nothing, in half an hour the phones of the others will warn them.</string>
+    <string name="late">%1$s should be back</string>
+    <string name="late_text">They said %1$s, and have not said that they are back.</string>
+    <string name="is_back">%1$s is back</string>
 </resources>

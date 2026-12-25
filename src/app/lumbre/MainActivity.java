@@ -231,6 +231,7 @@ public final class MainActivity extends Activity {
         leaveInvite();
         fire = null;
         chat = null;
+        path = null;
         speaker = mic = null;
         naming = false;
     }
@@ -540,6 +541,7 @@ public final class MainActivity extends Activity {
             home();
             return;
         }
+        if (path != null) path.run();
         if (speaker != null) {
             boolean ears = r != null && r.listening;
             speaker.show(ears, getString(ears ? R.string.rest : R.string.listen));
@@ -1298,6 +1300,7 @@ public final class MainActivity extends Activity {
     private void plus() {
         Map<String, Runnable> items = new LinkedHashMap<>();
         items.put(getString(R.string.camera), this::camera);
+        items.put(getString(R.string.outing), this::outing);
         for (int text : new int[]{R.string.im_ok, R.string.where, R.string.help}) items.put(getString(text), () -> post(getString(text)));
         items.put(getString(R.string.search), () -> {
             boolean open = find.getVisibility() == View.VISIBLE;
@@ -1658,7 +1661,7 @@ public final class MainActivity extends Activity {
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(i.guest).append(!mineHeld(h, i)).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(i.guest).append(!mineHeld(h, i)).append(h.missing(i)).append(i.media() ? h.progress(i) : 0).append(i.kind == Item.OUTING ? standing(h.walk(i)) + h.walk(i).points.size() : "");
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -1702,7 +1705,7 @@ public final class MainActivity extends Activity {
         }
         if (i.unsure || i.guest) under.append("  ").append(getString(R.string.unsure));
         TextView text = new TextView(this), small = new TextView(this);
-        if (!i.media()) text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
+        if (!i.media()) text.setText(i.kind == Item.TEXT ? i.text : i.kind == Item.OUTING ? "" : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
                 : h.missing(i) ? "\u26a0  " + getString(R.string.voice_missing) : i.length == 0 ? getString(R.string.voice_coming) : "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60));
         text.setTextSize(18);
         text.setTextColor(mine ? INK : FireView.CREAM);
@@ -1716,6 +1719,7 @@ public final class MainActivity extends Activity {
         bubble.addView(text);
         bubble.addView(small);
         if (i.media()) picture(bubble, text, h, i);
+        if (i.kind == Item.OUTING) route(bubble, text, h, i);
         if (i.kind == Item.VOICE) bubble.setOnClickListener(v -> {
             if (h.missing(i)) missing();
             if (i.length == 0) return;
@@ -1739,6 +1743,121 @@ public final class MainActivity extends Activity {
         }
         row.addView(bubble);
         return row;
+    }
+
+    // ---------------------------------------------------------------- an outing
+
+    /** Where to, and until when. Whoever is in this conversation sees where we are, until we are back. */
+    private void outing() {
+        Radio r = Radio.on;
+        if (r == null || r.hearth.me == 0) return;
+        Item now = r.hearth.outing();
+        if (now != null) {
+            map(now);
+            return;
+        }
+        if (!allowed(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
+            return;
+        }
+        if (!getSystemService(android.location.LocationManager.class).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) {
+            new AlertDialog.Builder(this).setMessage(R.string.place_off).setNegativeButton(R.string.later, null)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))).show();
+            return;
+        }
+        Set<Integer> to = new TreeSet<>(chosen);
+        java.util.Calendar back = java.util.Calendar.getInstance();
+        back.add(java.util.Calendar.HOUR_OF_DAY, 4);
+        back.set(java.util.Calendar.MINUTE, 0);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(16), dp(16), dp(8));
+        box.setBackgroundColor(DEEP);
+        EditText place = field(getString(R.string.where_to), "");
+        box.addView(place, wide(0));
+        Button hour = button(R.string.back_at, false, null);
+        hour.setText(getString(R.string.back_at, Radio.when(this, back.getTimeInMillis())));
+        hour.setOnClickListener(v -> new android.app.TimePickerDialog(this, (x, h, m) -> {
+            java.util.Calendar today = java.util.Calendar.getInstance();
+            back.set(today.get(java.util.Calendar.YEAR), today.get(java.util.Calendar.MONTH), today.get(java.util.Calendar.DAY_OF_MONTH), h, m);
+            if (back.before(today)) back.add(java.util.Calendar.DAY_OF_MONTH, 1);
+            hour.setText(getString(R.string.back_at, Radio.when(this, back.getTimeInMillis())));
+        }, back.get(java.util.Calendar.HOUR_OF_DAY), back.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(this)).show());
+        box.addView(hour, wide(12));
+        TextView help = words(R.string.outing_help, 15, false);
+        help.setText(recipients() + "\n\n" + getString(R.string.outing_help));
+        box.addView(help, wide(12));
+        new AlertDialog.Builder(this).setView(box).setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.set_off, (d, w) -> {
+            if (Radio.on == null || Radio.on.hearth.go(place.getText().toString(), back.getTimeInMillis(), to) == null) return;
+            Radio.walk(this);
+            sent();
+        }).show();
+    }
+
+    /** How it is going, in two lines. */
+    private String standing(Route r) {
+        String seen = r.seen() == 0 ? getString(R.string.not_seen) : getString(R.string.seen_at, Radio.when(this, r.seen()));
+        if (r.over) return getString(R.string.back_since, Radio.when(this, r.told));
+        long now = System.currentTimeMillis();
+        return (r.late(now, 0) ? "\u26a0  " + getString(R.string.back_late, Radio.when(this, r.due)) : getString(R.string.back_at, Radio.when(this, r.due))) + "\n" + seen;
+    }
+
+    private void route(LinearLayout bubble, TextView text, Hearth h, Item i) {
+        Route r = h.walk(i);
+        String name = i.text.isEmpty() ? getString(R.string.outing) : i.text;
+        if (!r.points.isEmpty()) bubble.addView(new RouteView(this, r), 0, new LinearLayout.LayoutParams(dp(220), dp(160)));
+        text.setText(name + "\n" + standing(r));
+        bubble.setOnClickListener(v -> map(i));
+    }
+
+    private Runnable path; // draws the open outing again
+
+    /** One outing, as large as the screen. */
+    private void map(Item i) {
+        Radio r = Radio.on;
+        if (r == null) return;
+        Set<Integer> to = new TreeSet<>(chosen);
+        leaveAll();
+        chosen.addAll(to);
+        viewing = returnChat = true;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(DEEP);
+        root.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.addView(backArrow());
+        TextView title = words(R.string.outing, 24, true), how = words(R.string.not_seen, 17, false);
+        title.setText(r.called(i.author) + (i.text.isEmpty() ? "" : ": " + i.text));
+        root.addView(title);
+        root.addView(how, wide(4));
+        RouteView view = new RouteView(this, r.hearth.walk(i));
+        view.setContentDescription(getString(R.string.outing));
+        LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(FILL, 0, 1);
+        rest.setMargins(0, dp(12), 0, dp(8));
+        root.addView(view, rest);
+        Button longer = button(R.string.hour_more, false, v -> r.back(i, false)), home = button(R.string.im_back, true, v -> r.back(i, true));
+        root.addView(button(R.string.on_map, false, v -> {
+            Route w = r.hearth.walk(i);
+            if (w.points.isEmpty()) return;
+            int[] p = w.points.lastEntry().getValue();
+            String at = String.format(java.util.Locale.ROOT, "%.6f,%.6f", p[0] / 1e6, p[1] / 1e6);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:" + at + "?q=" + at)));
+            } catch (android.content.ActivityNotFoundException e) {
+                tell(R.string.no_map);
+            }
+        }), wide(8));
+        root.addView(longer, wide(8));
+        root.addView(home, wide(8));
+        path = () -> {
+            Route w = r.hearth.walk(i);
+            boolean mine = i.author == r.hearth.me && w.on(System.currentTimeMillis());
+            how.setText(standing(w));
+            view.show(w);
+            longer.setVisibility(mine ? View.VISIBLE : View.GONE);
+            home.setVisibility(mine ? View.VISIBLE : View.GONE);
+        };
+        path.run();
+        show(root, root);
     }
 
     // ---------------------------------------------------------------- 3. the invitation
@@ -1826,7 +1945,10 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] granted) {
         if (code == 2 && allowed(Manifest.permission.CAMERA)) scanner();
-        else if (code == 5 && allowed(Manifest.permission.CAMERA) && allowed(Manifest.permission.RECORD_AUDIO)) camera();
+        else if (code == 7) {
+            if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) outing();
+            else toast(R.string.need_place);
+        } else if (code == 5 && allowed(Manifest.permission.CAMERA) && allowed(Manifest.permission.RECORD_AUDIO)) camera();
         else if (code == 4) {
             boolean all = granted.length > 0;
             for (int g : granted) all &= g == PackageManager.PERMISSION_GRANTED;
