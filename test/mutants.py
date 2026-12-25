@@ -28,6 +28,7 @@ M = [
 ('false pieces stay','Hearth.java','if (sound(i, n) == null) voices.drop(i.voice, n);','if (sound(i, n) == null) continue;'),
 ('question lost','Hearth.java','        waiting(disk.load("knocking"));',''),
 ('far is near','Hearth.java','        if (yes && !sure(device)) return; // not even in a hurry',''),
+('the family forges','Hearth.java','        if (from != null) return true; //','        if (from != null) { if (doubts.contains(from.id) && proves(from.id, device, p)) confirm(from.id, true); return true; } //'),
 ('any words do','Hearth.java','        if (proves(k.id, device, p)) {','        if (hasWords(device)) {'),
 ('guess for ever','Hearth.java','if (bad.size() >= GUESSES) {','if (false) {'),
 ('words for another','Hearth.java','person != from.id) return;','false) return;'),
