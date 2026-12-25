@@ -27,6 +27,7 @@ final class Item {
 
     // Only on this phone:
     boolean fresh;                                 // not looked at yet
+    boolean guest;                                 // from a phone in the author's place that nobody here has said is theirs
     boolean unsure;                                // handed back by somebody else, and the author has not confirmed it yet
     boolean whole;                                 // every piece of the recording is here
     int length;                                    // of a recording, in tenths of a second

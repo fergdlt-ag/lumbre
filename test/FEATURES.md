@@ -51,7 +51,7 @@ A new feature starts with a new line here.
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |
 | `scan-photo` | A photo of the QR, taken with any camera, does as well; one without a QR says so |
 | `join` | Join somebody else's family |
-| `is-it-really` | Somebody has a new phone: "ask me later" waits, "no" gives nothing back, "yes" gives the conversation back |
+| `is-it-really` | Somebody has a new phone: "ask me later" waits; "no" marks them, and nothing private goes to them; "yes" gives the conversation back |
 | `used-qr` | A used QR lets nobody in |
 | `removed` | What a removed phone shows, and clearing it |
 | `come-back` | With her own four words, from far away. The QR that gives an identity back asks for no name |

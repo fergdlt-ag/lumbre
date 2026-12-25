@@ -863,7 +863,18 @@ public final class DeviceTest extends Instrumentation {
                     click(R.string.it_is_not);
                 } else click(R.string.it_is);
                 until("answered", () -> radio().hearth.doubts().isEmpty());
-                if (round == 0) Thread.sleep(12_000);
+                if (round == 0) {
+                    home();
+                    String maybe = app.getString(R.string.maybe, "Ben");
+                    until("the fire marks him", () -> words(root(), new StringBuilder()).contains(maybe));
+                    radio().hearth.write("solo si eres tú", java.util.Collections.singleton(number));
+                    pick(ben);
+                    clickStart(app.getString(R.string.messages));
+                    until("the message says why it does not go", () -> words(root(), new StringBuilder()).contains(app.getString(R.string.held)));
+                    Thread.sleep(12_000);
+                    check(!ben.texts().contains("solo si eres tú"), "and it does not go");
+                    home();
+                }
                 else until("yes gives the conversation back", 90, () -> ben.texts().contains("entre tú y yo"));
                 if (round == 0) check(!ben.texts().contains("entre tú y yo"), "no gives nothing back");
             }

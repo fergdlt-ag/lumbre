@@ -635,6 +635,40 @@ final class AttackTest {
         pass(900_000);
         check(fake.number() == id && !ben.h.doubts().isEmpty(), "whatever an admin does, each one is asked whether it is really them");
         check(find(fake, "just between us") == null, "and until they say yes, their conversation stays where it was");
+        ben.h.write("a new secret", to(clara));
+        ben.h.write("for everybody", to());
+        Item said = speak(ben, to(clara), 12);
+        pass(900_000);
+        check(find(fake, "a new secret") == null && !fake.h.circles().stream().anyMatch(i -> i.id == said.id), "nor does it get anything new that is private");
+        check(find(fake, "for everybody") != null, "though it is in the family, which is for the admin to decide");
+        fake.h.write("it is me", to(ben));
+        fake.h.words(Words.key("four words of mine", id));
+        pass(300_000);
+        check(ben.h.unproven(id) && find(ben, "it is me").guest, "what it says is marked");
+        ben.h.confirm(id, false);
+        ben.restart();
+        pass(900_000);
+        check(ben.h.unproven(id) && ben.h.doubts().isEmpty() && find(ben, "it is me").guest && find(fake, "a new secret") == null, "after a no it stays so, and is not asked again");
+
+        // The other way round: out she goes, and back in on another phone, or as somebody new with the same name.
+        bad.h.expel(id);
+        pass(300_000);
+        Phone fake2 = join(bad, "", 0, id);
+        pass(900_000);
+        check(fake2.number() == id && ben.h.doubts().size() == 1 && ben.h.unproven(id), "putting somebody out and in again does not get round the question");
+        ben.h.write("another secret", to(fake2));
+        Phone twin = join(bad, "clara", 0, 0);
+        pass(900_000);
+        check(find(fake2, "another secret") == null && ben.h.unproven(twin.number()), "nor does somebody new with her name");
+        Phone eva = join(bad, "Eva", 5, 0);
+        pass(300_000);
+        check(!ben.h.unproven(eva.number()), "somebody with a name of their own needs no question");
+
+        // It was really her, after all.
+        ben.h.confirm(id, true);
+        pass(900_000);
+        check(find(fake2, "another secret") != null && find(fake2, "just between us") != null && !ben.h.unproven(id), "one yes, and all that was waiting goes");
+        check(!find(ben, "it is me").guest && find(ben, "it is me").unsure, "what an earlier phone said in her name does not become hers");
     }
 
     /** A recording belongs to the message that named it first. */
@@ -905,6 +939,7 @@ final class AttackTest {
         }
         ben2.restart();
         pass(300_000);
+        luna.h.confirm(ben2.number(), true);
         luna.h.write("sigues ahí", to(ben2));
         pass(300_000);
         check(between(ben2, luna).contains("sigues ahí"), "sixty thousand packets of rubbish later, everything works");

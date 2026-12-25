@@ -130,7 +130,7 @@
     <string name="back_title">%1$s, come back</string>
     <string name="back_help">Scan it from the new phone. It works once, for ten minutes, and the old phone stops working.</string>
     <string name="moved">%1$s has a new phone</string>
-    <string name="is_it">Is it really %1$s? If you say yes, the conversations you two share go back to that phone.</string>
+    <string name="is_it">An admin has put this phone in the family, but only you can say whether it is really %1$s. Ask in person, or something only %1$s knows. A voice can be forged.\n\nIf you say yes, the conversations you two share go to that phone. Until then it gets nothing private from you.</string>
     <string name="it_is">Yes, it is</string>
     <string name="it_is_not">No</string>
     <string name="not_sure">Ask me later</string>
@@ -221,4 +221,8 @@
     <string name="knock_words">%1$s is not next to you, and has not typed the four words yet. Wait for that, or meet.\n\nDo not trust a voice or a video call: they can be forged. Never ask for the words.</string>
     <string name="knock_far">%1$s has to be next to you to come in. Join the same Wi-Fi on both phones, or use Bluetooth on both.\n\nDo not trust a voice or a video call: they can be forged.</string>
     <string name="knock_proven">The four words are right.</string>
+    <string name="maybe">%1$s?</string>
+    <string name="namesake">Another %1$s has come in</string>
+    <string name="held">Not sent: say first whether it is really them</string>
+    <string name="held_note">Not confirmed: %1$s gets nothing private until you say who it is</string>
 </resources>

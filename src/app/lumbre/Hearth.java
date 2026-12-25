@@ -102,6 +102,7 @@ final class Hearth {
     private final Map<Long, Long> toldServer = new HashMap<>();
 
     private final Set<Integer> doubts = new TreeSet<>();              // changed phones, and nobody here has said "it is them"
+    private final Set<Long> unproven = new HashSet<>();               // the phones an admin put in somebody's place, until we say "it is them"
     private final Set<Long> trusted = new HashSet<>();                // new phones that may have their history back
     private final Map<Long, String> sources = new LinkedHashMap<>();  // who offers us our history, and how far we are
     private final Map<String, long[]> tickets = new HashMap<>();      // {person or 0, until}
@@ -320,8 +321,10 @@ final class Hearth {
         if (best != null) b.put(bytes(best.hash));
         b.putInt(tribe.people().size());
         for (Tribe.Person p : tribe.people()) b.putInt(p.id).putLong(p.heard);
-        ByteBuffer all = ByteBuffer.allocate(4 + 48 * approvals.size()).putInt(approvals.size());
+        ByteBuffer all = ByteBuffer.allocate(4 + 48 * approvals.size() + 4 + 8 * unproven.size()).putInt(approvals.size());
         for (Approval a : approvals.values()) all.putInt(a.by).putLong(a.at).putInt(a.version).put(bytes(a.hash));
+        all.putInt(unproven.size());
+        for (long d : unproven) all.putLong(d);
         byte[] start = Arrays.copyOf(b.array(), b.position());
         return ByteBuffer.allocate(start.length + all.position()).put(start).put(all.array(), 0, all.position()).array();
     }
@@ -362,6 +365,8 @@ final class Hearth {
                 approvals.put(by, a);
             }
         }
+        if (b.remaining() >= 4) for (int n = b.getInt(); n > 0; n--) unproven.add(b.getLong());
+        else for (int d : doubts) if (tribe.get(d) != null) unproven.add(tribe.get(d).device); // files of version 1.28 end before this
     }
 
     private static String hex(byte[] b) {
@@ -461,6 +466,8 @@ final class Hearth {
     /** One decision of an admin reaches this phone. */
     private void absorb(Tribe.Person p, boolean mine) {
         int id = p.id;
+        Tribe.Person was = tribe.get(id);
+        long before = was == null ? 0 : was.device;
         int what = tribe.merge(p, world.now());
         if (what == Tribe.SAME) return;
         dirtyTribe = true;
@@ -477,21 +484,50 @@ final class Hearth {
         } else if (id == me) {
             closed = true;
             world.news(p.gone ? EXPELLED : REPLACED, p);
-        } else if (me != 0 && what == Tribe.MOVED) {
+        } else if (me != 0 && (what == Tribe.MOVED || what == Tribe.JOINED && before != 0 && before != p.device)) { // also by the back door: out, and in again
+            for (Item i : story.since(0)) if (i.author == id && i.guest) { // whoever that was, it is not this phone's to confirm
+                i.guest = false;
+                i.unsure = true;
+                story.touch(i);
+            }
+            unproven.remove(before);
             for (Item i : story.markers) if (i.author == me && i.sent.remove(id)) {
                 i.reached.remove(id);
                 story.touch(i);
             }
             if (mine) trust(p);
-            else doubts.add(id);
+            else question(p);
             world.news(MOVED, p);
-        } else if (me != 0 && what == Tribe.JOINED) world.news(JOINED, p);
+        } else if (me != 0 && what == Tribe.JOINED) {
+            if (!mine && p.when * 1000L > welcomed && namesake(p)) question(p);
+            world.news(JOINED, p);
+        }
         if (what == Tribe.LEFT) doubts.remove(id);
         keep();
         world.changed();
     }
 
     /** People who say they have a new phone. */
+    /**
+     * An admin decides who comes in, but not who somebody is: that is for each of us to say. Until then nothing private goes to
+     * that phone, and what it says is marked.
+     */
+    private void question(Tribe.Person p) {
+        doubts.add(p.id);
+        unproven.add(p.device);
+    }
+
+    synchronized boolean unproven(int person) {
+        Tribe.Person p = tribe.get(person);
+        return p != null && unproven.contains(p.device);
+    }
+
+    /** Is there, or was there, somebody else with this name? */
+    synchronized boolean namesake(Tribe.Person p) {
+        for (Tribe.Person o : tribe.people()) if (o.id != p.id && !o.name.isEmpty() && o.name.trim().equalsIgnoreCase(p.name.trim())) return true;
+        return false;
+    }
+
     synchronized List<Tribe.Person> doubts() {
         List<Tribe.Person> out = new ArrayList<>();
         for (int d : doubts) if (tribe.get(d) != null && !tribe.get(d).gone) out.add(tribe.get(d));
@@ -501,8 +537,16 @@ final class Hearth {
     /** "Yes, it is them": their new phone may have back what we said to each other. */
     synchronized void confirm(int person, boolean yes) {
         Tribe.Person p = tribe.get(person);
-        if (!doubts.remove(person) || p == null) return;
-        if (yes) trust(p);
+        if (!doubts.remove(person) && !unproven(person) || p == null) return;
+        if (yes) {
+            unproven.remove(p.device);
+            for (Item i : story.since(0)) if (i.author == person && i.guest) {
+                i.guest = false;
+                story.touch(i);
+            }
+            trust(p);
+            for (Item i : story.since(world.now() - Mail.KEEP)) if (i.author == me) deliver(i); // what was waiting for this
+        }
         dirtyTribe = true;
         keep();
         world.changed();
@@ -709,7 +753,7 @@ final class Hearth {
     private void deliver(Item i) {
         for (int id : i.list) {
             Tribe.Person p = tribe.get(id);
-            if (id == me || i.sent.contains(id) || p == null || p.gone || !peers.ready(p.device) || mail.pending(p.device) >= Mail.EACH) continue;
+            if (id == me || i.sent.contains(id) || p == null || p.gone || !i.family && unproven.contains(p.device) || !peers.ready(p.device) || mail.pending(p.device) >= Mail.EACH) continue;
             post(p.device, i.pack(), i.id, false);
             tellSeal(p.device, i);
             i.sent.add(id);
@@ -1207,7 +1251,10 @@ final class Hearth {
             if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
         }
         else if (kind == SEAL) return sealed(from, b);
-        else if (kind == WORDS) hearWords(from, b);
+        else if (kind == WORDS) {
+            if (unproven.contains(from.device)) return false; // later, if it is them
+            hearWords(from, b);
+        }
         else if (kind == UPDATE && from != null && from.admin) {
             byte[] hash = new byte[32];
             Approval a = new Approval(b.getInt(), hex(read(b, hash)));
@@ -1480,6 +1527,7 @@ final class Hearth {
             story.delete(previous); // somebody had changed it
         }
         i.unsure = history && i.author != me;
+        i.guest = !history && unproven.contains(from.device);
         if (previous != null && previous.kind == Item.DELETED && previous.author != i.author && from.id == i.author)
             story.delete(previous);
         Item owner = i.voice == null ? null : story.byVoice(i.voice);
@@ -1822,7 +1870,7 @@ final class Hearth {
     private void lend(Packet p, Tribe.Person who) {
         if (who == null || closed || ByteBuffer.wrap(p.tag).getLong() != peers.me) return;
         Item i = story.byVoice(p.voice);
-        if (i == null || !i.media() || !i.isFor(who.id)) return;
+        if (i == null || !i.media() || !i.isFor(who.id) || !i.family && unproven.contains(who.device)) return;
         java.util.BitSet has = java.util.BitSet.valueOf(p.audio);
         Voices.Clip c = media.clip(i.voice);
         byte[] stream = Keys.random(16);
