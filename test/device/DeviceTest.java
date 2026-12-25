@@ -475,9 +475,7 @@ public final class DeviceTest extends Instrumentation {
             one.eraseColor(0xFFFF00FF);
             java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
             one.compress(Bitmap.CompressFormat.PNG, 90, pink);
-            Tiles.Web real = Tiles.web;
             Tiles.web = url -> {
-                if (url.contains("wmts")) return real.get(url);
                 SystemClock.sleep(300);
                 return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
             };
@@ -497,8 +495,6 @@ public final class DeviceTest extends Instrumentation {
             runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
             until("the route is on the map", () -> find(root(), "5.0 km", 1) != null);
             file.delete();
-            Thread.sleep(8000);
-            shot("plan");
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);
             click(R.string.set_off);
@@ -522,20 +518,16 @@ public final class DeviceTest extends Instrumentation {
             until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
             wait("Al monte", 2);
             until("the mountain is over the conversation", () -> find(root(), "of 5.0 km", 1) != null);
-            Thread.sleep(8000);
-            shot("chat");
-            click(app.getString(R.string.strip_off));
+            click("✕");
             until("until we put it away", () -> find(root(), "of 5.0 km", 1) == null);
             until("the map is in the bubble", () -> {
                 Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
                 int seen = 0;
                 for (int y = 0; y < b.getHeight(); y += 8) for (int x = 0; x < b.getWidth(); x += 8) if (b.getPixel(x, y) == 0xFFFF00FF) seen++;
-                return true || seen > 200;
+                return seen > 200;
             });
             clickStart("Al monte");
             sees(R.string.on_map);
-            Thread.sleep(3000);
-            shot("open");
             click(R.string.strip_on);
             back();
             until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
@@ -1092,13 +1084,6 @@ public final class DeviceTest extends Instrumentation {
             say("    on the screen: " + words(root(), new StringBuilder()));
             if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
         }
-    }
-
-    private void shot(String name) throws Exception {
-        Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        Bitmap.createScaledBitmap(b, 400, b.getHeight() * 400 / b.getWidth(), true).compress(Bitmap.CompressFormat.JPEG, 60, out);
-        say("SHOT " + name + " " + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP));
     }
 
     private void say(String s) {

@@ -1937,13 +1937,16 @@ public final class MainActivity extends Activity {
             else goal = new int[]{lat, lon};
             mark.run();
         };
-        which.addView(there, new LinearLayout.LayoutParams(0, WRAP, 1));
-        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, WRAP, 1);
+        which.addView(there, new LinearLayout.LayoutParams(0, FILL, 1));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, FILL, 1);
         second.setMargins(dp(8), 0, 0, 0);
         which.addView(here, second);
-        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, WRAP, 1);
+        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, FILL, 1);
         third.setMargins(dp(8), 0, 0, 0);
-        which.addView(button(R.string.gpx, false, v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 4)), third);
+        Button file = button(R.string.gpx, false, v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 4));
+        which.addView(file, third);
+        which.setBaselineAligned(false); // all three as high as the highest
+        for (Button b : new Button[]{there, here, file}) b.setTextSize(15);
         root.addView(which, wide(8));
         TextView hint = words(R.string.pick_place, 14, false);
         root.addView(hint, wide(4));
@@ -1968,6 +1971,7 @@ public final class MainActivity extends Activity {
             mark.run();
             hill.setVisibility(p.steep() ? View.VISIBLE : View.GONE);
             hill.show(p, -1);
+            found.removeAllViews();
             hint.setText(p.steep() ? progress(p, -1) : getString(R.string.gpx_flat));
             if (place.getText().toString().trim().isEmpty() && !p.name.isEmpty()) named.accept(p.name);
         };
