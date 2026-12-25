@@ -463,7 +463,6 @@ public final class DeviceTest extends Instrumentation {
             lm.setTestProviderEnabled("gps", true);
             chat();
             click(R.string.plus);
-            shot("menu");
             try { // only to know: the tests do not depend on somebody else's server
                 StringBuilder names = new StringBuilder();
                 for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
@@ -474,15 +473,10 @@ public final class DeviceTest extends Instrumentation {
             }
             click(R.string.outing);
             sees(R.string.pick_place);
-            type(R.string.where_to, "Peñalara");
-            Thread.sleep(9000);
-            shot("found");
             Tiles.Web real = Tiles.web;
             Tiles.web = url -> url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : real.get(url);
             type(R.string.where_to, "alto");
             click("El Alto", 1);
-            Thread.sleep(9000);
-            shot("plan");
             click(R.string.pin_end);
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);
@@ -509,12 +503,8 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
             wait("Al monte", 2);
-            Thread.sleep(6000);
-            shot("chat");
             clickStart("Al monte");
             sees(R.string.on_map);
-            Thread.sleep(3000);
-            shot("open");
             click(R.string.im_back);
             until("Luna knows that we are back", () -> luna.h.walk(trip).over && radio().hearth.outing() == null);
             sees(app.getString(R.string.back_since, "").trim());
@@ -1067,14 +1057,6 @@ public final class DeviceTest extends Instrumentation {
             say("    on the screen: " + words(root(), new StringBuilder()));
             if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
         }
-    }
-
-    private void shot(String name) throws Exception {
-        Thread.sleep(1500);
-        Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        Bitmap.createScaledBitmap(b, 400, b.getHeight() * 400 / b.getWidth(), true).compress(Bitmap.CompressFormat.JPEG, 60, out);
-        say("SHOT " + name + " " + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP));
     }
 
     private void say(String s) {
