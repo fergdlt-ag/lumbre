@@ -864,6 +864,7 @@ public final class DeviceTest extends Instrumentation {
                 } else click(R.string.it_is);
                 until("answered", () -> radio().hearth.doubts().isEmpty());
                 if (round == 0) {
+                    home();
                     String maybe = app.getString(R.string.maybe, "Ben");
                     until("the fire marks him", () -> words(root(), new StringBuilder()).contains(maybe));
                     radio().hearth.write("solo si eres tú", java.util.Collections.singleton(number));
