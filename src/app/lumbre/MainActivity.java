@@ -565,9 +565,11 @@ public final class MainActivity extends Activity {
             drawFaces(h);
             boolean cut = !r.linked && !r.near();
             note.setVisibility(cut || !chosen.isEmpty() ? View.VISIBLE : View.GONE);
+            Tribe.Person alone = chosen.size() == 1 ? h.tribe.get(chosen.iterator().next()) : null;
+            boolean apart = alone != null && (h.unproven(alone.id) || h.misses(alone.id)); // something waits until we meet
             note.setText((chosen.isEmpty() ? "" : !unproven(chosen).isEmpty() ? getString(R.string.held_note, names(unproven(chosen)))
-                    : getString(chosen.size() == 1 && h.misses(chosen.iterator().next()) ? R.string.back_note : R.string.only_you, names(chosen))) + (cut ? (chosen.isEmpty() ? "" : "\n") + (r.blueCount() > 0 ? getString(R.string.blue_only, r.blueCount()) : getString(r.blocked() ? R.string.blue_enable : r.blueOn() ? R.string.blue_looking : R.string.unlinked)) : ""));
-            note.setOnClickListener(cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
+                    : getString(apart ? R.string.back_note : R.string.only_you, names(chosen))) + (apart ? "\n" + getString(R.string.together_now) : "") + (cut ? (chosen.isEmpty() ? "" : "\n") + (r.blueCount() > 0 ? getString(R.string.blue_only, r.blueCount()) : getString(r.blocked() ? R.string.blue_enable : r.blueOn() ? R.string.blue_looking : R.string.unlinked)) : ""));
+            note.setOnClickListener(apart ? v -> meet(h, alone) : cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
             if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
             else ask(h);
         }

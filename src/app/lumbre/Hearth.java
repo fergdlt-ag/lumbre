@@ -1339,13 +1339,10 @@ final class Hearth {
         return me == 0 && farAt != 0 && world.now() - farAt <= 15_000;
     }
 
-    /** We came back on another phone, and have nothing yet of what we once said to this person alone. */
+    /** We came back on another phone, and have nothing that is only between this person and us. */
     synchronized boolean misses(int person) {
         if (me == 0 || !first.returning()) return false;
-        for (Item i : story.since(0)) {
-            if (i.time > welcomed) break;
-            if (!i.family && i.isFor(person)) return false;
-        }
+        for (Item i : story.since(0)) if (!i.family && i.isFor(person)) return false;
         return true;
     }
 

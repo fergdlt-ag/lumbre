@@ -219,4 +219,5 @@
     <string name="together_us">%1$s tiene que estar aquí contigo, en persona. Abrid Lumbre en los dos móviles, en el mismo wifi o con Bluetooth en los dos.\n\nEntonces podrá decir en su móvil que eres tú, y lo vuestro volverá.</string>
     <string name="together_ok">Los móviles se han encontrado. Ahora la otra persona tiene que decir en su móvil que eres tú.</string>
     <string name="back_note">Si teníais mensajes, volverán cuando os veáis en persona: %1$s y tú</string>
+    <string name="together_now">¿Estáis juntos? Toca aquí</string>
 </resources>

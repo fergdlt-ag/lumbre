@@ -220,4 +220,5 @@
     <string name="together_us">%1$s has to be here with you, in person. Open Lumbre on both phones, on the same Wi-Fi, or with Bluetooth on both.\n\nThen they can say on their phone that it is you, and what you two share comes back.</string>
     <string name="together_ok">The phones have found each other. Now the other person has to say on their phone that it is you.</string>
     <string name="back_note">If you two had messages, they come back when you meet %1$s in person</string>
+    <string name="together_now">Together now? Tap here</string>
 </resources>

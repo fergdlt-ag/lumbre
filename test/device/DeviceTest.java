@@ -846,8 +846,16 @@ public final class DeviceTest extends Instrumentation {
                 until("Ben is back on another phone", 90, () -> ben.h.me == number && radio().hearth.peers.ready(ben.h.peers.me));
                 Thread.sleep(5000);
                 check(find(app.getString(R.string.moved, "Ben")) == null && radio().hearth.doubts().size() == 1, "nothing is asked from far away");
-                pick(ben);
-                click(R.string.together);
+                if (round == 0) { // from their conversation, or from the family
+                    pick(ben);
+                    clickStart(app.getString(R.string.messages));
+                    click(app.getString(R.string.together_now), 1);
+                } else {
+                    click(R.string.more);
+                    click(R.string.family);
+                    clickStart(app.getString(R.string.maybe, "Ben"));
+                    click(R.string.together);
+                }
                 sees(app.getString(R.string.together_them, "Ben").split("\n")[0]);
                 check(find(app.getString(R.string.it_is)) == null, "nor can anybody say yes");
                 ben.nearby();
@@ -943,8 +951,10 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.door);
             sees(R.string.door_far);
             check(radio().hearth.me == 0, "nobody comes back from far away");
+            long us = radio().hearth.peers.me;
             luna.near = true;
             luna.nearby();
+            luna.h.letIn(us, true);
             until("the QR gives her place back, and asks for nothing", 90, () -> radio() != null && radio().hearth.me == eva && radio().hearth.name.equals("Eva"));
             until("with her history", 90, () -> mine("te devuelvo esto"));
             luna.leaves();
