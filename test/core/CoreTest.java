@@ -31,7 +31,7 @@ public final class CoreTest {
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); words(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
@@ -54,16 +54,7 @@ public final class CoreTest {
         check(g.count() == 5 && g.enter("late", 900_000) == null, "until one of them goes");
     }
 
-    static void words() {
-        for (String l : new String[]{"es", "en"}) {
-            Set<String> all = new HashSet<>(Arrays.asList(Words.list(l)));
-            check(all.size() == Words.MOST && all.stream().allMatch(w -> w.matches("[a-z]{3,12}")), "512 plain words, all different: " + l);
-            String four = Words.pick(l);
-            check(four.equals(Words.clean(four)) && !four.equals(Words.pick(l)), "four of them, by chance");
-        }
-        check("farol trigo ancla nube".equals(Words.clean("  Farol, trigo;ÁNCLA\nnube. ")), "typed in any way");
-        check(Words.clean("farol trigo ancla") == null && Words.clean("") == null, "but there have to be four");
-        check(!Arrays.equals(Words.key("a b c d", 1), Words.key("a b c d", 2)), "the same words mean something else for somebody else");
+    static void near() {
         Roads r = new Roads();
         r.heard(7, Roads.NET, 1000);
         check(!r.near(7, 1000), "through the internet, anybody may be anywhere");

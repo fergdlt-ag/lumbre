@@ -39,7 +39,7 @@ A new feature starts with a new line here.
 | `orders-from-other-apps` | Other apps cannot make it listen |
 | `rubbish` | Thousands of broken packets do not stop it |
 | `not-confirmed` | Words handed back by somebody else say so until their author confirms them |
-| `new-phone` | From far away, only with her four words. A person gets identity and history back on a new phone; the old one falls silent |
+| `new-phone` | From far away nobody comes back; side by side, a person gets identity and history back on a new phone, and the old one falls silent |
 | `remove` | Remove somebody; the family key changes |
 | `wakes-after-update` | After an update it goes back to waiting by itself |
 | `wakes-after-restart` | After the phone restarts it goes back to waiting by itself |
@@ -51,10 +51,10 @@ A new feature starts with a new line here.
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |
 | `scan-photo` | A photo of the QR, taken with any camera, does as well; one without a QR says so |
 | `join` | Join somebody else's family |
-| `is-it-really` | Somebody has a new phone: "ask me later" waits; "no" marks them, and nothing private goes to them; "yes" gives the conversation back |
+| `is-it-really` | Somebody has a new phone: nothing is asked, and nobody can say yes, until they are together. "Ask me later" waits; "no" marks them, and nothing private goes to them; "yes" gives the conversation back |
 | `used-qr` | A used QR lets nobody in |
 | `removed` | What a removed phone shows, and clearing it |
-| `come-back` | With her own four words, from far away. The QR that gives an identity back asks for no name |
+| `come-back` | The QR that gives an identity back asks for no name, and works only next to the admin |
 
 ## The layers
 
