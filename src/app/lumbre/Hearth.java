@@ -895,6 +895,12 @@ final class Hearth {
             if (server.arrived) p.voice[1] = (byte) server.number;
         }
         world.send(p, Keys.random(16), 0, key);
+        send(Packet.HERE, null, key);
+    }
+
+    /** For whoever is next to us. */
+    synchronized void here() {
+        if (!closed) send(Packet.HERE, null, current());
     }
 
     synchronized void bye() {
@@ -906,7 +912,7 @@ final class Hearth {
 
     synchronized void hear(Packet p, Keys key) {
         long now = world.now();
-        if (p.member == peers.me) return;
+        if (p.member == peers.me || p.type == Packet.HERE) return;
         Tribe.Person who = tribe.byDevice(p.member);
         boolean late = !key.same(current()); // under an older key, or at a door: only what helps somebody to come in
         if (late && ring.stream().noneMatch(key::same)) return;

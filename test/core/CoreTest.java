@@ -28,6 +28,7 @@ public final class CoreTest {
         TribeTest.now = TribeTest.START + Math.floorMod(seed, 60 * Keys.DAY); // any hour of the day
         System.out.println("luck: SEED=" + seed + " ./test.sh" + (a.length > 0 ? " " + a[0] : ""));
         if (a.length > 0) {
+            near();
             AttackTest.run();
             return;
         }
@@ -58,7 +59,9 @@ public final class CoreTest {
         Roads r = new Roads();
         r.heard(7, Roads.NET, 1000);
         check(!r.near(7, 1000), "through the internet, anybody may be anywhere");
-        r.heard(7, Roads.WIFI, 2000);
+        r.heard(7, Roads.BLUE, 1500);
+        check(!r.near(7, 1500), "and somebody may have passed on over Bluetooth what came through the internet");
+        check(r.here(7, 2000) && !r.here(7, 2000), "it says itself that it is here");
         check(r.near(7, 60_000) && !r.near(7, 200_000) && !r.near(8, 2000), "on the same Wi-Fi a moment ago, they are here");
         Reach m = new Reach(0);
         m.link(true, 0);
@@ -348,6 +351,8 @@ public final class CoreTest {
     }
 
     static void lan() throws Exception {
+        byte[] us = {(byte) 192, (byte) 168, 1, 20};
+        check(Lan.same(us, new byte[]{(byte) 192, (byte) 168, 1, 77}, 24) && !Lan.same(us, new byte[]{(byte) 192, (byte) 168, 2, 20}, 24) && !Lan.same(us, new byte[16], 24), "who is on this Wi-Fi");
         String any = null;
         for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
             if (n.isUp() && n.supportsMulticast()) any = n.getName();

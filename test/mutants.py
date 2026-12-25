@@ -28,6 +28,7 @@ M = [
 ('false pieces stay','Hearth.java','if (sound(i, n) == null) voices.drop(i.voice, n);','if (sound(i, n) == null) continue;'),
 ('question lost','Hearth.java','        waiting(disk.load("knocking"));',''),
 ('far is near','Hearth.java','        if (yes && !sure(device)) return; // not even in a hurry',''),
+('passed on is near','Roads.java','t.here > 0 && now - t.here < 2 * 60_000','now - t.last < 2 * 60_000'),
 ('yes from far away','Hearth.java','if (p == null || yes && !world.near(p.device)) return false;','if (p == null) return false;'),
 ('a past from far away','Hearth.java','            if (!world.near(n.from)) return false; // it comes back when we meet\n',''),
 ('secrets for a guest','Hearth.java','!i.family && unproven.contains(p.device) || ',''),

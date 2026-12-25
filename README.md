@@ -79,7 +79,7 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 What it does **not** protect against:
 
 - **An unlocked phone.** Whoever holds it can read everything on it. An admin can cut it off, but not erase it from afar.
-- **A cheat inside your home's Wi-Fi** counts as near: look at the person, and at the numbers. An admin who still has version 1.25 or older lets people in
+- **A cheat inside your home's Wi-Fi** counts as near, and so would somebody far away with the help of a tampered phone next to you: look at the person, and at the numbers. An admin who still has version 1.25 or older lets people in
   from far away.
 - **A dishonest admin.** They decide who comes in, but not who somebody is: that is for each of you to say. If they give somebody's place to another phone,
   that phone hears what is said to everybody. But everybody else sees "Clara?" until they say themselves that it is her, and until then it gets nothing private, old or new.

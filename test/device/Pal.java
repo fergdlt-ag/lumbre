@@ -105,7 +105,7 @@ final class Pal implements Hearth.World {
     public void send(Packet p, byte[] stream, int seq, Keys k) {
         byte[] sealed = k.seal(p, stream, seq);
         int day = (int) (p.time / Keys.DAY);
-        relay.send(p.big() ? k.topic(day, p.voice) : k.topic(day), sealed);
+        if (p.type != Packet.HERE) relay.send(p.big() ? k.topic(day, p.voice) : k.topic(day), sealed);
         if (lan != null && (!p.big() || p.near)) lan.send(sealed);
     }
 
