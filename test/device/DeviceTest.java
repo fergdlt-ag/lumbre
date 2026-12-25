@@ -463,11 +463,37 @@ public final class DeviceTest extends Instrumentation {
             lm.setTestProviderEnabled("gps", true);
             chat();
             click(R.string.plus);
+            try { // only to know: the tests do not depend on somebody else's server
+                StringBuilder names = new StringBuilder();
+                for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
+                say("the real names: " + names + "the real map: "
+                        + Tiles.web.get("https://www.ign.es/wmts/mapa-raster?layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix=15&TileCol=16024&TileRow=12303").length);
+            } catch (Exception e) {
+                say("the real map: " + e);
+            }
+            Bitmap one = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+            one.eraseColor(0xFFFF00FF);
+            java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
+            one.compress(Bitmap.CompressFormat.PNG, 90, pink);
+            Tiles.web = url -> {
+                SystemClock.sleep(300);
+                return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
+            };
             click(R.string.outing);
+            sees(R.string.pick_place);
+            type(R.string.where_to, "alto");
+            click("El Alto", 1);
+            click(R.string.pin_end);
+            click(R.string.set_off);
+            sees(app.getString(R.string.outing_help).split("\n")[0]);
+            click(app.getString(android.R.string.cancel));
             type(R.string.where_to, "Al monte");
+            click(R.string.set_off);
+            sees(app.getString(R.string.outing_help).split("\n")[0]);
             click(R.string.set_off);
             until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
             Item trip = luna.latest(Item.OUTING);
+            until("to which place", () -> luna.h.walk(trip).goal != null && luna.h.walk(trip).goal[0] == 40_850_000);
             until("and where we are", () -> {
                 android.location.Location l = new android.location.Location("gps");
                 l.setLatitude(40.85);
@@ -483,6 +509,12 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
             wait("Al monte", 2);
+            until("the map is in the bubble", () -> {
+                Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+                int seen = 0;
+                for (int y = 0; y < b.getHeight(); y += 8) for (int x = 0; x < b.getWidth(); x += 8) if (b.getPixel(x, y) == 0xFFFF00FF) seen++;
+                return seen > 200;
+            });
             clickStart("Al monte");
             sees(R.string.on_map);
             click(R.string.im_back);

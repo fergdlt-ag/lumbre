@@ -242,4 +242,7 @@
     <string name="late">%1$s should be back</string>
     <string name="late_text">They said %1$s, and have not said that they are back.</string>
     <string name="is_back">%1$s is back</string>
+    <string name="pick_place">Tap the map to mark the place, or write its name</string>
+    <string name="pin_goal">I\'m going here</string>
+    <string name="pin_end">I end here</string>
 </resources>

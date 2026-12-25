@@ -493,9 +493,44 @@ public final class MainActivity extends Activity {
         return s;
     }
 
+    /** A small picture says it faster than words. */
+    private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
+            R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
+            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🛡", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
+            R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
+            R.string.later, "⏰"};
+
+    private String icon(String name) {
+        for (int i = 0; i < ICONS.length; i += 2) if (name.startsWith(getString((Integer) ICONS[i]).split("%")[0])) return (String) ICONS[i + 1];
+        return "👤";
+    }
+
     private void menu(int title, Map<String, Runnable> items) {
         String[] names = items.keySet().toArray(new String[0]);
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setItems(names, (x, i) -> items.get(names[i]).run());
+        android.widget.ArrayAdapter<String> rows = new android.widget.ArrayAdapter<String>(this, 0, names) {
+            @Override
+            public View getView(int i, View old, android.view.ViewGroup parent) {
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(dp(56));
+                row.setPadding(dp(20), dp(6), dp(20), dp(6));
+                TextView icon = new TextView(MainActivity.this), text = new TextView(MainActivity.this);
+                icon.setText(icon(names[i]));
+                icon.setTextSize(24);
+                icon.setGravity(Gravity.CENTER);
+                icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                text.setText(names[i]);
+                text.setTextSize(17);
+                text.setTextColor(((TextView) View.inflate(parent.getContext(), android.R.layout.simple_list_item_1, null)).getTextColors());
+                icon.setTextColor(text.getTextColors());
+                row.addView(icon, new LinearLayout.LayoutParams(dp(36), WRAP));
+                LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, WRAP, 1);
+                rest.setMargins(dp(16), 0, 0, 0);
+                row.addView(text, rest);
+                return row;
+            }
+        };
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setAdapter(rows, (x, i) -> items.get(names[i]).run());
         if (title != 0) d.setTitle(title);
         d.show();
     }
@@ -1765,16 +1800,114 @@ public final class MainActivity extends Activity {
                     .setPositiveButton(android.R.string.ok, (d, w) -> startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))).show();
             return;
         }
+        plan();
+    }
+
+    private int[] goal, end; // of the outing that we are planning
+    private boolean ending;  // the next tap on the map says where we end
+
+    private void plan() {
         Set<Integer> to = new TreeSet<>(chosen);
+        leaveAll();
+        chosen.addAll(to);
+        viewing = returnChat = true;
+        goal = end = null;
+        ending = false;
         java.util.Calendar back = java.util.Calendar.getInstance();
         back.add(java.util.Calendar.HOUR_OF_DAY, 4);
         back.set(java.util.Calendar.MINUTE, 0);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(16), dp(16), dp(8));
-        box.setBackgroundColor(DEEP);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(DEEP);
+        root.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout top = new LinearLayout(this);
+        top.addView(backArrow());
         EditText place = field(getString(R.string.where_to), "");
-        box.addView(place, wide(0));
+        LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, WRAP, 1);
+        rest.setMargins(dp(8), 0, 0, 0);
+        top.addView(place, rest);
+        root.addView(top);
+        LinearLayout found = new LinearLayout(this);
+        found.setOrientation(LinearLayout.VERTICAL);
+        root.addView(found);
+
+        MapView map = new MapView(this, false);
+        map.setContentDescription(getString(R.string.pick_place));
+        LinearLayout which = new LinearLayout(this);
+        Button there = button(R.string.pin_goal, false, null), here = button(R.string.pin_end, false, null);
+        Runnable mark = () -> {
+            map.goal = goal;
+            map.end = end;
+            map.invalidate();
+            there.setAlpha(ending ? .55f : 1);
+            here.setAlpha(ending ? 1 : .55f);
+        };
+        there.setOnClickListener(v -> {
+            ending = false;
+            mark.run();
+        });
+        here.setOnClickListener(v -> {
+            ending = true;
+            mark.run();
+        });
+        map.tap = (lat, lon) -> {
+            if (ending) end = new int[]{lat, lon};
+            else goal = new int[]{lat, lon};
+            mark.run();
+        };
+        which.addView(there, new LinearLayout.LayoutParams(0, WRAP, 1));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, WRAP, 1);
+        second.setMargins(dp(8), 0, 0, 0);
+        which.addView(here, second);
+        root.addView(which, wide(8));
+        TextView hint = words(R.string.pick_place, 14, false);
+        root.addView(hint, wide(4));
+        LinearLayout.LayoutParams all = new LinearLayout.LayoutParams(FILL, 0, 1);
+        all.setMargins(0, dp(6), 0, 0);
+        root.addView(map, all);
+
+        int[] near = near();
+        if (near != null) map.go(near[0] / 1e6, near[1] / 1e6, 12);
+        boolean[] taken = {false}; // the words came from the list: nothing to look for
+        Runnable[] look = {null};
+        place.addTextChangedListener(watch(words -> {
+            if (look[0] != null) place.removeCallbacks(look[0]);
+            found.removeAllViews();
+            if (taken[0] || words.trim().length() < 3) return;
+            place.postDelayed(look[0] = () -> new Thread(() -> {
+                java.util.List<Tiles.Place> places;
+                try {
+                    places = Tiles.find(words.trim(), near);
+                } catch (java.io.IOException | RuntimeException e) {
+                    return; // without coverage there is still the map
+                }
+                runOnUiThread(() -> {
+                    if (!place.getText().toString().equals(words)) return;
+                    found.removeAllViews();
+                    for (Tiles.Place p : places) {
+                        TextView row = words(R.string.where_to, 16, false);
+                        row.setGravity(Gravity.LEFT);
+                        row.setSingleLine();
+                        row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                        row.setPadding(dp(16), dp(10), dp(16), dp(10));
+                        row.setText("📍  " + p.name + (p.where.isEmpty() ? "" : "  ·  " + p.where));
+                        row.setOnClickListener(v -> {
+                            taken[0] = true;
+                            place.setText(p.name);
+                            taken[0] = false;
+                            place.clearFocus();
+                            getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(place.getWindowToken(), 0);
+                            goal = new int[]{p.lat, p.lon};
+                            map.go(p.lat / 1e6, p.lon / 1e6, 14);
+                            mark.run();
+                        });
+                        found.addView(row);
+                    }
+                });
+            }, "places").start(), 400);
+        }));
+
+        LinearLayout foot = new LinearLayout(this);
         Button hour = button(R.string.back_at, false, null);
         hour.setText(getString(R.string.back_at, Radio.when(this, back.getTimeInMillis())));
         hour.setOnClickListener(v -> new android.app.TimePickerDialog(this, (x, h, m) -> {
@@ -1783,15 +1916,37 @@ public final class MainActivity extends Activity {
             if (back.before(today)) back.add(java.util.Calendar.DAY_OF_MONTH, 1);
             hour.setText(getString(R.string.back_at, Radio.when(this, back.getTimeInMillis())));
         }, back.get(java.util.Calendar.HOUR_OF_DAY), back.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(this)).show());
-        box.addView(hour, wide(12));
-        TextView help = words(R.string.outing_help, 15, false);
-        help.setText(recipients() + "\n\n" + getString(R.string.outing_help));
-        box.addView(help, wide(12));
-        new AlertDialog.Builder(this).setView(box).setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.set_off, (d, w) -> {
-            if (Radio.on == null || Radio.on.hearth.go(place.getText().toString(), back.getTimeInMillis(), to) == null) return;
-            Radio.walk(this);
-            sent();
-        }).show();
+        foot.addView(hour, new LinearLayout.LayoutParams(0, WRAP, 1));
+        LinearLayout.LayoutParams go = new LinearLayout.LayoutParams(0, WRAP, 1);
+        go.setMargins(dp(8), 0, 0, 0);
+        foot.addView(button(R.string.set_off, true, v -> new AlertDialog.Builder(this).setTitle(recipients()).setMessage(R.string.outing_help)
+                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.set_off, (d, w) -> {
+                    if (Radio.on == null || Radio.on.hearth.go(place.getText().toString(), back.getTimeInMillis(), to, goal, end) == null) return;
+                    Radio.walk(this);
+                    java.util.List<int[]> places = new java.util.ArrayList<>();
+                    for (int[] p : new int[][]{near(), goal, end}) if (p != null) places.add(p);
+                    Tiles.of(this).keep(Globe.around(places, 1500, 300));
+                    messages(to);
+                    sent();
+                }).show()), go);
+        root.addView(foot, wide(8));
+        mark.run();
+        show(root, root);
+    }
+
+    /** Where this phone last knew that it was, without asking the satellites. */
+    private int[] near() {
+        android.location.Location best = null;
+        android.location.LocationManager lm = getSystemService(android.location.LocationManager.class);
+        try {
+            for (String way : lm.getProviders(true)) {
+                android.location.Location l = lm.getLastKnownLocation(way);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+        } catch (SecurityException e) {
+            return null;
+        }
+        return best == null ? null : new int[]{(int) Math.round(best.getLatitude() * 1e6), (int) Math.round(best.getLongitude() * 1e6)};
     }
 
     /** How it is going, in two lines. */
@@ -1805,7 +1960,11 @@ public final class MainActivity extends Activity {
     private void route(LinearLayout bubble, TextView text, Hearth h, Item i) {
         Route r = h.walk(i);
         String name = i.text.isEmpty() ? getString(R.string.outing) : i.text;
-        if (!r.points.isEmpty()) bubble.addView(new RouteView(this, r), 0, new LinearLayout.LayoutParams(dp(220), dp(160)));
+        if (!r.points.isEmpty() || r.goal != null) {
+            MapView map = new MapView(this, true);
+            map.show(r);
+            bubble.addView(map, 0, new LinearLayout.LayoutParams(dp(240), dp(170)));
+        }
         text.setText(name + "\n" + standing(r));
         bubble.setOnClickListener(v -> map(i));
     }
@@ -1829,7 +1988,7 @@ public final class MainActivity extends Activity {
         title.setText(r.called(i.author) + (i.text.isEmpty() ? "" : ": " + i.text));
         root.addView(title);
         root.addView(how, wide(4));
-        RouteView view = new RouteView(this, r.hearth.walk(i));
+        MapView view = new MapView(this, false);
         view.setContentDescription(getString(R.string.outing));
         LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(FILL, 0, 1);
         rest.setMargins(0, dp(12), 0, dp(8));
@@ -1837,8 +1996,8 @@ public final class MainActivity extends Activity {
         Button longer = button(R.string.hour_more, false, v -> r.back(i, false)), home = button(R.string.im_back, true, v -> r.back(i, true));
         root.addView(button(R.string.on_map, false, v -> {
             Route w = r.hearth.walk(i);
-            if (w.points.isEmpty()) return;
-            int[] p = w.points.lastEntry().getValue();
+            int[] p = w.points.isEmpty() ? w.goal : w.points.lastEntry().getValue();
+            if (p == null) return;
             String at = String.format(java.util.Locale.ROOT, "%.6f,%.6f", p[0] / 1e6, p[1] / 1e6);
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:" + at + "?q=" + at)));
@@ -1846,15 +2005,18 @@ public final class MainActivity extends Activity {
                 tell(R.string.no_map);
             }
         }), wide(8));
-        root.addView(longer, wide(8));
-        root.addView(home, wide(8));
+        LinearLayout mineOnly = new LinearLayout(this);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, WRAP, 1), other = new LinearLayout.LayoutParams(0, WRAP, 1);
+        other.setMargins(dp(8), 0, 0, 0);
+        mineOnly.addView(longer, half);
+        mineOnly.addView(home, other);
+        root.addView(mineOnly, wide(8));
         path = () -> {
             Route w = r.hearth.walk(i);
             boolean mine = i.author == r.hearth.me && w.on(System.currentTimeMillis());
             how.setText(standing(w));
             view.show(w);
-            longer.setVisibility(mine ? View.VISIBLE : View.GONE);
-            home.setVisibility(mine ? View.VISIBLE : View.GONE);
+            mineOnly.setVisibility(mine ? View.VISIBLE : View.GONE);
         };
         path.run();
         show(root, root);

@@ -82,7 +82,7 @@ final class Update {
         return get("https://github.com/" + REPO + "/releases/download/v1." + version + "/Lumbre.apk");
     }
 
-    private static byte[] get(String url) throws IOException {
+    static byte[] get(String url) throws IOException {
         URLConnection c = new URL(url).openConnection();
         c.setConnectTimeout(15_000);
         c.setReadTimeout(20_000);

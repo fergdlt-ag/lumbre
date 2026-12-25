@@ -224,9 +224,21 @@ final class TribeTest {
 
     static void outing() throws Exception {
         AttackTest.fresh();
+        check(Math.abs(Globe.lat(Globe.y(40.85)) - 40.85) < 1e-9 && Math.abs(Globe.lon(Globe.x(-3.95)) + 3.95) < 1e-9, "to the map and back");
+        check((int) (Globe.x(-3.95) * (1 << 15)) == 16024 && (int) (Globe.y(40.85) * (1 << 15)) == 12303, "the same tiles as everybody else");
+        java.util.List<int[]> places = java.util.Arrays.asList(new int[]{40_850_000, -3_950_000}, new int[]{40_800_000, -4_000_000});
+        java.util.List<Long> tiles = Globe.around(places, 1500, 300);
+        check(tiles.size() > 100 && tiles.size() <= 300 && tiles.contains(Globe.tile(15, 16024, 12303)), "the whole area, also in detail");
+        check(Globe.around(java.util.Arrays.asList(new int[]{43_000_000, -8_000_000}, new int[]{36_000_000, 0}), 1500, 300).size() <= 300, "but never half a country");
+        // A page from version 1.32: sixteen points, and no places.
+        Route r = new Route(0, 1000), old = new Route(0, 1000);
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(223).putLong(5).putLong(1000).put((byte) 0).put((byte) 16);
+        for (int n = 1; n <= 16; n++) b.putInt(n).putInt(40_000_000 + n).putInt(-3_000_000);
+        b.rewind();
+        check(r.hear(b, Keys.DAY) && r.points.size() == 16 && r.goal == null && r.end == null, "what 1.32 says is understood");
         Phone ana = new Phone("Ana", null, 1), clara = join(ana, "Clara", 0, 0), ben = join(ana, "Ben", 2, 0);
         pass(300_000);
-        Item trip = clara.h.go("Pe\u00f1alara", now + 4 * 3_600_000L, to(ben));
+        Item trip = clara.h.go("Pe\u00f1alara", now + 4 * 3_600_000L, to(ben), new int[]{40_850_300, -3_956_200}, null);
         long due = trip.due, start = now;
         check(clara.h.go("twice", due, to()) == null && clara.h.outing() == trip, "one outing at a time");
         for (int n = 0; n < 20; n++) {
@@ -237,6 +249,8 @@ final class TribeTest {
         check(seen != null && seen.text.equals("Pe\u00f1alara") && seen.due == due && seen.kind == Item.OUTING, "Ben sees where she is going");
         check(ben.h.walk(seen).points.size() == 20 && ben.h.walk(seen).points.lastEntry().getValue()[0] == 40_869_000 && ben.h.walk(seen).points.lastEntry().getValue()[1] == -3_950_000, "and the whole way, also when packets are lost");
         check(item(ana, trip.id) == null, "Ana was not told, and does not know");
+
+        check(ben.h.walk(seen).goal[1] == -3_956_200 && ben.h.walk(seen).end == null, "and the place on the map");
 
         // Up there is no coverage.
         clara.on = false;
@@ -251,7 +265,7 @@ final class TribeTest {
         pass(900_000);
         check(ben.h.walk(seen).points.size() == 60, "one moment of coverage, and all of it arrives");
         ben.restart();
-        check(ben.h.walk(item(ben, trip.id)).points.size() == 60, "and stays");
+        check(ben.h.walk(item(ben, trip.id)).points.size() == 60 && ben.h.walk(item(ben, trip.id)).goal != null, "and stays");
 
         // She is not back in time.
         now = due - 60_000;

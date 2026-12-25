@@ -1870,12 +1870,21 @@ final class Hearth {
 
     /** Null if we are already on one. */
     synchronized Item go(String place, long due, Set<Integer> to) {
+        return go(place, due, to, null, null);
+    }
+
+    synchronized Item go(String place, long due, Set<Integer> to, int[] goal, int[] end) {
         if (me == 0 || closed || outing() != null) return null;
         Item i = item(Item.OUTING, to);
         if (!Route.sane(i.time, due)) return null;
         i.due = due;
         List<String> name = Note.split(place, Item.room(i.list.length) - 8);
         i.text = name.isEmpty() ? "" : name.get(0);
+        Route r = route(i);
+        r.told = i.time;
+        r.goal = goal;
+        r.end = end;
+        walked.add(i);
         story.add(i);
         deliver(i);
         keep();
@@ -1916,7 +1925,7 @@ final class Hearth {
         String name = device + "/" + i.id + "/" + page;
         Note old = pages.get(name);
         if (old != null && mail.all().contains(old)) mail.done(old, new byte[16]); // it had not arrived, and this one says more
-        pages.put(name, post(device, inside(TRACK, ByteBuffer.allocate(8 + 18 + Route.PAGE * Route.POINT).putLong(i.id).put(route(i).page(page)).array()), 0, false));
+        pages.put(name, post(device, inside(TRACK, ByteBuffer.allocate(8 + Route.SIZE).putLong(i.id).put(route(i).page(page)).array()), 0, false));
     }
 
     /** False if we do not know the message yet: this envelope waits for it. */

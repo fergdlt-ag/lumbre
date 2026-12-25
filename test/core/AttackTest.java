@@ -535,7 +535,7 @@ final class AttackTest {
         lie.told = now;
         lie.over = true;
         lie.add(100, 50_000_000, 0);
-        byte[] page = java.nio.ByteBuffer.allocate(8 + 18 + 192).putLong(trip.id).put(lie.page(0)).array();
+        byte[] page = java.nio.ByteBuffer.allocate(8 + Route.SIZE).putLong(trip.id).put(lie.page(0)).array();
         tell(ben, forged(Packet.DIRECT, ana, envelope(ana, ben, inside(19, page)).pack()));
         pass(60_000);
         Route r = ben.h.walk(item(ben, trip.id));
