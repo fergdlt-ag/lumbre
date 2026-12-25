@@ -83,8 +83,9 @@ What it does **not** protect against:
 - **An unlocked phone.** Whoever holds it can read everything on it. An admin can cut it off, but not erase it from afar.
 - **Somebody who gets your four words out of you.** They still need an admin to show them a QR. An admin who still has version 1.25 or older lets people in
   from far away. A cheat inside your home's Wi-Fi counts as near: look at the numbers.
-- **A dishonest admin.** They could take over somebody's place. Everybody is told, and private conversations do not move until the
-  other person says yes. But new messages do go to the new phone: if in doubt, ask in person.
+- **A dishonest admin.** They decide who comes in, but not who somebody is: that is for each of you to say. If they give somebody's place to another phone,
+  that phone hears what is said to everybody. But everybody else sees "Clara?" until they say themselves that it is her, and until then it gets nothing private, old or new.
+  The same goes for somebody new with the name of another. Do not say yes because of a voice: ask in person. (A phone with version 1.28 or older still sends it new private messages.)
 - **A relative returning your history** could, with a modified app, alter what others said in it. So what somebody else hands back says
   "Not confirmed yet" until the author's own phone confirms it, or puts it right. If the author has left, or has lost those messages, it stays so.
   Your own old words cannot be confirmed by anybody. Only a phone that got its identity back accepts a history, and only for a month;

@@ -22,7 +22,7 @@ final class FireView extends View {
         int animal;
         final int[] signs = new int[Symbol.ALL]; // 0 is not shown; the first two are numbers
         String says = "";                        // the same for whoever cannot see them
-        boolean awake, speaking, chosen;
+        boolean awake, speaking, chosen, unproven;
     }
 
     static final int CREAM = 0xFFFFF1D6;
@@ -159,8 +159,17 @@ final class FireView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             Animal.draw(c, p, sx, sy, r, s.animal, s.awake, s.speaking ? Voice.level : 0);
+            if (s.unproven) { // an admin says that this is them, and we have not said so
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(r * .11f);
+                p.setColor(0xFFFFD08A);
+                p.setPathEffect(new android.graphics.DashPathEffect(new float[]{r * .3f, r * .24f}, 0));
+                c.drawCircle(sx, sy, r * 1.24f, p);
+                p.setPathEffect(null);
+                p.setStyle(Paint.Style.FILL);
+            }
             text.setColor(s.awake ? CREAM : 0xB3FFF1D6);
-            c.drawText(cut(s.name, u * (n > 6 ? .19f : .27f)), sx, sy + r * 1.02f + text.getTextSize(), text);
+            c.drawText(cut(s.name, u * (n > 6 ? .19f : .27f)), sx, sy + r * (s.unproven ? 1.24f : 1.02f) + text.getTextSize(), text);
         }
         float size = text.getTextSize();
         for (int i = 0; i < n; i++) signs(c, seats.get(i), seatX(i, n), seatY(i, n) - r * 1.5f, r, n);

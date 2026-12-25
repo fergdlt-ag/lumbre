@@ -728,7 +728,7 @@ public final class Radio extends Service implements Hearth.World {
 
     String called(int person) {
         Tribe.Person p = hearth.tribe.get(person);
-        return p == null || p.name.isEmpty() ? "?" : p.name;
+        return p == null || p.name.isEmpty() ? "?" : hearth.unproven(person) ? getString(R.string.maybe, p.name) : p.name;
     }
 
     private long announced, ringing; // what the notifications on the screen are about

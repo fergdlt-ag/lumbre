@@ -564,7 +564,7 @@ public final class MainActivity extends Activity {
             drawFaces(h);
             boolean cut = !r.linked && !r.near();
             note.setVisibility(cut || !chosen.isEmpty() ? View.VISIBLE : View.GONE);
-            note.setText((chosen.isEmpty() ? "" : getString(R.string.only_you, names(chosen))) + (cut ? (chosen.isEmpty() ? "" : "\n") + (r.blueCount() > 0 ? getString(R.string.blue_only, r.blueCount()) : getString(r.blocked() ? R.string.blue_enable : r.blueOn() ? R.string.blue_looking : R.string.unlinked)) : ""));
+            note.setText((chosen.isEmpty() ? "" : !unproven(chosen).isEmpty() ? getString(R.string.held_note, names(unproven(chosen))) : getString(R.string.only_you, names(chosen))) + (cut ? (chosen.isEmpty() ? "" : "\n") + (r.blueCount() > 0 ? getString(R.string.blue_only, r.blueCount()) : getString(r.blocked() ? R.string.blue_enable : r.blueOn() ? R.string.blue_looking : R.string.unlinked)) : ""));
             note.setOnClickListener(cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
             if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
             else ask(h);
@@ -598,7 +598,9 @@ public final class MainActivity extends Activity {
             int who = now == null || now.item.author == h.me ? 0 : now.item.author;
             for (Tribe.Person p : others) {
                 boolean awake = p.awake(r.now());
-                sign(seat(p.id, p.name, p.animal, awake, p.id == who), h.waiting(p.id), awake && p.ears, awake ? r.roads(p.device) : 0);
+                FireView.Seat s = seat(p.id, r.called(p.id), p.animal, awake, p.id == who);
+                s.unproven = h.unproven(p.id);
+                sign(s, h.waiting(p.id), awake && p.ears, awake ? r.roads(p.device) : 0);
             }
             int fresh = h.fresh();
             boolean alone = others.isEmpty(), missed = who != 0 && r.speaking == null;
@@ -610,7 +612,8 @@ public final class MainActivity extends Activity {
             detail = getString(r.recording ? R.string.release : alone ? R.string.alone_help : missed ? R.string.tap_speaker
                     : !r.linked ? r.near() ? R.string.near : R.string.unlinked : h.returning() ? R.string.coming_back
                     : !chosen.isEmpty() ? R.string.only_help : R.string.tap_face);
-            if (!r.recording && !missed && chosen.size() == 1) detail = heard(h.tribe.get(chosen.iterator().next()));
+            if (!unproven(chosen).isEmpty()) detail = getString(R.string.held_note, names(unproven(chosen)));
+            else if (!r.recording && !missed && chosen.size() == 1) detail = heard(h.tribe.get(chosen.iterator().next()));
             if (!r.recording && !missed && Math.abs(r.now() - Keys.wrongClock) < 15 * 60_000) detail = getString(R.string.wrong_clock);
             int close = r.blueCount();
             if (!r.recording && !missed && !r.linked && close > 0) detail = getString(R.string.blue_only, close);
@@ -737,6 +740,21 @@ public final class MainActivity extends Activity {
         d.show();
     }
 
+    /** An admin says that this phone is theirs. Only we can tell whether it is really them. */
+    private void isIt(Hearth h, Tribe.Person p) {
+        new AlertDialog.Builder(this).setTitle(getString(h.namesake(p) ? R.string.namesake : R.string.moved, p.name)).setMessage(getString(R.string.is_it, p.name))
+                .setPositiveButton(R.string.it_is, (d, w) -> h.confirm(p.id, true))
+                .setNegativeButton(R.string.not_sure, null)
+                .setNeutralButton(R.string.it_is_not, (d, w) -> h.confirm(p.id, false)).show();
+    }
+
+    /** Of these people, those we have not said to be themselves. Nothing private goes to them. */
+    private Set<Integer> unproven(Iterable<Integer> people) {
+        Set<Integer> s = new TreeSet<>();
+        for (int p : people) if (Radio.on.hearth.unproven(p)) s.add(p);
+        return s;
+    }
+
     /** The few questions that need a person. One at a time, and never twice in a row. */
     private void ask(Hearth h) {
         boolean talked = h.talked(); // first the family hears each other, and then there is time for the rest
@@ -749,10 +767,7 @@ public final class MainActivity extends Activity {
         for (Tribe.Person p : h.doubts()) open.add(p.id);
         asked.retainAll(open); // whoever changes phones once more is a new question
         for (Tribe.Person p : h.doubts()) if (asked.add(p.id)) {
-            new AlertDialog.Builder(this).setTitle(getString(R.string.moved, p.name)).setMessage(getString(R.string.is_it, p.name))
-                    .setPositiveButton(R.string.it_is, (d, w) -> h.confirm(p.id, true))
-                    .setNegativeButton(R.string.not_sure, null)
-                    .setNeutralButton(R.string.it_is_not, (d, w) -> h.confirm(p.id, false)).show();
+            isIt(h, p);
             return;
         }
         int admins = 0;
@@ -776,7 +791,7 @@ public final class MainActivity extends Activity {
     private void family() {
         Hearth h = Radio.on.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
-        for (Tribe.Person p : h.others()) items.put(p.name + (p.admin ? "  \u2605" : "") + "\n" + heard(p), () -> person(p));
+        for (Tribe.Person p : h.others()) items.put(Radio.on.called(p.id) + (p.admin ? "  \u2605" : "") + "\n" + heard(p), () -> person(p));
         if (h.admin()) {
             items.put(getString(R.string.invite), () -> invite(0));
             items.put(getString(R.string.move), this::move);
@@ -794,6 +809,7 @@ public final class MainActivity extends Activity {
         Hearth h = Radio.on.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
         items.put(getString(R.string.messages), () -> messages(java.util.Collections.singleton(p.id)));
+        if (h.unproven(p.id)) items.put(getString(R.string.moved, p.name), () -> isIt(h, p));
         items.put(getString(R.string.check), () -> {
             String code = h.peers.code(p.device);
             if (code == null) toast(R.string.not_ready);
@@ -1319,7 +1335,7 @@ public final class MainActivity extends Activity {
     private void drawFaces(Hearth h) {
         Map<Set<Integer>, String> all = new LinkedHashMap<>();
         all.put(new TreeSet<>(), getString(R.string.everybody));
-        for (Tribe.Person p : h.others()) all.put(new TreeSet<>(java.util.Collections.singleton(p.id)), p.name);
+        for (Tribe.Person p : h.others()) all.put(new TreeSet<>(java.util.Collections.singleton(p.id)), Radio.on.called(p.id));
         List<Set<Integer>> groups = new java.util.ArrayList<>();
         for (Item i : h.circles()) if (!i.family && partners(i).size() > 1 && all.keySet().stream().flatMap(Set::stream).collect(java.util.stream.Collectors.toSet()).containsAll(partners(i))) groups.add(partners(i));
         if (chosen.size() > 1 && !groups.contains(chosen)) groups.add(new TreeSet<>(chosen));
@@ -1666,7 +1682,7 @@ public final class MainActivity extends Activity {
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(i.guest).append(!mineHeld(h, i)).append(h.missing(i)).append(i.media() ? h.progress(i) : 0);
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -1688,6 +1704,10 @@ public final class MainActivity extends Activity {
         if (shown == 60) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
+    private boolean mineHeld(Hearth h, Item i) {
+        return i.author == h.me && !i.family && !unproven(set(i.list)).isEmpty();
+    }
+
     private View bubble(Radio r, Item i, java.text.DateFormat clock) {
         Hearth h = r.hearth;
         if (i.kind == Item.DELETED) {
@@ -1701,9 +1721,10 @@ public final class MainActivity extends Activity {
             Set<Integer> has = new TreeSet<>(i.reached);
             has.remove(h.me);
             under.append("  ").append(i.family && has.size() >= i.list.length - 1 ? getString(R.string.reached_all)
+                    : !i.family && has.isEmpty() && !unproven(set(i.list)).isEmpty() ? getString(R.string.held)
                     : has.isEmpty() ? getString(R.string.waiting, names(set(i.list))) : getString(R.string.reached, names(has)));
         }
-        if (i.unsure) under.append("  ").append(getString(R.string.unsure));
+        if (i.unsure || i.guest) under.append("  ").append(getString(R.string.unsure));
         TextView text = new TextView(this), small = new TextView(this);
         if (!i.media()) text.setText(i.kind == Item.TEXT ? i.text : i.time < r.now() - Voices.KEEP ? getString(R.string.voice_gone)
                 : h.missing(i) ? "\u26a0  " + getString(R.string.voice_missing) : i.length == 0 ? getString(R.string.voice_coming) : "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60));

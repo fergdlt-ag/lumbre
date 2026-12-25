@@ -129,7 +129,7 @@
     <string name="back_title">%1$s, vuelve</string>
     <string name="back_help">Escanéalo desde el móvil nuevo. Sirve una vez, durante diez minutos, y el móvil viejo deja de funcionar.</string>
     <string name="moved">%1$s tiene móvil nuevo</string>
-    <string name="is_it">¿Seguro que es %1$s? Si dices que sí, vuestras conversaciones volverán a ese móvil.</string>
+    <string name="is_it">Un admin ha metido este móvil en la familia, pero solo tú puedes decir si es de verdad %1$s. Pregunta en persona, o algo que solo sepa %1$s. Una voz se puede falsificar.\n\nSi dices que sí, vuestras conversaciones irán a ese móvil. Hasta entonces no recibe nada privado tuyo.</string>
     <string name="it_is">Sí, es</string>
     <string name="it_is_not">No</string>
     <string name="not_sure">Pregúntame luego</string>
@@ -220,4 +220,8 @@
     <string name="knock_words">%1$s no está junto a ti y todavía no ha escrito sus cuatro palabras. Espera a que lo haga, o quedad en persona.\n\nNo te fíes de una voz ni de una videollamada: se pueden falsificar. No le pidas las palabras.</string>
     <string name="knock_far">%1$s tiene que estar junto a ti para entrar. Conectad los dos móviles al mismo wifi, o usad Bluetooth en los dos.\n\nNo te fíes de una voz ni de una videollamada: se pueden falsificar.</string>
     <string name="knock_proven">Las cuatro palabras son correctas.</string>
+    <string name="maybe">¿%1$s?</string>
+    <string name="namesake">Ha entrado otra persona llamada %1$s</string>
+    <string name="held">No se envía: di antes si es de verdad esa persona</string>
+    <string name="held_note">Sin confirmar: %1$s no recibe nada privado hasta que digas quién es</string>
 </resources>
