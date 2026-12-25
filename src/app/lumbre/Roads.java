@@ -15,6 +15,7 @@ final class Roads {
     private static final class Trace {
         long before, start, last;                  // when it last began to speak after a pause, and the time before that
         final long[] heard = new long[ALL.length];
+        long here;
     }
 
     private final Map<Long, Trace> traces = new HashMap<>();
@@ -22,7 +23,6 @@ final class Roads {
     /** Something genuine came from this phone. True if that changes what "of" says. */
     synchronized boolean heard(long device, int road, long now) {
         int was = of(device, now);
-        boolean here = near(device, now);
         if (traces.size() > 200) traces.clear();
         Trace t = traces.computeIfAbsent(device, x -> new Trace());
         if (now - t.last > PAUSE) {
@@ -31,14 +31,24 @@ final class Roads {
         }
         t.last = now;
         for (int i = 0; i < ALL.length; i++) if (ALL[i] == road) t.heard[i] = now;
-        return of(device, now) != was || near(device, now) != here;
+        return of(device, now) != was;
     }
 
-    /** Has it reached us a moment ago without going through the internet? */
+    /** This phone itself has spoken to us, without the internet and without anybody passing it on. True if that is news. */
+    synchronized boolean here(long device, long now) {
+        boolean was = near(device, now);
+        if (traces.size() > 200) traces.clear();
+        traces.computeIfAbsent(device, x -> new Trace()).here = now;
+        return !was;
+    }
+
+    /**
+     * Is it next to us? What "of" says is not enough: a phone that hears somebody over the internet passes it on over Bluetooth,
+     * and so a thief at the other end of the world would seem to be here.
+     */
     synchronized boolean near(long device, long now) {
         Trace t = traces.get(device);
-        for (int i = 0; t != null && i < ALL.length; i++) if (ALL[i] != NET && t.heard[i] > 0 && now - t.heard[i] < 2 * 60_000) return true;
-        return false;
+        return t != null && t.here > 0 && now - t.here < 2 * 60_000;
     }
 
     /** The roads that work, added up. */

@@ -30,13 +30,12 @@ Meanwhile a yellow button says how many messages are missing, and lets you try a
 
 **A new or lost phone.** You belong to the family, not to your phone. An admin taps **More > Family > your name > New phone**
 and shows you a QR. You are yourself again, with your name, your animal and your conversations, and the old phone falls silent.
-What you shared with the admin comes back at once. For the rest, each relative is asked "is it really her?" and taps yes.
+What you shared with the admin comes back at once. What you shared with each of the others comes back when you meet them: their phone asks "is it really her?", and they tap yes.
 Have two admins, so that one can help the other.
 
-**Four words.** A voice or a face on a call can be forged, so nobody comes in from far away on somebody's word alone. Lumbre gives each person four words
-(**More > My four words**). Keep them on paper or in your head, not in the phone. If your phone is stolen on a trip, take any other, scan
-the QR that an admin sends you, type your words, and you are back at once. Everybody else is asked once whether it is really you, before their private conversations with you come back.
-Without them, meet an admin. Nobody ever needs to hear your words: whoever asks for them is a cheat.
+**Only together.** A voice or a face on a call can be forged. So nobody comes into the family, or gets a conversation back, from far away:
+the two phones have to be next to each other, over Bluetooth or on the same Wi-Fi. There is nothing to learn, to keep or to give away.
+If your phone is stolen on a trip, you are back when you see an admin.
 
 ### Without internet
 
@@ -71,8 +70,7 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
 | Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
 | Around it all | A family key that moves forward every day and cannot be turned back, and is replaced whenever a phone is removed or changed. AES-256-GCM |
-| The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing, and nobody who scans it comes in, or gets a history back, until the admin says it is them. They have to be next to the admin, or know their four words |
-| The four words | By chance, one in 68 thousand million, and five tries for each QR. The family's phones keep the outcome of a slow calculation, not the words. What is typed at one door opens no other |
+| The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing, and nobody who scans it comes in, or gets a history back, until the admin says it is them, with both phones side by side |
 | Receipts | Only the phone that opened an envelope can prove that it arrived |
 | Who is who | Only admins decide, and every phone checks it for itself |
 | Traffic analysis | All packets have the same size, except pieces of photos and videos. The voice codec has a constant rate. The meeting point changes daily |
@@ -81,14 +79,14 @@ Without them it publishes only a *test* version, signed with a throwaway key.
 What it does **not** protect against:
 
 - **An unlocked phone.** Whoever holds it can read everything on it. An admin can cut it off, but not erase it from afar.
-- **Somebody who gets your four words out of you.** They still need an admin to show them a QR. An admin who still has version 1.25 or older lets people in
-  from far away. A cheat inside your home's Wi-Fi counts as near: look at the numbers.
+- **A cheat inside your home's Wi-Fi** counts as near, and so would somebody far away with the help of a tampered phone next to you: look at the person, and at the numbers. An admin who still has version 1.25 or older lets people in
+  from far away.
 - **A dishonest admin.** They decide who comes in, but not who somebody is: that is for each of you to say. If they give somebody's place to another phone,
   that phone hears what is said to everybody. But everybody else sees "Clara?" until they say themselves that it is her, and until then it gets nothing private, old or new.
-  The same goes for somebody new with the name of another. Do not say yes because of a voice: ask in person. (A phone with version 1.28 or older still sends it new private messages.)
+  The same goes for somebody new with the name of another. You can only say yes with that phone next to yours: look at who holds it. (A phone with version 1.28 or older still sends it new private messages.)
 - **A relative returning your history** could, with a modified app, alter what others said in it. So what somebody else hands back says
   "Not confirmed yet" until the author's own phone confirms it, or puts it right. If the author has left, or has lost those messages, it stays so.
-  Your own old words cannot be confirmed by anybody. Only a phone that got its identity back accepts a history, and only for a month;
+  Your own old words cannot be confirmed by anybody. Only a phone that got its identity back accepts a history, only from a phone next to it,
   only from conversations that relative was in, and only what was said before the return.
 - **A dishonest relative** has the family key, so they can disturb: change the name others see, or flood the family with packets. Remove them, and the key changes.
   A recording, photo or video belongs to the first message that names it: nobody can claim, or delete, another person's.

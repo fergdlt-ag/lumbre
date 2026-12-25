@@ -490,6 +490,7 @@ public final class Radio extends Service implements Hearth.World {
             main.removeCallbacks(this);
             if (on != Radio.this) return;
             refreshLan();
+            if (screen && (near() || blueCount() > 0)) work.post(hearth::here);
             if (screen) main.postDelayed(this, 5000);
         }
     };
@@ -607,7 +608,7 @@ public final class Radio extends Service implements Hearth.World {
             }
             if (l != null) l.send(sealed);
             if (b != null) b.send(sealed, null);
-            if (!p.big()) each(r -> r.send(k.topic(day), sealed));
+            if (!p.big() && p.type != Packet.HERE) each(r -> r.send(k.topic(day), sealed));
         });
     }
 
@@ -629,7 +630,14 @@ public final class Radio extends Service implements Hearth.World {
             if (p == null || p.member == hearth.peers.me) return;
             Blue b = blue;
             if (b != null && b.prove(from)) changed();
-            int road = from instanceof Relay ? Roads.NET : from == lan ? Roads.WIFI : Roads.BLUE; // counts even if another road was quicker
+            boolean far = from instanceof Relay;
+            if (p.type == Packet.HERE) {
+                if (!far && gate.fresh(p.stream, p.seq, now()) && roads.here(p.member, now())) changed();
+                return;
+            }
+            // Versions up to 1.29 do not say it. But nobody else has the key of a door, so nobody has passed this on.
+            if (!far && key.epoch == 0 && roads.here(p.member, now())) changed();
+            int road = far ? Roads.NET : from == lan ? Roads.WIFI : Roads.BLUE; // counts even if another road was quicker
             if (!p.big() && p.type != Packet.BYE && roads.heard(p.member, road, now())) changed();
             if (!gate.fresh(p.stream, p.seq, now())) return;
             wake.acquire(3000);

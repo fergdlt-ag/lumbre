@@ -122,13 +122,7 @@ public final class DeviceTest extends Instrumentation {
             until("Ben is in, and knows Luna", () -> ben.h.others().size() == 2 && luna.h.others().size() == 2 && ben.h.peers.ready(luna.h.peers.me));
             ben.leaves();
             luna.leaves();
-            java.lang.reflect.Field roads = Radio.class.getDeclaredField("roads"), traces = Roads.class.getDeclaredField("traces");
-            roads.setAccessible(true);
-            traces.setAccessible(true);
-            Object all = roads.get(radio());
-            synchronized (all) {
-                ((java.util.Map<?, ?>) traces.get(all)).clear(); // these never pause, as real phones do, and so would seem to be here for half an hour
-            }
+            apart();
         });
     }
 
@@ -626,6 +620,7 @@ public final class DeviceTest extends Instrumentation {
             try {
                 until("Android says there is no network", 60, () -> !radio().linked);
                 Thread.sleep(3000);
+                apart(); // what Ben said may have come through Luna and her Wi-Fi: then he would seem to be here too, and nothing be asked
                 boolean able = Build.VERSION.SDK_INT >= 29;
                 if (able) { // it asks once by itself
                     sees(R.string.no_cover);
@@ -712,24 +707,20 @@ public final class DeviceTest extends Instrumentation {
         test("new-phone", () -> {
             int number = luna.h.me;
             Pal old = luna;
-            byte[] four = Words.key("one two three four", number);
-            luna.h.words(four);
             Thread.sleep(5000);
             luna = new Pal(dir("luna2"), "x", AT, invitation(old));
             sees(app.getString(R.string.knock_back, "Luna"));
-            sees(app.getString(R.string.knock_words, "Luna"));
-            check(find(app.getString(R.string.let_in)) == null, "she is far away, and has to prove it");
-            until("her words are asked for", () -> luna.h.wanted() != null && luna.h.wanted()[1] == 1);
-            luna.h.type(Words.key("one two three five", number));
-            until("those were not the words", () -> luna.h.wanted() != null && luna.h.wanted()[2] == 1);
-            luna.h.type(four);
-            until("the screen says that they are right", () -> words(root(), new StringBuilder()).contains(app.getString(R.string.knock_proven)));
+            sees(app.getString(R.string.knock_far, "Luna"));
+            check(find(app.getString(R.string.let_in)) == null, "she is far away, and nobody comes in from there");
+            luna.nearby();
             click(R.string.let_in);
             until("she is Luna again", 90, () -> luna.h.me == number && luna.h.name.equals("Luna"));
             until("her conversations come back", 90, () -> luna.texts().contains("hola familia") && luna.texts().contains("solo para ti"));
             until("and we confirm our own words", 90, () -> luna.h.circle(0, "hola familia").stream().noneMatch(i -> i.unsure));
             until("the old phone falls silent", 90, () -> old.h.closed);
             old.close();
+            luna.leaves();
+            apart();
         });
         test("remove", () -> {
             Keys before = radio().hearth.ring().get(0);
@@ -854,6 +845,21 @@ public final class DeviceTest extends Instrumentation {
                 ben.close();
                 ben = new Pal(dir("ben" + round), "x", AT, Keys.fromBytes(luna.h.invite(number).toBytes()));
                 until("Ben is back on another phone", 90, () -> ben.h.me == number && radio().hearth.peers.ready(ben.h.peers.me));
+                Thread.sleep(5000);
+                check(find(app.getString(R.string.moved, "Ben")) == null && radio().hearth.doubts().size() == 1, "nothing is asked from far away");
+                if (round == 0) { // from their conversation, or from the family
+                    pick(ben);
+                    clickStart(app.getString(R.string.messages));
+                    click(app.getString(R.string.together_now), 1);
+                } else {
+                    click(R.string.more);
+                    click(R.string.family);
+                    clickStart(app.getString(R.string.maybe, "Ben"));
+                    click(R.string.together);
+                }
+                sees(app.getString(R.string.together_them, "Ben").split("\n")[0]);
+                check(find(app.getString(R.string.it_is)) == null, "nor can anybody say yes");
+                ben.nearby();
                 sees(app.getString(R.string.moved, "Ben"));
                 if (round == 0) {
                     click(R.string.not_sure);
@@ -881,6 +887,7 @@ public final class DeviceTest extends Instrumentation {
             luna.h.expel(number);
             until("only two again", () -> radio().hearth.others().size() == 1);
             ben.close();
+            apart();
         });
         test("scan-photo", () -> {
             home();
@@ -935,16 +942,6 @@ public final class DeviceTest extends Instrumentation {
             until("with a message", () -> mine("te devuelvo esto"));
             int eva = radio().hearth.me;
             home();
-            click(R.string.more);
-            click(R.string.words);
-            String[] four = {null};
-            until("four words are on the screen", () -> {
-                for (String line : words(root(), new StringBuilder()).split("[\\[\\]\\n]")) if (Words.clean(line) != null && line.trim().equals(Words.clean(line))) four[0] = line.trim();
-                return four[0] != null;
-            });
-            click(R.string.words_ok);
-            until("the family can tell", () -> radio().hearth.hasWords());
-            Thread.sleep(5000);
             click(R.string.more); // she loses everything
             click(R.string.leave);
             click(R.string.leave);
@@ -953,13 +950,16 @@ public final class DeviceTest extends Instrumentation {
             Keys back = Keys.fromBytes(luna.h.invite(eva).toBytes());
             runOnMainSync(() -> ((MainActivity) screen).scanned(back));
             sees(R.string.door);
-            type(R.string.words, "uno dos");
-            click(android.R.string.ok);
-            check(radio().hearth.me == 0, "two words are not four");
-            type(R.string.words, four[0].toUpperCase());
-            click(android.R.string.ok);
+            sees(R.string.door_far);
+            check(radio().hearth.me == 0, "nobody comes back from far away");
+            long us = radio().hearth.peers.me;
+            luna.near = true;
+            luna.nearby();
+            luna.h.letIn(us, true);
             until("the QR gives her place back, and asks for nothing", 90, () -> radio() != null && radio().hearth.me == eva && radio().hearth.name.equals("Eva"));
             until("with her history", 90, () -> mine("te devuelvo esto"));
+            luna.leaves();
+            apart();
         });
     }
 
@@ -1208,10 +1208,20 @@ public final class DeviceTest extends Instrumentation {
         return find(root(), what, 0);
     }
 
+    /** The pals never pause, as real phones do, and so would seem to be here for half an hour after leaving. */
+    private void apart() throws Exception {
+        java.lang.reflect.Field roads = Radio.class.getDeclaredField("roads"), traces = Roads.class.getDeclaredField("traces");
+        roads.setAccessible(true);
+        traces.setAccessible(true);
+        Object all = roads.get(radio());
+        synchronized (all) {
+            ((java.util.Map<?, ?>) traces.get(all)).clear();
+        }
+    }
+
     /** Lumbre asks a few things by itself, once. We answer them as they come. */
     private void answer(String wanted) {
-        for (int q : new int[]{R.string.battery_help, R.string.second, R.string.memory_help, R.string.words_help}) {
-            if (q == R.string.words_help && app.getString(R.string.words_ok).equals(wanted)) continue;
+        for (int q : new int[]{R.string.battery_help, R.string.second, R.string.memory_help}) {
             if (app.getString(q).equals(wanted) || find(root(), app.getString(q).split("\n")[0], 1) == null) continue;
             AccessibilityNodeInfo no = find(app.getString(q == R.string.memory_help ? android.R.string.ok : R.string.later));
             if (no != null) press(no, AccessibilityNodeInfo.ACTION_CLICK);

@@ -10,7 +10,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * except the pieces of photos and videos, which are larger and all alike.
  */
 final class Packet {
-    static final int HELLO = 0, TALK = 1, OVER = 2, BYE = 3, NOTE = 4, KEY = 5, WANT = 6, DIRECT = 7, GOT = 8, PIECE = 9;
+    static final int HELLO = 0, TALK = 1, OVER = 2, BYE = 3, NOTE = 4, KEY = 5, WANT = 6, DIRECT = 7, GOT = 8, PIECE = 9, HERE = 10; // HERE never takes the internet, and nobody passes it on: see Roads.near
     private static final int OFFLINE = 64;
     static final int NAME = 24, CHUNK = 305, TAG = 16, SIZE = 1 + 8 + 8 + 1 + NAME + 16 + 4 + TAG + CHUNK;
     static final int BIG = 1184, SIZE_BIG = SIZE - CHUNK + BIG; // still fits in one Wi-Fi packet
@@ -47,7 +47,7 @@ final class Packet {
         int t = b.get();
         p.type = t & ~OFFLINE;
         p.offline = (t & OFFLINE) != 0;
-        if (p.type < HELLO || p.type > PIECE || p.big() != (p.type == PIECE)) return null; // only pieces of photos are large
+        if (p.type < HELLO || p.type > HERE || p.big() != (p.type == PIECE)) return null; // only pieces of photos are large
         p.time = b.getLong();
         p.member = b.getLong();
         p.animal = b.get() & 0xff;

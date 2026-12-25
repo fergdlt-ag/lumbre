@@ -70,8 +70,20 @@ final class Lan {
             } catch (IOException e) {
                 return;
             }
-            inbox.accept(Arrays.copyOf(d.getData(), d.getLength()));
+            if (local(d.getAddress())) inbox.accept(Arrays.copyOf(d.getData(), d.getLength()));
         }
+    }
+
+    /** From this Wi-Fi, and not sent straight to our address from somewhere else. */
+    private boolean local(InetAddress from) {
+        for (NetworkInterface n : doors) for (java.net.InterfaceAddress a : n.getInterfaceAddresses()) if (same(a.getAddress().getAddress(), from.getAddress(), a.getNetworkPrefixLength())) return true;
+        return false;
+    }
+
+    static boolean same(byte[] a, byte[] b, int bits) {
+        if (a.length != b.length) return false;
+        for (int i = 0; i < bits; i++) if (((a[i / 8] ^ b[i / 8]) >> 7 - i % 8 & 1) != 0) return false;
+        return true;
     }
 
     boolean open() {

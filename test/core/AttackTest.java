@@ -79,7 +79,7 @@ final class AttackTest {
         moving();
         history();
         door();
-        words();
+        call();
         impostor();
         owners();
         givers();
@@ -471,10 +471,10 @@ final class AttackTest {
         check(ben.h.circles().isEmpty() && !ben.h.returning(), "nobody can hand a history to somebody who has lost nothing");
         Phone ben2 = join(ana, "", 0, ben.number());
         pass(300_000);
-        pass(31 * Keys.DAY);
+        ben2.apart = true;
         tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, inside(5, new byte[0])).pack()));
         tell(ben2, forged(Packet.DIRECT, luna, envelope(luna, ben2, lie.pack()).pack()));
-        check(ben2.h.circles().isEmpty(), "nor to somebody who came back more than a month ago");
+        check(ben2.h.circles().isEmpty(), "nor to somebody who came back, unless they are together");
     }
 
     /** A QR is a ticket for whoever holds it, or a photo of it: the admin says who may come in. */
@@ -522,100 +522,48 @@ final class AttackTest {
     }
 
     /** Somebody calls with Clara's voice: "I have a new phone, send me the QR". */
-    static void words() throws Exception {
+    static void call() throws Exception {
         fresh();
         loss = 0;
         Phone ana = new Phone("Ana", null, 1), clara = join(ana, "Clara", 0, 0), ben = join(ana, "Ben", 2, 0);
         clara.h.write("just between us", to(ben));
+        clara.h.write("for Ana", to(ana));
         clara.h.write("for both", to());
         pass(300_000);
         int id = clara.number();
-        byte[] good = Words.key(Words.clean("Farol, TRIGO  áncla nube"), id), bad = Words.key("farol trigo ancla nota", id);
         ana.opens = false;
         ana.apart = true;
-
-        Phone thief = new Phone("Clara", ana.h.invite(0), 0); // as somebody new
-        pass(60_000);
-        long who = thief.h.peers.me;
-        ana.h.letIn(who, true);
-        pass(60_000);
-        check(thief.h.me == 0 && ana.h.knocking().size() == 1 && !ana.h.sure(who), "somebody new cannot come in from far away, whatever the admin says");
-        check(thief.h.wanted() != null && thief.h.wanted()[1] == 0, "and is told to come closer");
-        ana.h.letIn(who, false);
-        thief.on = false;
-
-        thief = new Phone("", ana.h.invite(id), 0); // before Clara has any words
-        pass(60_000);
-        ana.h.letIn(thief.h.peers.me, true);
-        thief.h.type(good);
-        pass(60_000);
-        check(thief.h.me == 0 && !ana.h.sure(thief.h.peers.me), "without words that the family knows, nobody comes back from far away");
-        ana.h.letIn(thief.h.peers.me, false);
-        thief.on = false;
-
-        check(!clara.h.hasWords(), "Clara has no words yet");
-        clara.h.words(good);
-        pass(300_000);
-        tell(ana, forged(Packet.DIRECT, ben, envelope(ben, ana, inside(15, ByteBuffer.allocate(44).putInt(id).putLong(now).put(bad).array())).pack()));
-        ana.restart();
-        Phone guess = new Phone("", ana.h.invite(id), 0);
-        pass(60_000);
-        long g = guess.h.peers.me;
-        check(guess.h.wanted() != null && guess.h.wanted()[0] == id && guess.h.wanted()[1] == 1, "from far away, her words are asked for");
-        for (int n = 1; n <= Hearth.GUESSES; n++) {
-            check(ana.h.knocking().size() == 1, "try " + n);
-            guess.h.type(n == 1 ? bad : Words.key("a b c " + (char) ('a' + n), id)); // the first is what a relative tried to plant
-            pass(30_000);
-            ana.h.letIn(g, true);
-            check(guess.h.wanted() != null && guess.h.wanted()[2] == n, "a wrong try is counted once");
+        for (int place : new int[]{0, id}) { // as somebody new, or in her place
+            Phone thief = new Phone("Clara", ana.h.invite(place), 0);
+            pass(60_000);
+            long who = thief.h.peers.me;
+            ana.h.letIn(who, true);
+            pass(60_000);
+            check(thief.h.me == 0 && ana.h.knocking().size() == 1 && !ana.h.sure(who) && thief.h.far(), "nobody comes in from far away, whatever the admin says");
+            ana.h.letIn(who, false);
+            thief.on = false;
         }
-        check(ana.h.knocking().isEmpty(), "after five, the QR is worth nothing");
-        guess.h.type(good);
-        pass(300_000);
-        check(guess.h.me == 0 && !ana.h.sure(g), "not even with the right words");
-        guess.on = false;
 
-        // What a cheat gets Clara to type at another door does not open this one.
-        Phone cheat = new Phone("", ana.h.invite(id), 0);
-        pass(60_000);
-        byte[] stolen = Hearth.proof(good, clara.h.peers.me, 12345);
-        ana.receive(forged(Packet.DIRECT, cheat, envelope(cheat, ana, inside(17, stolen)).pack()).pack(), topic(cheat.h.ring().get(0))); // at the door
-        pass(30_000);
-        check(!ana.h.sure(cheat.h.peers.me), "a proof made for somebody else proves nothing");
-        ana.h.letIn(cheat.h.peers.me, false);
-        cheat.on = false;
-
-        clara.on = false; // stolen
-        Phone clara2 = new Phone("", ana.h.invite(id), 0);
-        pass(60_000);
-        clara2.h.type(bad);
-        pass(30_000);
-        clara2.h.type(good);
-        pass(30_000);
-        check(clara2.h.me == 0 && ana.h.proven(clara2.h.peers.me), "her words prove who she is, also after a mistake");
-        ana.h.letIn(clara2.h.peers.me, true);
-        pass(900_000);
-        check(clara2.number() == id && clara2.h.hasWords(), "the admin says yes, and she is back");
-        check(!ben.h.doubts().isEmpty(), "but everybody else decides for themselves");
-        ben.h.confirm(id, true);
-        pass(900_000);
-        check(clara2.texts(Item.circle(new int[]{Math.min(id, ben.number()), Math.max(id, ben.number())})).contains("just between us"),
-                "and gives her their conversations back");
-
+        // Really Clara, who goes to see Ana, and only later Ben.
+        clara.on = false;
         ana.apart = false;
-        ana.opens = true;
-        Phone eva = join(ana, "Eva", 4, 0); // comes later, and hears Clara's words from Clara
-        pass(600_000);
-        ana.h.appoint(eva.number(), true);
-        pass(300_000);
-        eva.opens = false;
-        eva.apart = true;
-        clara2.on = false;
-        Phone clara3 = new Phone("", eva.h.invite(id), 0);
-        pass(60_000);
-        clara3.h.type(good);
-        pass(30_000);
-        check(eva.h.proven(clara3.h.peers.me), "any admin can tell, also one who came later");
+        ana.opens = ben.apart = true;
+        Phone clara2 = join(ana, "", 0, id);
+        clara2.far.add(ben.h.peers.me);
+        pass(900_000);
+        check(find(clara2, "for Ana") != null && find(clara2, "for both") != null, "with the admin next to her, what they share comes back at once");
+        check(ben.h.doubts().size() == 1 && clara2.h.misses(ben.number()) && !clara2.h.misses(ana.number()), "and she knows from whom something may be missing");
+        check(!ben.h.confirm(id, true) && ben.h.unproven(id) && ben.h.doubts().size() == 1, "nobody can say from far away that it is her");
+        for (int n = 0; n < 10; n++) {
+            now += 4 * Keys.DAY;
+            pass(300_000);
+        }
+        check(find(clara2, "just between us") == null, "so their conversation waits, for as long as it takes");
+        ben.apart = false;
+        check(ben.h.confirm(id, true) && !ben.h.unproven(id), "until they meet");
+        clara2.far.clear();
+        pass(900_000);
+        check(find(clara2, "just between us") != null && !clara2.h.misses(ben.number()), "and then it comes back, also after more than a month");
     }
 
     /** An admin gives somebody's place to another phone of their own, and knows all that an admin's phone is told. */
@@ -625,13 +573,9 @@ final class AttackTest {
         Phone bad = new Phone("Ana", null, 1), clara = join(bad, "Clara", 0, 0), ben = join(bad, "Ben", 2, 0);
         pass(300_000);
         int id = clara.number();
-        byte[] key = Words.key("farol trigo ancla nube", id);
         clara.h.write("just between us", to(ben));
-        clara.h.words(key);
         pass(300_000);
         Phone fake = join(bad, "", 0, id);
-        fake.h.type(key);
-        tell(ben, forged(Packet.DIRECT, fake, envelope(fake, ben, inside(17, Hearth.proof(key, fake.h.peers.me, ben.h.peers.me))).pack()));
         pass(900_000);
         check(fake.number() == id && !ben.h.doubts().isEmpty(), "whatever an admin does, each one is asked whether it is really them");
         check(find(fake, "just between us") == null, "and until they say yes, their conversation stays where it was");
@@ -642,7 +586,6 @@ final class AttackTest {
         check(find(fake, "a new secret") == null && !fake.h.circles().stream().anyMatch(i -> i.id == said.id), "nor does it get anything new that is private");
         check(find(fake, "for everybody") != null, "though it is in the family, which is for the admin to decide");
         fake.h.write("it is me", to(ben));
-        fake.h.words(Words.key("four words of mine", id));
         pass(300_000);
         check(ben.h.unproven(id) && find(ben, "it is me").guest, "what it says is marked");
         ben.h.confirm(id, false);

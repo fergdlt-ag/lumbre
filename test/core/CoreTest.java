@@ -28,10 +28,11 @@ public final class CoreTest {
         TribeTest.now = TribeTest.START + Math.floorMod(seed, 60 * Keys.DAY); // any hour of the day
         System.out.println("luck: SEED=" + seed + " ./test.sh" + (a.length > 0 ? " " + a[0] : ""));
         if (a.length > 0) {
+            near();
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); words(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
@@ -54,20 +55,13 @@ public final class CoreTest {
         check(g.count() == 5 && g.enter("late", 900_000) == null, "until one of them goes");
     }
 
-    static void words() {
-        for (String l : new String[]{"es", "en"}) {
-            Set<String> all = new HashSet<>(Arrays.asList(Words.list(l)));
-            check(all.size() == Words.MOST && all.stream().allMatch(w -> w.matches("[a-z]{3,12}")), "512 plain words, all different: " + l);
-            String four = Words.pick(l);
-            check(four.equals(Words.clean(four)) && !four.equals(Words.pick(l)), "four of them, by chance");
-        }
-        check("farol trigo ancla nube".equals(Words.clean("  Farol, trigo;ÁNCLA\nnube. ")), "typed in any way");
-        check(Words.clean("farol trigo ancla") == null && Words.clean("") == null, "but there have to be four");
-        check(!Arrays.equals(Words.key("a b c d", 1), Words.key("a b c d", 2)), "the same words mean something else for somebody else");
+    static void near() {
         Roads r = new Roads();
         r.heard(7, Roads.NET, 1000);
         check(!r.near(7, 1000), "through the internet, anybody may be anywhere");
-        r.heard(7, Roads.WIFI, 2000);
+        r.heard(7, Roads.BLUE, 1500);
+        check(!r.near(7, 1500), "and somebody may have passed on over Bluetooth what came through the internet");
+        check(r.here(7, 2000) && !r.here(7, 2000), "it says itself that it is here");
         check(r.near(7, 60_000) && !r.near(7, 200_000) && !r.near(8, 2000), "on the same Wi-Fi a moment ago, they are here");
         Reach m = new Reach(0);
         m.link(true, 0);
@@ -357,6 +351,8 @@ public final class CoreTest {
     }
 
     static void lan() throws Exception {
+        byte[] us = {(byte) 192, (byte) 168, 1, 20};
+        check(Lan.same(us, new byte[]{(byte) 192, (byte) 168, 1, 77}, 24) && !Lan.same(us, new byte[]{(byte) 192, (byte) 168, 2, 20}, 24) && !Lan.same(us, new byte[16], 24), "who is on this Wi-Fi");
         String any = null;
         for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
             if (n.isUp() && n.supportsMulticast()) any = n.getName();

@@ -79,6 +79,7 @@ final class TribeTest {
         public void keys() { }
 
         public void send(Packet p, byte[] stream, int seq, Keys key) {
+            if (p.type == Packet.HERE) return; // see "near"
             said.merge(p.type, 1, Integer::sum);
             if (!on) return;
             byte[] raw = p.pack();
