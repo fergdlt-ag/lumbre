@@ -25,7 +25,7 @@ A new feature starts with a new line here.
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
-| `outing` | Set off to a place chosen by name or on the map: the others see it, when back, and the way, from the phone's own GPS; "I'm back" ends it |
+| `outing` | Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. The profile stays over the conversation until it is put away; "I'm back" ends it |
 | `late` | Somebody is not back in time: our own phone says so, until they are |
 | `delete-everywhere` | Search, then withdraw your own message on both phones |
 | `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |

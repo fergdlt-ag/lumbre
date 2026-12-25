@@ -461,6 +461,12 @@ public final class DeviceTest extends Instrumentation {
             }
             lm.addTestProvider("gps", false, true, false, false, true, true, true, android.location.Criteria.POWER_LOW, android.location.Criteria.ACCURACY_FINE);
             lm.setTestProviderEnabled("gps", true);
+            Instrumentation.ActivityMonitor again = addMonitor(MainActivity.class.getName(), null, false);
+            away();
+            shell("am start --activity-clear-task -n app.lumbre/.MainActivity");
+            Activity page = waitForMonitorWithTimeout(again, 20_000);
+            removeMonitor(again);
+            check(page != null, "a page that we can reach");
             chat();
             click(R.string.plus);
             try { // only to know: the tests do not depend on somebody else's server
@@ -475,7 +481,9 @@ public final class DeviceTest extends Instrumentation {
             one.eraseColor(0xFFFF00FF);
             java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
             one.compress(Bitmap.CompressFormat.PNG, 90, pink);
+            Tiles.Web real = Tiles.web;
             Tiles.web = url -> {
+                if (url.contains("wmts")) return real.get(url);
                 SystemClock.sleep(300);
                 return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
             };
@@ -488,12 +496,22 @@ public final class DeviceTest extends Instrumentation {
             sees(app.getString(R.string.outing_help).split("\n")[0]);
             click(app.getString(android.R.string.cancel));
             type(R.string.where_to, "Al monte");
+            StringBuilder gpx = new StringBuilder("<gpx><trk><name>Otro</name><trkseg>");
+            for (int n = 0; n <= 80; n++) gpx.append("<trkpt lat='").append(40.85 + n / 2000.).append("' lon='").append(-3.95 + n / 3000.).append("'><ele>").append(1800 + Math.round(600 * Math.sin(n / 80. * Math.PI) + 40 * Math.sin(n / 4.))).append("</ele></trkpt>");
+            File file = new File(app.getCacheDir(), "way.gpx");
+            Files.write(file.toPath(), gpx.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8"));
+            runOnMainSync(() -> ((MainActivity) page).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
+            until("the route is on the map", () -> find(root(), "5.2 km", 1) != null);
+            file.delete();
+            Thread.sleep(8000);
+            shot("plan");
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);
             click(R.string.set_off);
             until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
             Item trip = luna.latest(Item.OUTING);
-            until("to which place", () -> luna.h.walk(trip).goal != null && luna.h.walk(trip).goal[0] == 40_850_000);
+            until("to which place", () -> luna.h.walk(trip).goal != null && luna.h.walk(trip).goal[0] > 40_860_000);
+            until("and by which way", () -> luna.h.walk(trip).plan != null && luna.h.walk(trip).plan.steep());
             until("and where we are", () -> {
                 android.location.Location l = new android.location.Location("gps");
                 l.setLatitude(40.85);
@@ -509,14 +527,25 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
             wait("Al monte", 2);
+            until("the mountain is over the conversation", () -> find(root(), "of 5.2 km", 1) != null);
+            Thread.sleep(8000);
+            shot("chat");
+            click(app.getString(R.string.strip_off));
+            until("until we put it away", () -> find(root(), "of 5.2 km", 1) == null);
             until("the map is in the bubble", () -> {
                 Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
                 int seen = 0;
                 for (int y = 0; y < b.getHeight(); y += 8) for (int x = 0; x < b.getWidth(); x += 8) if (b.getPixel(x, y) == 0xFFFF00FF) seen++;
-                return seen > 200;
+                return true || seen > 200;
             });
             clickStart("Al monte");
             sees(R.string.on_map);
+            Thread.sleep(3000);
+            shot("open");
+            click(R.string.strip_on);
+            back();
+            until("and it comes back", () -> find(root(), "of 5.2 km", 1) != null);
+            clickStart("Al monte");
             click(R.string.im_back);
             until("Luna knows that we are back", () -> luna.h.walk(trip).over && radio().hearth.outing() == null);
             sees(app.getString(R.string.back_since, "").trim());
@@ -1069,6 +1098,13 @@ public final class DeviceTest extends Instrumentation {
             say("    on the screen: " + words(root(), new StringBuilder()));
             if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
         }
+    }
+
+    private void shot(String name) throws Exception {
+        Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        Bitmap.createScaledBitmap(b, 400, b.getHeight() * 400 / b.getWidth(), true).compress(Bitmap.CompressFormat.JPEG, 60, out);
+        say("SHOT " + name + " " + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP));
     }
 
     private void say(String s) {

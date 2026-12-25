@@ -27,7 +27,10 @@ If you are half an hour late, *their* phones warn them, so it also works when yo
 or twelve hours after the time you gave. Only the people of that conversation see it, and deleting the message deletes the way too.
 Mark where you go, and where you end if it is another place, by tapping the map or writing its name. The topographic map of Spain and its names come from the
 [Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0), and the area of your outing is kept on the phone for when there is no coverage.
-Their server sees which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Outside Spain the way is drawn without a map. **It is a help for the family, not a rescue service: call 112.**
+Their server sees which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Outside Spain the way is drawn without a map.
+
+**The mountain from the side.** Add a route in a GPX file, from Wikiloc, a watch or a friend, and its profile stays over the conversation while the outing lasts:
+how far they are, and how much is left to climb. A cross puts it away. The file is read on the phone; two hundred points of it travel to the others. **It is a help for the family, not a rescue service: call 112.**
 
 **Memory.** Voice and videos are kept for a month, words and photos until the author deletes them. Long press your own message to request deletion for everyone. Older or modified apps and saved copies can keep it. A deletion marker stays for the life of the conversation because history has no expiry. Everything lives only on the phones of the people it was for.
 A phone that was off gets what it missed later, from any relative who has it.

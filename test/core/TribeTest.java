@@ -222,7 +222,49 @@ final class TribeTest {
         return n;
     }
 
+    /** Up to a peak of 2400 metres and back by the same path: 5 km each way. */
+    private static Plan gpx() throws Exception {
+        StringBuilder s = new StringBuilder("<?xml version='1.0'?><gpx><metadata><name>Up and down</name></metadata><wpt lat='1' lon='1'><name>x</name></wpt><trk><trkseg>");
+        for (int n = 0; n <= 100; n++) {
+            int up = n <= 50 ? n : 100 - n;
+            s.append("<trkpt lat='").append(40.8 + up * .0009).append("' lon='-3.95'><ele>").append(1400 + up * 20).append("</ele></trkpt>");
+        }
+        return Plan.read(new java.io.ByteArrayInputStream(s.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8")));
+    }
+
+    static void plan() throws Exception {
+        Plan p = gpx();
+        check(p.name.equals("Up and down") && Math.abs(p.far[Plan.COUNT - 1] - 10_000) < 100 && Math.abs(p.climb(0) - 1000) <= 20, "a GPX file");
+        java.util.List<int[]> walked = new java.util.ArrayList<>();
+        check(p.at(walked) == -1, "nobody has set off");
+        for (int n = 0; n <= 4; n++) walked.add(new int[]{40_800_000 + n * 4500, -3_950_300});
+        check(Math.abs(p.at(walked) - 40) <= 3, "on the way up");
+        check(Math.abs(p.climb(p.at(walked)) - 600) < 45, "what is left to climb");
+        for (int n = 5; n <= 10; n++) walked.add(new int[]{40_800_000 + n * 4500, -3_950_000});
+        for (int n = 9; n >= 4; n--) walked.add(new int[]{40_800_000 + n * 4500, -3_950_000});
+        check(Math.abs(p.at(walked) - 159) <= 3 && p.climb(p.at(walked)) == 0, "the same place on the way down is another one");
+        walked.add(new int[]{41_500_000, -3_950_000});
+        check(Math.abs(p.at(walked) - 159) <= 3, "somebody who leaves the path stays where they left it");
+        for (String bad : new String[]{"", "<gpx/>", "no", "<gpx><trkpt lat='91' lon='0'/></gpx>", "<gpx><trkpt lat='x'/></gpx>", "<gpx><trkpt lat='NaN' lon='1'/><trkpt lat='2' lon='1'/></gpx>"}) {
+            Plan none = null;
+            try {
+                none = Plan.read(new java.io.ByteArrayInputStream(bad.getBytes("UTF-8")));
+            } catch (java.io.IOException e) {
+                // As it should.
+            }
+            check(none == null, "no route in " + bad);
+        }
+        java.io.File secret = java.io.File.createTempFile("secret", "");
+        java.nio.file.Files.write(secret.toPath(), "taken".getBytes("UTF-8"));
+        Plan x = Plan.read(new java.io.ByteArrayInputStream(("<!DOCTYPE g [<!ENTITY e SYSTEM '" + secret.toURI() + "'>]><gpx><name>&e;</name><rtept lat='40' lon='1'/><rtept lat='41' lon='1'/></gpx>").getBytes("UTF-8")));
+        check(!x.name.contains("taken") && !x.steep(), "a file cannot ask for other files");
+        byte[] wrong = p.sheet(0);
+        wrong[3] = 127;
+        check(Plan.which(wrong) == -1 && Plan.which(new byte[5]) == -1 && Plan.which(p.sheet(9)) == 9, "rubbish is no sheet");
+    }
+
     static void outing() throws Exception {
+        plan();
         AttackTest.fresh();
         check(Math.abs(Globe.lat(Globe.y(40.85)) - 40.85) < 1e-9 && Math.abs(Globe.lon(Globe.x(-3.95)) + 3.95) < 1e-9, "to the map and back");
         check((int) (Globe.x(-3.95) * (1 << 15)) == 16024 && (int) (Globe.y(40.85) * (1 << 15)) == 12303, "the same tiles as everybody else");
@@ -238,7 +280,7 @@ final class TribeTest {
         check(r.hear(b, Keys.DAY) && r.points.size() == 16 && r.goal == null && r.end == null, "what 1.32 says is understood");
         Phone ana = new Phone("Ana", null, 1), clara = join(ana, "Clara", 0, 0), ben = join(ana, "Ben", 2, 0);
         pass(300_000);
-        Item trip = clara.h.go("Pe\u00f1alara", now + 4 * 3_600_000L, to(ben), new int[]{40_850_300, -3_956_200}, null);
+        Item trip = clara.h.go("Pe\u00f1alara", now + 4 * 3_600_000L, to(ben), new int[]{40_850_300, -3_956_200}, null, gpx());
         long due = trip.due, start = now;
         check(clara.h.go("twice", due, to()) == null && clara.h.outing() == trip, "one outing at a time");
         for (int n = 0; n < 20; n++) {
@@ -251,6 +293,8 @@ final class TribeTest {
         check(item(ana, trip.id) == null, "Ana was not told, and does not know");
 
         check(ben.h.walk(seen).goal[1] == -3_956_200 && ben.h.walk(seen).end == null, "and the place on the map");
+        Plan plan = ben.h.walk(seen).plan;
+        check(plan != null && plan.steep() && plan.high[plan.top()] == 2400 && ben.h.climbing(seen.circle()) == seen, "and the mountain itself");
 
         // Up there is no coverage.
         clara.on = false;
@@ -265,7 +309,7 @@ final class TribeTest {
         pass(900_000);
         check(ben.h.walk(seen).points.size() == 60, "one moment of coverage, and all of it arrives");
         ben.restart();
-        check(ben.h.walk(item(ben, trip.id)).points.size() == 60 && ben.h.walk(item(ben, trip.id)).goal != null, "and stays");
+        check(ben.h.walk(item(ben, trip.id)).points.size() == 60 && ben.h.walk(item(ben, trip.id)).goal != null && ben.h.walk(item(ben, trip.id)).plan != null, "and stays");
 
         // She is not back in time.
         now = due - 60_000;

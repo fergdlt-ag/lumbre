@@ -17,6 +17,8 @@ final class Route {
     long due, told;   // when they expect to be back, and when they said so
     boolean over;     // they are back
     int[] goal, end;  // where they go and where they end, if they said so
+    Plan plan;        // the way they want to walk, if they gave one
+    byte[][] sheets = new byte[Plan.SHEETS][]; // of the plan, as they arrive
     boolean warned;   // only on this phone
     final TreeMap<Integer, int[]> points = new TreeMap<>(); // seconds since the start -> latitude and longitude, in millionths of a degree
 
@@ -31,6 +33,7 @@ final class Route {
         r.over = over;
         r.goal = goal;
         r.end = end;
+        r.plan = plan;
         r.points.putAll(points);
         return r;
     }
@@ -39,6 +42,20 @@ final class Route {
         if (second < 0 || second > FAR / 1000 || !real(lat, lon)
                 || points.size() >= MOST || points.containsKey(second)) return false;
         points.put(second, new int[]{lat, lon});
+        return true;
+    }
+
+    void plan(Plan p) {
+        for (int s = 0; p != null && s < Plan.SHEETS; s++) sheets[s] = p.sheet(s);
+        plan = p;
+    }
+
+    /** One sheet of their plan. True if it is news. The first word counts: a plan does not change on the way. */
+    boolean sheet(byte[] raw) {
+        int s = Plan.which(raw);
+        if (s < 0 || sheets[s] != null) return false;
+        sheets[s] = raw;
+        plan = Plan.join(sheets);
         return true;
     }
 
@@ -115,10 +132,14 @@ final class Route {
     }
 
     byte[] pack() {
-        ByteBuffer b = ByteBuffer.allocate(8 + 8 + 1 + 16 + points.size() * POINT).putLong(told).putLong(due).put((byte) ((over ? 1 : 0) | (warned ? 2 : 0) | 4));
+        ByteBuffer b = ByteBuffer.allocate(8 + 8 + 1 + 16 + 1 + Plan.SHEETS * Plan.SIZE + points.size() * POINT).putLong(told).putLong(due).put((byte) ((over ? 1 : 0) | (warned ? 2 : 0) | 4 | 8));
         putPlaces(b);
+        int here = 0;
+        for (byte[] s : sheets) if (s != null) here++;
+        b.put((byte) here);
+        for (byte[] s : sheets) if (s != null) b.put(s);
         for (Map.Entry<Integer, int[]> e : points.entrySet()) b.putInt(e.getKey()).putInt(e.getValue()[0]).putInt(e.getValue()[1]);
-        return b.array();
+        return java.util.Arrays.copyOf(b.array(), b.position());
     }
 
     void unpack(byte[] raw) {
@@ -132,6 +153,11 @@ final class Route {
         if ((flags & 4) != 0 && b.remaining() >= 16) {
             goal = place(b);
             end = place(b);
+        }
+        if ((flags & 8) != 0) for (int n = b.get(); n > 0; n--) {
+            byte[] s = new byte[Plan.SIZE];
+            b.get(s);
+            sheet(s);
         }
         while (b.remaining() >= POINT) add(b.getInt(), b.getInt(), b.getInt());
     }

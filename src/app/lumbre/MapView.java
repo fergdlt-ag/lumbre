@@ -100,6 +100,13 @@ final class MapView extends View {
         invalidate();
     }
 
+    /** Everything again, as large as it fits. */
+    void whole(Plan plan) {
+        route.plan = plan;
+        placed = false;
+        invalidate();
+    }
+
     void go(double lat, double lon, double zoom) {
         x = Globe.x(lon);
         y = Globe.y(lat);
@@ -119,6 +126,7 @@ final class MapView extends View {
     /** Everything there is, as large as it fits. */
     private void fit() {
         List<int[]> all = new ArrayList<>(route.points.values());
+        if (route.plan != null) all.addAll(java.util.Arrays.asList(route.plan.points));
         if (goal != null) all.add(goal);
         if (end != null) all.add(end);
         if (all.isEmpty()) return;
@@ -156,6 +164,23 @@ final class MapView extends View {
         c.drawColor(0xFFDDE3D3);
         ground(c, w, h);
 
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        if (route.plan != null) {
+            Path plan = new Path();
+            for (int[] p : route.plan.points) {
+                if (plan.isEmpty()) plan.moveTo(left(p), top(p));
+                else plan.lineTo(left(p), top(p));
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(0xFFFFFFFF);
+            paint.setStrokeWidth(6 * d);
+            c.drawPath(plan, paint);
+            paint.setColor(0xFF2B5FC4);
+            paint.setStrokeWidth(3 * d);
+            c.drawPath(plan, paint);
+        }
+
         Path way = new Path();
         int[] first = null, last = null;
         for (int[] p : route.points.values()) {
@@ -164,8 +189,6 @@ final class MapView extends View {
             last = p;
         }
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setColor(FireView.CREAM);
         paint.setStrokeWidth(7 * d);
         c.drawPath(way, paint);
