@@ -36,6 +36,7 @@ final class Tiles {
     private final Disk disk;
     private final ExecutorService hands = Executors.newFixedThreadPool(4), back = Executors.newSingleThreadExecutor();
     private final Map<Long, Long> asked = new ConcurrentHashMap<>(); // when each was last asked for
+    private final java.util.Set<View> looking = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()); // every map there is
     private final LruCache<Long, Bitmap> ready = new LruCache<Long, Bitmap>(24 << 20) {
         @Override
         protected int sizeOf(Long tile, Bitmap b) {
@@ -57,6 +58,9 @@ final class Tiles {
     Bitmap get(long tile, View view) {
         Bitmap b = ready.get(tile);
         if (b != null || view == null) return b;
+        synchronized (looking) {
+            looking.add(view);
+        }
         long now = SystemClock.elapsedRealtime();
         Long last = asked.get(tile);
         if (last != null && now - last < 20_000) return null;
@@ -64,12 +68,22 @@ final class Tiles {
         hands.execute(() -> {
             byte[] raw = fetch(tile);
             Bitmap fresh = raw == null ? null : BitmapFactory.decodeByteArray(raw, 0, raw.length);
-            if (fresh == null) return; // in twenty seconds, if it is still wanted
+            if (fresh == null) { // in twenty seconds, if it is still wanted
+                again(21_000);
+                return;
+            }
             ready.put(tile, fresh);
             asked.remove(tile);
-            view.postInvalidate();
+            again(0);
         });
         return null;
+    }
+
+    /** All of them, and not only the one that asked: a conversation is drawn anew all the time, and its bubbles with it. */
+    private void again(long in) {
+        synchronized (looking) {
+            for (View v : looking) v.postInvalidateDelayed(in);
+        }
     }
 
     private String name(long tile) {

@@ -471,10 +471,16 @@ public final class DeviceTest extends Instrumentation {
             } catch (Exception e) {
                 say("the real map: " + e);
             }
+            Bitmap one = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+            one.eraseColor(0xFFFF00FF);
+            java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
+            one.compress(Bitmap.CompressFormat.PNG, 90, pink);
+            Tiles.web = url -> {
+                SystemClock.sleep(300);
+                return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
+            };
             click(R.string.outing);
             sees(R.string.pick_place);
-            Tiles.Web real = Tiles.web;
-            Tiles.web = url -> url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : real.get(url);
             type(R.string.where_to, "alto");
             click("El Alto", 1);
             click(R.string.pin_end);
@@ -503,6 +509,12 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
             wait("Al monte", 2);
+            until("the map is in the bubble", () -> {
+                Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+                int seen = 0;
+                for (int y = 0; y < b.getHeight(); y += 8) for (int x = 0; x < b.getWidth(); x += 8) if (b.getPixel(x, y) == 0xFFFF00FF) seen++;
+                return seen > 200;
+            });
             clickStart("Al monte");
             sees(R.string.on_map);
             click(R.string.im_back);
