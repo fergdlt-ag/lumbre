@@ -110,7 +110,7 @@ final class Hearth {
     private final Set<Long> proven = new HashSet<>();                        // of those, who has typed their words
     private final Map<Long, List<String>> wrong = new HashMap<>();           // and who has typed others
     private final Map<Integer, byte[]> words = new java.util.TreeMap<>();              // what came out of each person's words, and since when: see Words
-    private final Set<Long> toldWords = new HashSet<>(), toldProof = new HashSet<>();
+    private final Set<Long> toldWords = new HashSet<>();
     private int[] wanted;                                                    // at the door: {who we say we are, do they know our words, wrong tries}
     private long wantedAt;
     private byte[] typed;
@@ -1002,7 +1002,6 @@ final class Hearth {
         if (p == null || closed) return;
         tellApproval(device);
         tellWords(device);
-        if (typed != null && device != inviter && toldProof.add(device)) post(device, inside(PROOF, proof(typed, peers.me, device)), 0, false);
         // A withdrawal can outlive both the original and the envelope carrying it.
         if (!story.markers.isEmpty()) {
             Set<Long> pending = new HashSet<>();
@@ -1329,10 +1328,7 @@ final class Hearth {
 
     /** False if we do not know yet who this is. */
     private boolean proof(long device, Tribe.Person from, byte[] p) {
-        if (from != null) { // already in: this saves us the question "is it really them?"
-            if (doubts.contains(from.id) && proves(from.id, device, p)) confirm(from.id, true);
-            return true;
-        }
+        if (from != null) return true; // already in: only the person who holds this phone says "yes, it is them". The family knows enough to forge this
         Tribe.Person k = knocking.get(device);
         if (k == null) return false;
         if (!hasWords(device) || proven.contains(device)) return true;

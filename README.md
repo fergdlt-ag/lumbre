@@ -35,7 +35,7 @@ Have two admins, so that one can help the other.
 
 **Four words.** A voice or a face on a call can be forged, so nobody comes in from far away on somebody's word alone. Lumbre gives each person four words
 (**More > My four words**). Keep them on paper or in your head, not in the phone. If your phone is stolen on a trip, take any other, scan
-the QR that an admin sends you, type your words, and you are back at once, and nobody else is asked whether it is you.
+the QR that an admin sends you, type your words, and you are back at once. Everybody else is asked once whether it is really you, before their private conversations with you come back.
 Without them, meet an admin. Nobody ever needs to hear your words: whoever asks for them is a cheat.
 
 ### Without internet

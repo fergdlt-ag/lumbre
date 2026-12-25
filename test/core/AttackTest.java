@@ -80,6 +80,7 @@ final class AttackTest {
         history();
         door();
         words();
+        impostor();
         owners();
         givers();
         confirmed();
@@ -595,8 +596,11 @@ final class AttackTest {
         ana.h.letIn(clara2.h.peers.me, true);
         pass(900_000);
         check(clara2.number() == id && clara2.h.hasWords(), "the admin says yes, and she is back");
-        check(ben.h.doubts().isEmpty() && clara2.texts(Item.circle(new int[]{Math.min(id, ben.number()), Math.max(id, ben.number())})).contains("just between us"),
-                "the others need not ask, and give her their conversations back");
+        check(!ben.h.doubts().isEmpty(), "but everybody else decides for themselves");
+        ben.h.confirm(id, true);
+        pass(900_000);
+        check(clara2.texts(Item.circle(new int[]{Math.min(id, ben.number()), Math.max(id, ben.number())})).contains("just between us"),
+                "and gives her their conversations back");
 
         ana.apart = false;
         ana.opens = true;
@@ -612,6 +616,25 @@ final class AttackTest {
         clara3.h.type(good);
         pass(30_000);
         check(eva.h.proven(clara3.h.peers.me), "any admin can tell, also one who came later");
+    }
+
+    /** An admin gives somebody's place to another phone of their own, and knows all that an admin's phone is told. */
+    static void impostor() throws Exception {
+        fresh();
+        loss = 0;
+        Phone bad = new Phone("Ana", null, 1), clara = join(bad, "Clara", 0, 0), ben = join(bad, "Ben", 2, 0);
+        pass(300_000);
+        int id = clara.number();
+        byte[] key = Words.key("farol trigo ancla nube", id);
+        clara.h.write("just between us", to(ben));
+        clara.h.words(key);
+        pass(300_000);
+        Phone fake = join(bad, "", 0, id);
+        fake.h.type(key);
+        tell(ben, forged(Packet.DIRECT, fake, envelope(fake, ben, inside(17, Hearth.proof(key, fake.h.peers.me, ben.h.peers.me))).pack()));
+        pass(900_000);
+        check(fake.number() == id && !ben.h.doubts().isEmpty(), "whatever an admin does, each one is asked whether it is really them");
+        check(find(fake, "just between us") == null, "and until they say yes, their conversation stays where it was");
     }
 
     /** A recording belongs to the message that named it first. */
