@@ -619,6 +619,10 @@ public final class DeviceTest extends Instrumentation {
             network("disable");
             try {
                 until("Android says there is no network", 60, () -> !radio().linked);
+                java.lang.reflect.Field reach = Radio.class.getDeclaredField("reach"), offered = Reach.class.getDeclaredField("offered");
+                reach.setAccessible(true);
+                offered.setAccessible(true);
+                offered.setBoolean(reach.get(radio()), false); // on a slow phone, the server's move was long enough to be asked already
                 Thread.sleep(3000);
                 boolean able = Build.VERSION.SDK_INT >= 29;
                 if (able) { // it asks once by itself

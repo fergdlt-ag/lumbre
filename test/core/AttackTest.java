@@ -554,7 +554,10 @@ final class AttackTest {
         check(find(clara2, "for Ana") != null && find(clara2, "for both") != null, "with the admin next to her, what they share comes back at once");
         check(ben.h.doubts().size() == 1 && clara2.h.misses(ben.number()) && !clara2.h.misses(ana.number()), "and she knows from whom something may be missing");
         check(!ben.h.confirm(id, true) && ben.h.unproven(id) && ben.h.doubts().size() == 1, "nobody can say from far away that it is her");
-        pass(40 * Keys.DAY);
+        for (int n = 0; n < 10; n++) {
+            now += 4 * Keys.DAY;
+            pass(300_000);
+        }
         check(find(clara2, "just between us") == null, "so their conversation waits, for as long as it takes");
         ben.apart = false;
         check(ben.h.confirm(id, true) && !ben.h.unproven(id), "until they meet");
