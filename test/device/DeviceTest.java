@@ -619,11 +619,8 @@ public final class DeviceTest extends Instrumentation {
             network("disable");
             try {
                 until("Android says there is no network", 60, () -> !radio().linked);
-                java.lang.reflect.Field reach = Radio.class.getDeclaredField("reach"), offered = Reach.class.getDeclaredField("offered");
-                reach.setAccessible(true);
-                offered.setAccessible(true);
-                offered.setBoolean(reach.get(radio()), false); // on a slow phone, the server's move was long enough to be asked already
                 Thread.sleep(3000);
+                apart(); // what Ben said may have come through Luna and her Wi-Fi: then he would seem to be here too, and nothing be asked
                 boolean able = Build.VERSION.SDK_INT >= 29;
                 if (able) { // it asks once by itself
                     sees(R.string.no_cover);
