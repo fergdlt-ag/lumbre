@@ -25,6 +25,8 @@ A new feature starts with a new line here.
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
+| `outing` | Set off: the others see where to, when back, and the way, from the phone's own GPS; "I'm back" ends it |
+| `late` | Somebody is not back in time: our own phone says so, until they are |
 | `delete-everywhere` | Search, then withdraw your own message on both phones |
 | `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |
 | `quiet-rest` | After ten quiet minutes a voice rings instead of bursting out |
@@ -67,7 +69,7 @@ A new feature starts with a new line here.
 
 ## What only real phones can tell
 
-Voice and pictures between two real phones over **Bluetooth**, how loud and clear the sound is, a real camera reading a QR
+A whole day out with real GPS and a sleeping phone, voice and pictures between two real phones over **Bluetooth**, how loud and clear the sound is, a real camera reading a QR
 from another screen, the battery over a day, and what each maker does to apps in the background. Try these by hand before giving a version to the family.
 Installing an approved update from GitHub (`Guard updates`) and what happens when a permission is refused are not covered yet.
 

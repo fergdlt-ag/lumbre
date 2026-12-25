@@ -220,4 +220,25 @@
     <string name="together_ok">Los móviles se han encontrado. Ahora la otra persona tiene que decir en su móvil que eres tú.</string>
     <string name="back_note">Si teníais mensajes, volverán cuando os veáis en persona: %1$s y tú</string>
     <string name="together_now">¿Estáis juntos? Toca aquí</string>
+    <string name="outing">Salida</string>
+    <string name="outing_to">Salida: %1$s</string>
+    <string name="where_to">¿Adónde vas?</string>
+    <string name="back_at">Vuelta: %1$s</string>
+    <string name="set_off">Salir</string>
+    <string name="outing_help">Verán dónde estás, cada cinco minutos, hasta que digas que has vuelto. Sin cobertura, tu móvil recuerda el camino y lo envía después.\n\nSi te retrasas media hora, sus móviles les avisan, aunque el tuyo esté apagado.</string>
+    <string name="not_seen">Aún no se sabe dónde está</string>
+    <string name="seen_at">Última posición: %1$s</string>
+    <string name="back_since">De vuelta: %1$s</string>
+    <string name="back_late">Tenía que haber vuelto: %1$s</string>
+    <string name="im_back">Ya he vuelto</string>
+    <string name="hour_more">Una hora más</string>
+    <string name="on_map">Abrir en mi app de mapas</string>
+    <string name="no_map">En este móvil no hay ninguna app de mapas</string>
+    <string name="need_place">Para enseñar el camino, Lumbre necesita tu ubicación precisa</string>
+    <string name="place_off">La ubicación de este móvil está apagada. Enciéndela y prueba otra vez.</string>
+    <string name="back_title_ask">¿Ya has vuelto?</string>
+    <string name="back_ask">Es la hora que dijiste. Si no dices nada, dentro de media hora los móviles de los demás les avisarán.</string>
+    <string name="late">%1$s ya debería haber vuelto</string>
+    <string name="late_text">Dijo %1$s, y no ha dicho que esté de vuelta.</string>
+    <string name="is_back">%1$s ha vuelto</string>
 </resources>

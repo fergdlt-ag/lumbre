@@ -21,6 +21,12 @@ Every message is born with its list of people, and that list never changes: whoe
 (videos up to 30 MB). You see it, and whom it is for, before it goes. Photos arrive by themselves; videos only over Wi-Fi, or when you tap them.
 The place where they were taken, which phones like to write inside, is removed.
 
+**Outings.** In a conversation, **+ > Outing**: where you are going, and when you will be back. A bubble shows the others the way you walk,
+a point every five minutes, and when you were last seen. GPS needs no coverage: without it your phone remembers the way, and sends it at the next chance.
+If you are half an hour late, *their* phones warn them, so it also works when yours has no battery. It ends when you say that you are back,
+or twelve hours after the time you gave. Only the people of that conversation see it, and deleting the message deletes the way too.
+There is no map under the way yet, but a button opens the last place in your own map app. **It is a help for the family, not a rescue service: call 112.**
+
 **Memory.** Voice and videos are kept for a month, words and photos until the author deletes them. Long press your own message to request deletion for everyone. Older or modified apps and saved copies can keep it. A deletion marker stays for the life of the conversation because history has no expiry. Everything lives only on the phones of the people it was for.
 A phone that was off gets what it missed later, from any relative who has it.
 

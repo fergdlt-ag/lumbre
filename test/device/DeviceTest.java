@@ -451,6 +451,63 @@ public final class DeviceTest extends Instrumentation {
                 check(n == jpeg.length && Arrays.equals(Arrays.copyOf(saved, n), jpeg), "the very same one");
             }
         });
+        test("outing", () -> {
+            android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
+            shell("appops set app.lumbre android:mock_location allow");
+            try {
+                lm.removeTestProvider("gps");
+            } catch (RuntimeException e) {
+                // There was none.
+            }
+            lm.addTestProvider("gps", false, true, false, false, true, true, true, android.location.Criteria.POWER_LOW, android.location.Criteria.ACCURACY_FINE);
+            lm.setTestProviderEnabled("gps", true);
+            chat();
+            click(R.string.plus);
+            click(R.string.outing);
+            type(R.string.where_to, "Al monte");
+            click(R.string.set_off);
+            until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
+            Item trip = luna.latest(Item.OUTING);
+            until("and where we are", () -> {
+                android.location.Location l = new android.location.Location("gps");
+                l.setLatitude(40.85);
+                l.setLongitude(-3.95);
+                l.setAccuracy(5);
+                l.setTime(System.currentTimeMillis());
+                l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                lm.setTestProviderLocation("gps", l);
+                Thread.sleep(1000);
+                return luna.h.walk(trip).points.size() > 0;
+            });
+            check(luna.h.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
+            for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
+            until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
+            wait("Al monte", 2);
+            clickStart("Al monte");
+            sees(R.string.on_map);
+            click(R.string.im_back);
+            until("Luna knows that we are back", () -> luna.h.walk(trip).over && radio().hearth.outing() == null);
+            sees(app.getString(R.string.back_since, "").trim());
+            back();
+            lm.removeTestProvider("gps");
+        });
+        test("late", () -> {
+            Item trip = ben.h.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
+            until("we know that Ben is out", () -> mine(trip.id) != null);
+            away();
+            java.lang.reflect.Field f = Hearth.class.getDeclaredField("routes");
+            f.setAccessible(true);
+            radio().hearth.walk(mine(trip.id));
+            synchronized (radio().hearth) {
+                ((Route) ((java.util.Map<?, ?>) f.get(radio().hearth)).get(trip.id)).due = System.currentTimeMillis() - Route.GRACE - 1000; // as if it were later
+            }
+            open();
+            until("our own phone worries", () -> late().contains(app.getString(R.string.late, "Ben")));
+            away();
+            ben.h.back(ben.h.outing(), trip.due, true);
+            until("until he is back", () -> late().isEmpty() && mine(trip.id) != null && radio().hearth.walk(mine(trip.id)).over);
+            open();
+        });
         test("delete-everywhere", () -> {
             chat();
             click(R.string.plus);
@@ -1137,6 +1194,12 @@ public final class DeviceTest extends Instrumentation {
     }
 
     /** The conversation with everybody. */
+    private String late() {
+        for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
+            if (n.getId() == 9) return String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE));
+        return "";
+    }
+
     private void chat() throws Exception {
         home();
         clickStart(app.getString(R.string.messages));

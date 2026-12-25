@@ -30,10 +30,11 @@ public final class CoreTest {
         if (a.length > 0) {
             near();
             reach();
+            TribeTest.outing();
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); TribeTest.run(); TribeTest.outing(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
