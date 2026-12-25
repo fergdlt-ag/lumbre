@@ -465,7 +465,9 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.plus);
             shot("menu");
             try { // only to know: the tests do not depend on somebody else's server
-                say("the real names: " + Tiles.find("Peñalara").get(0).name + " " + Tiles.find("Peñalara").get(0).lat + "; the real map: "
+                StringBuilder names = new StringBuilder();
+                for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
+                say("the real names: " + names + "the real map: "
                         + Tiles.web.get("https://www.ign.es/wmts/mapa-raster?layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix=15&TileCol=16024&TileRow=12303").length);
             } catch (Exception e) {
                 say("the real map: " + e);

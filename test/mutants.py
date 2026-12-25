@@ -34,6 +34,7 @@ M = [
 ('the way piles up','Hearth.java','if (old != null && mail.all().contains(old)) mail.done(old, new byte[16]);',''),
 ('followed for ever','Route.java','return !over && now < due + LONG;','return !over;'),
 ('a trace stays','Hearth.java','                disk.file(file(old)).delete();\n',''),
+('half a country','Globe.java','if (all.size() + (long) (x1 - x0 + 1) * (y1 - y0 + 1) > most) break;',''),
 ('yes from far away','Hearth.java','if (p == null || yes && !world.near(p.device)) return false;','if (p == null) return false;'),
 ('a past from far away','Hearth.java','            if (!world.near(n.from)) return false; // it comes back when we meet\n',''),
 ('secrets for a guest','Hearth.java','!i.family && unproven.contains(p.device) || ',''),

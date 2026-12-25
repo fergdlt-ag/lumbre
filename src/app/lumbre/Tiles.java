@@ -112,27 +112,38 @@ final class Tiles {
     static final class Place {
         String name, where;
         int lat, lon;
+        double order; // the first one is what they most likely mean
     }
 
-    /** Peaks, refuges, villages... whose name looks like this. Not for the screen's thread. */
-    static List<Place> find(String words) throws IOException {
+    /** Peaks, refuges, villages... whose name looks like this: first the ones that are called just so, and then the nearest. Not for the screen's thread. */
+    static List<Place> find(String words, int[] near) throws IOException {
         List<Place> out = new ArrayList<>();
         try {
-            JSONArray all = new JSONArray(new String(web.get("https://www.cartociudad.es/geocoder/api/geocoder/candidates?limit=12"
+            JSONArray all = new JSONArray(new String(web.get("https://www.cartociudad.es/geocoder/api/geocoder/candidates?limit=40"
                     + "&no_process=callejero,portal,carretera,expendeduria,punto_recarga_electrica,provincia,comunidad%20autonoma&q=" + URLEncoder.encode(words, "UTF-8")), "UTF-8"));
-            for (int i = 0; i < all.length() && out.size() < 5; i++) {
+            for (int i = 0; i < all.length(); i++) {
                 JSONObject o = all.getJSONObject(i);
                 Place p = new Place();
                 p.name = o.optString("address");
                 String town = o.isNull("muni") ? "" : o.optString("muni"), province = o.isNull("province") ? "" : o.optString("province");
+                String bare = p.name.replaceAll("\\s*[(,].*", "");
                 p.where = town.isEmpty() || town.equals(province) ? province : town + ", " + province;
                 p.lat = (int) Math.round(o.optDouble("lat", 0) * 1e6);
                 p.lon = (int) Math.round(o.optDouble("lng", 0) * 1e6);
+                if (p.name.contains(town)) p.where = province;
+                double far = near == null ? 0 : Math.hypot(p.lat - near[0], (p.lon - near[1]) * Math.cos(Math.toRadians(near[0] / 1e6))) / 1e6; // degrees
+                p.order = far + (plain(bare).equals(plain(words)) ? 0 : plain(bare).startsWith(plain(words)) ? 50 : 100);
                 if (!p.name.isEmpty() && (p.lat != 0 || p.lon != 0)) out.add(p);
             }
         } catch (JSONException e) {
             throw new IOException(e);
         }
-        return out;
+        out.sort(java.util.Comparator.comparingDouble(p -> p.order));
+        return out.subList(0, Math.min(5, out.size()));
+    }
+
+    /** Without accents or capitals: people write "penalara". */
+    private static String plain(String s) {
+        return java.text.Normalizer.normalize(s.trim(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
     }
 }

@@ -494,10 +494,10 @@ public final class MainActivity extends Activity {
     }
 
     /** A small picture says it faster than words. */
-    private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
-            R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏", R.string.loud, "🔊",
+    private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
+            R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
             R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🛡", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
-            R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "☆", R.string.expel, "🚫",
+            R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
             R.string.later, "⏰"};
 
     private String icon(String name) {
@@ -1877,7 +1877,7 @@ public final class MainActivity extends Activity {
             place.postDelayed(look[0] = () -> new Thread(() -> {
                 java.util.List<Tiles.Place> places;
                 try {
-                    places = Tiles.find(words.trim());
+                    places = Tiles.find(words.trim(), near);
                 } catch (java.io.IOException | RuntimeException e) {
                     return; // without coverage there is still the map
                 }
@@ -1887,6 +1887,8 @@ public final class MainActivity extends Activity {
                     for (Tiles.Place p : places) {
                         TextView row = words(R.string.where_to, 16, false);
                         row.setGravity(Gravity.LEFT);
+                        row.setSingleLine();
+                        row.setEllipsize(android.text.TextUtils.TruncateAt.END);
                         row.setPadding(dp(16), dp(10), dp(16), dp(10));
                         row.setText("📍  " + p.name + (p.where.isEmpty() ? "" : "  ·  " + p.where));
                         row.setOnClickListener(v -> {
@@ -2003,15 +2005,18 @@ public final class MainActivity extends Activity {
                 tell(R.string.no_map);
             }
         }), wide(8));
-        root.addView(longer, wide(8));
-        root.addView(home, wide(8));
+        LinearLayout mineOnly = new LinearLayout(this);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, WRAP, 1), other = new LinearLayout.LayoutParams(0, WRAP, 1);
+        other.setMargins(dp(8), 0, 0, 0);
+        mineOnly.addView(longer, half);
+        mineOnly.addView(home, other);
+        root.addView(mineOnly, wide(8));
         path = () -> {
             Route w = r.hearth.walk(i);
             boolean mine = i.author == r.hearth.me && w.on(System.currentTimeMillis());
             how.setText(standing(w));
             view.show(w);
-            longer.setVisibility(mine ? View.VISIBLE : View.GONE);
-            home.setVisibility(mine ? View.VISIBLE : View.GONE);
+            mineOnly.setVisibility(mine ? View.VISIBLE : View.GONE);
         };
         path.run();
         show(root, root);
