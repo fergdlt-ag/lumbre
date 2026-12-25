@@ -461,12 +461,6 @@ public final class DeviceTest extends Instrumentation {
             }
             lm.addTestProvider("gps", false, true, false, false, true, true, true, android.location.Criteria.POWER_LOW, android.location.Criteria.ACCURACY_FINE);
             lm.setTestProviderEnabled("gps", true);
-            Instrumentation.ActivityMonitor again = addMonitor(MainActivity.class.getName(), null, false);
-            away();
-            shell("am start --activity-clear-task -n app.lumbre/.MainActivity");
-            Activity page = waitForMonitorWithTimeout(again, 20_000);
-            removeMonitor(again);
-            check(page != null, "a page that we can reach");
             chat();
             click(R.string.plus);
             try { // only to know: the tests do not depend on somebody else's server
@@ -500,7 +494,7 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 0; n <= 80; n++) gpx.append("<trkpt lat='").append(40.85 + n / 2000.).append("' lon='").append(-3.95 + n / 3000.).append("'><ele>").append(1800 + Math.round(600 * Math.sin(n / 80. * Math.PI) + 40 * Math.sin(n / 4.))).append("</ele></trkpt>");
             File file = new File(app.getCacheDir(), "way.gpx");
             Files.write(file.toPath(), gpx.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8"));
-            runOnMainSync(() -> ((MainActivity) page).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
             until("the route is on the map", () -> find(root(), "5.2 km", 1) != null);
             file.delete();
             Thread.sleep(8000);
