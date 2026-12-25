@@ -29,6 +29,19 @@ final class Disk {
         return new File(dir, name);
     }
 
+    /** A name that says nothing to whoever sees the list of files. */
+    String hide(String name) {
+        try {
+            java.security.MessageDigest m = java.security.MessageDigest.getInstance("SHA-256");
+            m.update(key.getEncoded());
+            StringBuilder s = new StringBuilder();
+            for (byte b : Arrays.copyOf(m.digest(name.getBytes(UTF_8)), 16)) s.append(String.format("%02x", b));
+            return s.toString();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     String[] names(String start) {
         String[] all = dir.list((d, n) -> n.startsWith(start) && !n.endsWith("~"));
         return all == null ? new String[0] : all;

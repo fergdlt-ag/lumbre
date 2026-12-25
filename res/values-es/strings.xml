@@ -241,4 +241,7 @@
     <string name="late">%1$s ya debería haber vuelto</string>
     <string name="late_text">Dijo %1$s, y no ha dicho que esté de vuelta.</string>
     <string name="is_back">%1$s ha vuelto</string>
+    <string name="pick_place">Toca el mapa para marcar el sitio, o escribe su nombre</string>
+    <string name="pin_goal">Voy aquí</string>
+    <string name="pin_end">Acabo aquí</string>
 </resources>
