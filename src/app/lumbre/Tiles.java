@@ -140,7 +140,7 @@ final class Tiles {
                 Place p = new Place();
                 p.name = o.optString("address");
                 String town = o.isNull("muni") ? "" : o.optString("muni"), province = o.isNull("province") ? "" : o.optString("province");
-                String bare = p.name.replaceAll("\\s*[(,].*", "");
+                String bare = p.name.split("[(,]", 2)[0]; // "Peñalara (Montaña) (Rascafría)"
                 p.where = town.isEmpty() || town.equals(province) ? province : town + ", " + province;
                 p.lat = (int) Math.round(o.optDouble("lat", 0) * 1e6);
                 p.lon = (int) Math.round(o.optDouble("lng", 0) * 1e6);
