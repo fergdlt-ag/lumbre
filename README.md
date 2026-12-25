@@ -44,7 +44,7 @@ If your phone is stolen on a trip, you are back when you see an admin.
   (**More > When there is no coverage** changes it). Android 10 or newer, best on 12 or newer.
   Voice and messages hop from phone to phone, roughly 10 to 30 metres per hop, less through walls. In airplane mode, switch
   Bluetooth back on, and follow the crew's instructions. A phone that still has internet becomes the bridge for the others: it takes
-  a short look around when somebody is missing, so the first contact can take some minutes.
+  a short look around when somebody is missing: when you open Lumbre, when a message is not answered, and otherwise once an hour, to spare the battery.
 - **The same Wi-Fi**, even without internet: by itself, with nothing to choose.
 - **Hotspot**: turn on one phone's hotspot and join it from the others. That is Wi-Fi without internet, too.
 

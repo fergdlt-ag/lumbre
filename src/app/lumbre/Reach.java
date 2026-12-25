@@ -10,6 +10,7 @@ final class Reach {
 
     private long since, back = -STAY, until; // without a connection since then, or -1. Connected again since. Bluetooth stays on until
     private long meet = Long.MIN_VALUE; // two phones that are being introduced look for each other until then
+    private long peeked = Long.MIN_VALUE / 2;
     private boolean once, offered, insisted;
 
     Reach(long now) {
@@ -44,6 +45,14 @@ final class Reach {
     /** Somebody may be close by, and without coverage: look for them for a while. */
     synchronized void look(long now, long how) {
         until = Math.max(until, now + how);
+    }
+
+    /** Somebody is missing: a short look, now and then. Asleep phones miss greetings all night, so this has to cost nearly nothing. */
+    synchronized boolean peek(long now, boolean screen) {
+        if (now - peeked < (screen ? 5 : 60) * 60_000) return false;
+        peeked = now;
+        look(now, PEEK);
+        return true;
     }
 
     /** Should Bluetooth be on? "Needed": somebody hears the others only through us. */
