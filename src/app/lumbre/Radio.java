@@ -58,7 +58,7 @@ public final class Radio extends Service implements Hearth.World {
     private volatile long mute = SystemClock.elapsedRealtime(), glance; // none of our own places answers since then, or 0. Looking at the spare until
     private final Roads roads = new Roads();
     private Network network;
-    private PowerManager.WakeLock wake;
+    private PowerManager.WakeLock wake, glancing;
     private WifiManager.MulticastLock nearby;
     private ConnectivityManager.NetworkCallback networks;
     private final java.util.concurrent.atomic.AtomicBoolean telling = new java.util.concurrent.atomic.AtomicBoolean();
@@ -102,6 +102,8 @@ public final class Radio extends Service implements Hearth.World {
         work = new Handler(t.getLooper());
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumbre:voice");
         wake.setReferenceCounted(false);
+        glancing = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumbre:look");
+        glancing.setReferenceCounted(false);
         nearby = getApplicationContext().getSystemService(WifiManager.class).createMulticastLock("lumbre");
         nearby.setReferenceCounted(false);
         on = this;
@@ -222,8 +224,9 @@ public final class Radio extends Service implements Hearth.World {
         tune();
         refreshLan();
         boolean lost = reach.lost(SystemClock.elapsedRealtime());
-        if (linked && silent()) { // they may be near and without coverage. A short look costs little
-            reach.look(SystemClock.elapsedRealtime(), Reach.PEEK);
+        if (linked && silent() && reach.peek(SystemClock.elapsedRealtime(), screen)) { // they may be near and without coverage
+            // A phone that falls asleep would not switch Bluetooth off until it wakes, many minutes later.
+            if (reach.blue(mode(), SystemClock.elapsedRealtime(), false)) glancing.acquire(Reach.PEEK + 3000);
             main.postDelayed(this::look, Reach.PEEK + 500);
         }
         openBlue();

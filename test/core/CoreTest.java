@@ -29,6 +29,7 @@ public final class CoreTest {
         System.out.println("luck: SEED=" + seed + " ./test.sh" + (a.length > 0 ? " " + a[0] : ""));
         if (a.length > 0) {
             near();
+            reach();
             AttackTest.run();
             return;
         }
@@ -194,8 +195,9 @@ public final class CoreTest {
         r.link(true, t + 22 * m);
         check(r.blue(Reach.AUTO, t + 22 * m, false) && !r.blue(Reach.AUTO, t + 24 * m, false), "Bluetooth goes off by itself");
         check(r.blue(Reach.AUTO, t + 30 * m, true) && r.blue(Reach.AUTO, t + 31 * m, false) && !r.blue(Reach.AUTO, t + 33 * m, false), "but not while somebody hears the others only through us");
-        r.look(t + 40 * m, Reach.PEEK);
-        check(r.blue(Reach.AUTO, t + 40 * m + 20_000, false) && !r.blue(Reach.AUTO, t + 41 * m, false) && r.blue(Reach.ALWAYS, t + 41 * m, false), "a short look for somebody who is missing");
+        check(r.peek(t + 40 * m, false) && !r.peek(t + 41 * m, true), "somebody is missing");
+        check(r.blue(Reach.AUTO, t + 40 * m + 20_000, false) && !r.blue(Reach.AUTO, t + 41 * m, false) && r.blue(Reach.ALWAYS, t + 41 * m, false), "a short look for them");
+        check(!r.peek(t + 90 * m, false) && r.peek(t + 90 * m, true) && !r.peek(t + 149 * m, false) && r.peek(t + 150 * m, false), "once an hour, or when the person opens Lumbre");
     }
 
     static void roads() {
