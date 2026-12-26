@@ -161,6 +161,13 @@ final class Story {
         return n;
     }
 
+    /** Of what waits: what several can read, or what is between two. */
+    int fresh(boolean shared) {
+        int n = 0;
+        for (Item i : news) if ((i.family || i.list.length > 2) == shared) n++;
+        return n;
+    }
+
     int fresh(Long circle) {
         int n = 0;
         for (Item i : news) if (circle == null || i.circle() == circle) n++;

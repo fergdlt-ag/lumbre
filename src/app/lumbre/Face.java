@@ -13,6 +13,7 @@ final class Face extends View {
     private final int[] animals; // nobody: the fire
     private final String name;
     private int count = -1;
+    private boolean heard, live;
     private final float dp;
 
     Face(Context c, String name, int[] animals, boolean here, OnClickListener tap) {
@@ -30,7 +31,20 @@ final class Face extends View {
     void show(int n) {
         if (n == count) return;
         count = n;
-        setContentDescription(n > 0 ? name + ". " + getContext().getString(R.string.unread_badge, n) : name);
+        say();
+    }
+
+    /** A tribe: do we hear it, and is somebody speaking there? */
+    void mark(boolean heard, boolean live) {
+        if (heard == this.heard && live == this.live) return;
+        this.heard = heard;
+        this.live = live;
+        say();
+    }
+
+    private void say() {
+        setContentDescription(name + (count > 0 ? ". " + getContext().getString(R.string.unread_badge, count) : "")
+                + (heard ? ". " + getContext().getString(R.string.listening) : "") + (live ? ". " + getContext().getString(R.string.talking) : ""));
         invalidate();
     }
 
@@ -48,6 +62,20 @@ final class Face extends View {
         if (animals.length == 0) fire(c, x, y, r);
         else if (animals.length == 1) Animal.draw(c, p, x, y + r * .1f, r * .6f, animals[0], true, 0);
         else for (int i = 0; i < 2; i++) Animal.draw(c, p, x + (i * 2 - 1) * r * .4f, y + r * .1f, r * .36f, animals[i], true, 0);
+        if (live) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(3 * dp);
+            p.setColor(0xFFFF7A3D);
+            c.drawCircle(x, y, r + 2 * dp, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        if (heard) {
+            p.setColor(FireView.CREAM);
+            c.drawCircle(x - r * .75f, y + r * .75f, 9 * dp, p);
+            p.setColor(0xFF3A3640);
+            Symbol.draw(c, p, Symbol.EAR, x - r * .75f, y + r * .75f, 13 * dp);
+            p.setStyle(Paint.Style.FILL);
+        }
         if (count > 0) {
             String n = count > 99 ? "99+" : "" + count;
             text.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));

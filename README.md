@@ -49,6 +49,10 @@ Have two admins, so that one can help the other.
 the two phones have to be next to each other, over Bluetooth or on the same Wi-Fi. There is nothing to learn, to keep or to give away.
 If your phone is stolen on a trip, you are back when you see an admin.
 
+**Several tribes.** **More > Another tribe**: friends, the football team, a trip. Each one is separate, with its own people, messages, keys and admins,
+and in one of them nothing says that you are in another. They appear as a row of faces over the fire: tap one to be there. You hear the tribe where you are;
+hold its face to hear it always, or never. The others wait with a number, and with a notice when Lumbre is not on the screen. A new one starts at rest.
+
 ### Without internet
 
 - **Bluetooth.** When there is no coverage, Lumbre asks whether to look for the family over Bluetooth: always, or only this time.
@@ -161,8 +165,8 @@ After changing the code on purpose, refresh the list:
 
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
-`Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
+`Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
+`Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
 
 ## Licence
 

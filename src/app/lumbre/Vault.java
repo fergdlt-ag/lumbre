@@ -9,6 +9,8 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.util.ArrayList;
+import java.util.List;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -22,37 +24,127 @@ final class Vault {
         return c.getSharedPreferences(NAME, Context.MODE_PRIVATE);
     }
 
-    static void save(Context c, Keys keys) {
+    // Each tribe has a number on this phone. The first one is 0, and keeps the names it had when there was only one.
+
+    private static String of(String what, int id) {
+        return id == 0 ? what : what + "." + id;
+    }
+
+    /** The tribes on this phone, in the order in which they came. */
+    static List<Integer> camps(Context c) {
+        List<Integer> all = new ArrayList<>();
+        String s = prefs(c).getString("camps", prefs(c).contains("family") ? "0" : "");
+        for (String n : s.split(",")) if (!n.isEmpty()) all.add(Integer.parseInt(n));
+        return all;
+    }
+
+    private static void camps(Context c, List<Integer> all) {
+        StringBuilder s = new StringBuilder();
+        for (int id : all) s.append(s.length() > 0 ? "," : "").append(id);
+        prefs(c).edit().putString("camps", s.toString()).commit();
+    }
+
+    /** A number for one more. Whatever an earlier one left there, perhaps from an older version, goes. */
+    static int fresh(Context c) {
+        int id = 0;
+        for (int one : camps(c)) id = Math.max(id, one + 1);
+        wipe(c, id);
+        return id;
+    }
+
+    static void save(Context c, int id, Keys keys) {
         try {
-            prefs(c).edit().putString("family", Base64.encodeToString(lock(keys.toBytes()), Base64.NO_WRAP)).commit();
+            prefs(c).edit().putString(of("family", id), Base64.encodeToString(lock(keys.toBytes()), Base64.NO_WRAP)).commit();
         } catch (GeneralSecurityException | java.io.IOException e) {
             throw new IllegalStateException(e);
         }
+        List<Integer> all = camps(c);
+        if (all.contains(id)) return;
+        all.add(id);
+        camps(c, all);
     }
 
-    static Keys load(Context c) {
+    static Keys load(Context c, int id) {
         try {
-            byte[] all = Base64.decode(prefs(c).getString("family", ""), Base64.NO_WRAP);
+            byte[] all = Base64.decode(prefs(c).getString(of("family", id), ""), Base64.NO_WRAP);
             return all.length < 13 ? null : Keys.fromBytes(unlock(all));
         } catch (GeneralSecurityException | java.io.IOException | RuntimeException e) {
             return null; // the phone's lock was reset: join again by QR
         }
     }
 
-    /** Our files. Their key is random, and locked by the one in the secure hardware. */
-    static Disk disk(Context c) {
+    /** Is there any tribe on this phone? */
+    static boolean any(Context c) {
+        for (int id : camps(c)) if (load(c, id) != null) return true;
+        return false;
+    }
+
+    static final int MAPS = -1; // not a tribe: the maps we have seen
+
+    private static File place(Context c, int id) {
+        return new File(c.getFilesDir(), id == MAPS ? "maps" : of("hearth", id));
+    }
+
+    /** The files of one tribe. Their key is random, and locked by the one in the secure hardware. */
+    static Disk disk(Context c, int id) {
+        String name = id == MAPS ? "disk.maps" : of("disk", id);
         byte[] key;
         try {
-            byte[] all = Base64.decode(prefs(c).getString("disk", ""), Base64.NO_WRAP);
+            byte[] all = Base64.decode(prefs(c).getString(name, ""), Base64.NO_WRAP);
             if (all.length > 12) key = unlock(all);
-            else {
+            else if (id == MAPS && prefs(c).contains("disk")) { // up to 1.35 the maps lay among the messages: they move as they are
+                prefs(c).edit().putString(name, prefs(c).getString("disk", "")).commit();
+                File[] old = place(c, 0).listFiles((d, n) -> n.startsWith("map-"));
+                place(c, MAPS).mkdirs();
+                if (old != null) for (File f : old) f.renameTo(new File(place(c, MAPS), f.getName()));
+                return disk(c, id);
+            } else {
                 key = Keys.random(32);
-                prefs(c).edit().putString("disk", Base64.encodeToString(lock(key), Base64.NO_WRAP)).commit();
+                prefs(c).edit().putString(name, Base64.encodeToString(lock(key), Base64.NO_WRAP)).commit();
             }
         } catch (GeneralSecurityException | java.io.IOException e) {
             throw new IllegalStateException(e);
         }
-        return new Disk(new File(c.getFilesDir(), "hearth"), key);
+        return new Disk(place(c, id), key);
+    }
+
+    private static void empty(File dir) {
+        File[] all = dir.listFiles();
+        if (all != null) for (File f : all) f.delete();
+    }
+
+    private static void wipe(Context c, int id) {
+        empty(place(c, id));
+        prefs(c).edit().remove(of("disk", id)).remove(of("family", id)).remove("camp." + id).remove("camp.ears." + id).remove("camp.pin." + id).commit();
+    }
+
+    /** Before the first tribe: whatever an old or damaged one left behind goes. */
+    static void sweep(Context c) {
+        SharedPreferences.Editor e = prefs(c).edit().remove("camps");
+        for (String k : prefs(c).getAll().keySet()) if (k.startsWith("camp.") || k.startsWith("family") || k.startsWith("disk")) e.remove(k);
+        e.commit();
+        File[] all = c.getFilesDir().listFiles();
+        if (all != null) for (File f : all) if (f.isDirectory() && (f.getName().startsWith("hearth") || f.getName().equals("maps"))) empty(f);
+    }
+
+    /** One tribe goes, and the others stay. */
+    static void forget(Context c, int id) {
+        wipe(c, id);
+        List<Integer> all = camps(c);
+        all.remove((Integer) id);
+        camps(c, all);
+    }
+
+    static void clear(Context c) {
+        sweep(c);
+        prefs(c).edit().clear().commit();
+        try {
+            KeyStore s = KeyStore.getInstance("AndroidKeyStore");
+            s.load(null);
+            s.deleteEntry(NAME);
+        } catch (GeneralSecurityException | java.io.IOException e) {
+            // The sealed copy above is gone already.
+        }
     }
 
     private static byte[] lock(byte[] plain) throws GeneralSecurityException, java.io.IOException {
@@ -66,26 +158,6 @@ final class Vault {
         Cipher k = Cipher.getInstance("AES/GCM/NoPadding");
         k.init(Cipher.DECRYPT_MODE, hardwareKey(), new GCMParameterSpec(128, all, 0, 12));
         return k.doFinal(all, 12, all.length - 12);
-    }
-
-    /** Before joining or starting a family: whatever an earlier one left here, perhaps from an older version, goes. */
-    static void sweep(Context c) {
-        File[] all = new File(c.getFilesDir(), "hearth").listFiles();
-        if (all != null) for (File f : all) f.delete();
-        prefs(c).edit().remove("disk").remove("family").commit();
-    }
-
-    static void clear(Context c) {
-        File[] all = new File(c.getFilesDir(), "hearth").listFiles();
-        if (all != null) for (File f : all) f.delete();
-        prefs(c).edit().clear().commit();
-        try {
-            KeyStore s = KeyStore.getInstance("AndroidKeyStore");
-            s.load(null);
-            s.deleteEntry(NAME);
-        } catch (GeneralSecurityException | java.io.IOException e) {
-            // The sealed copy above is gone already.
-        }
     }
 
     private static SecretKey hardwareKey() throws GeneralSecurityException, java.io.IOException {

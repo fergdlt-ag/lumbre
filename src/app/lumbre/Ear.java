@@ -8,6 +8,7 @@ final class Ear {
 
     final Item item;
     final long born = now();
+    Object camp;             // the tribe in which it is said
     boolean queued;          // waiting for its turn at the loudspeaker
     private long heard = born;
     private final TreeMap<Integer, byte[]> chunks = new TreeMap<>();

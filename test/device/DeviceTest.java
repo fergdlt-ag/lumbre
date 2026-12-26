@@ -913,6 +913,85 @@ public final class DeviceTest extends Instrumentation {
             Thread.sleep(3000);
             check(!ben.texts().contains("sin Ben"), "without him");
         });
+        test("several-tribes", () -> {
+            Pal leo = new Pal(dir("leo"), "Leo", AT, null);
+            leo.nearby();
+            home();
+            check(find("Casa") == null, "with one tribe there is nothing to see");
+            click(R.string.more);
+            click(R.string.add_tribe);
+            sees(R.string.join);
+            sees(R.string.light);
+            back();
+            Keys qr = Keys.fromBytes(leo.h.invite(0).toBytes());
+            runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
+            sees(R.string.add_help);
+            type(R.string.tribe_name, "Fútbol");
+            type(R.string.tribe_first, "Casa");
+            click(R.string.enter);
+            until("both are here", 90, () -> radio().camps.size() == 2 && radio().hearth.me != 0 && leo.h.others().size() == 1);
+            check(radio().here.name().equals("Fútbol"), "and the new one is on the screen");
+            check(leo.h.others().get(0).name.equals(radio().hearth.name), "under our name");
+            answer(""); // whether Lumbre may go on while the phone sleeps
+            check(radio().camps.get(0).hearth.others().size() > 0, "the first is as it was");
+            leo.h.write("gol", Hearth.nobody());
+            until("words come in", () -> mine("gol"));
+            radio().hearth.write("vamos", Hearth.nobody());
+            until("and go out", () -> leo.texts().contains("vamos"));
+            check(!luna.texts().contains("vamos") && !luna.texts().contains("gol"), "and nothing of it reaches the family");
+            home();
+            sees(app.getString(R.string.hold_tribe, "Fútbol"));
+            check(!radio().listening || !radio().here.audible(), "a new tribe begins at rest");
+            click(R.string.listen);
+            sees(app.getString(R.string.hear_only, "Fútbol"));
+            until("Leo sees the ear", () -> leo.h.others().get(0).ears);
+            clickStart("Casa");
+            until("we are at home", () -> radio().here.id == 0);
+            sees(app.getString(R.string.hold_tribe, "Casa"));
+            sees(app.getString(R.string.hear_only, "Casa"));
+            until("and Leo sees that we do not hear him", () -> !leo.h.others().get(0).ears);
+            leo.h.write("otro gol", Hearth.nobody());
+            sees("Fútbol. " + app.getString(R.string.unread_badge, 2));
+            Item voice = leo.h.speak(Hearth.nobody());
+            leo.h.piece(voice, 0, new byte[Packet.CHUNK], Keys.random(16));
+            until("somebody speaks there", () -> radio().air() != null && radio().air().camp == radio().camps.get(1));
+            check(radio().speaking == null, "but we only hear the one where we are");
+            leo.h.over(voice, 1, Keys.random(16));
+            leo.h.write("para ti", Collections.singleton(radio().camps.get(1).hearth.me));
+            sees("Leo. " + app.getString(R.string.unread_badge, 1));
+            clickStart("Leo");
+            sees("para ti");
+            check(radio().here.name().equals("Fútbol"), "his face takes us to what he said to us alone");
+            home();
+            click(R.string.more);
+            click(R.string.this_tribe);
+            clickStart(app.getString(R.string.ears_when));
+            click(R.string.ears_always);
+            clickStart("Casa");
+            sees(app.getString(R.string.hear_many, "Casa, Fútbol"));
+            runOnMainSync(() -> radio().listen(false));
+            Keys again = Keys.fromBytes(leo.h.invite(0).toBytes());
+            runOnMainSync(() -> ((MainActivity) screen).scanned(again));
+            sees(R.string.same_tribe);
+            click(android.R.string.ok);
+            home();
+            click(R.string.more);
+            click(R.string.stop);
+            until("off", () -> radio() == null);
+            open();
+            until("both are there after a restart", () -> radio() != null && radio().camps.size() == 2 && radio().linked);
+            clickStart("Fútbol");
+            until("in the second", () -> radio().here.id != 0);
+            check(mine("otro gol"), "with its words");
+            click(R.string.more);
+            click(R.string.this_tribe);
+            click(R.string.leave);
+            click(R.string.leave);
+            until("one is left", () -> radio().camps.size() == 1 && radio().here.id == 0);
+            check(new File(app.getFilesDir(), "hearth.1").list().length == 0 && radio().hearth.others().size() > 0, "one is forgotten, and the other stays");
+            sees(R.string.hold);
+            leo.close();
+        });
     }
 
     // ---------------------------------------------------------------- the same phone, after an update
@@ -957,7 +1036,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.leave);
             click(R.string.leave);
             sees(R.string.light);
-            check(Vault.load(app) == null && new File(app.getFilesDir(), "hearth").list().length == 0, "nothing stays on the phone");
+            check(!Vault.any(app) && new File(app.getFilesDir(), "hearth").list().length == 0, "nothing stays on the phone");
         });
     }
 
@@ -1389,10 +1468,9 @@ public final class DeviceTest extends Instrumentation {
 
     /** The pals never pause, as real phones do, and so would seem to be here for half an hour after leaving. */
     private void apart() throws Exception {
-        java.lang.reflect.Field roads = Radio.class.getDeclaredField("roads"), traces = Roads.class.getDeclaredField("traces");
-        roads.setAccessible(true);
+        java.lang.reflect.Field traces = Roads.class.getDeclaredField("traces");
         traces.setAccessible(true);
-        Object all = roads.get(radio());
+        Object all = radio().here.roads;
         synchronized (all) {
             ((java.util.Map<?, ?>) traces.get(all)).clear();
         }
