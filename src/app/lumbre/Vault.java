@@ -115,13 +115,13 @@ final class Vault {
 
     private static void wipe(Context c, int id) {
         empty(place(c, id));
-        prefs(c).edit().remove(of("disk", id)).remove(of("family", id)).remove("camp." + id).remove("camp.ears." + id).remove("camp.pin." + id).commit();
+        prefs(c).edit().remove(of("disk", id)).remove(of("family", id)).remove("camp." + id).remove("camp.ears." + id).remove("camp.pin." + id).remove("talk." + id).commit();
     }
 
     /** Before the first tribe: whatever an old or damaged one left behind goes. */
     static void sweep(Context c) {
         SharedPreferences.Editor e = prefs(c).edit().remove("camps");
-        for (String k : prefs(c).getAll().keySet()) if (k.startsWith("camp.") || k.startsWith("family") || k.startsWith("disk")) e.remove(k);
+        for (String k : prefs(c).getAll().keySet()) if (k.startsWith("camp.") || k.startsWith("talk.") || k.startsWith("family") || k.startsWith("disk")) e.remove(k);
         e.commit();
         File[] all = c.getFilesDir().listFiles();
         if (all != null) for (File f : all) if (f.isDirectory() && (f.getName().startsWith("hearth") || f.getName().equals("maps"))) empty(f);

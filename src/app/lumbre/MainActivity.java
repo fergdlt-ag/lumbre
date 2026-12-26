@@ -185,7 +185,7 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (plans.isOpen()) plans.close();
-        else if (scan != null || naming) begin();
+        else if (scan != null || naming || tribes.mapped()) begin();
         else if (viewing) {
             film().delete();
             returnFromMedia();
@@ -273,6 +273,14 @@ public final class MainActivity extends Activity {
         page.addView(words(R.string.hello_more, 16, false), wide(10));
         page.addView(button(R.string.join, true, v -> scan()), wide(40));
         page.addView(button(R.string.light, false, v -> who(null)), wide(12));
+    }
+
+    /** Whoever holds the phone for a moment should not begin to count for its owner. */
+    @SuppressWarnings("deprecation")
+    void prove() {
+        Intent i = getSystemService(android.app.KeyguardManager.class).createConfirmDeviceCredentialIntent(getString(R.string.talk_count), getString(R.string.talk_prove));
+        if (i == null) tribes.count(true); // this phone has no lock
+        else startActivityForResult(i, 6);
     }
 
     void scan() {
@@ -518,7 +526,7 @@ public final class MainActivity extends Activity {
             R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
             R.string.later, "⏰", R.string.add_tribe, "🔥", R.string.this_tribe, "⛺", R.string.ears_when, "👂", R.string.pin, "📌", R.string.unpin, "📌", R.string.tribe_name, "✏\uFE0F",
-            R.string.join, "🔳", R.string.light, "🔥"};
+            R.string.join, "🔳", R.string.light, "🔥", R.string.light_passing, "🎒"};
 
     private String icon(String name) {
         for (int i = 0; i < ICONS.length; i += 2) if (name.startsWith(getString((Integer) ICONS[i]).split("%")[0])) return (String) ICONS[i + 1];
@@ -773,7 +781,7 @@ public final class MainActivity extends Activity {
         String code = h.peers.code(p.device);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setCancelable(false)
                 .setTitle(getString(was != null && !was.gone ? R.string.knock_back : R.string.knock, p.name))
-                .setMessage(!sure ? getString(R.string.knock_far, p.name) : getString(R.string.knock_help, code == null ? "…" : code))
+                .setMessage(!sure ? getString(R.string.knock_far, p.name) : (Radio.on.near(p.device) ? "" : getString(R.string.knock_passing, p.name) + "\n\n") + getString(R.string.knock_help, code == null ? "…" : code))
                 .setNegativeButton(R.string.keep_out, (d, w) -> h.letIn(p.device, false));
         if (sure) b.setPositiveButton(R.string.let_in, (d, w) -> h.letIn(p.device, true));
         else b.setNeutralButton(R.string.use_blue, null); // see "stay"
@@ -1301,6 +1309,7 @@ public final class MainActivity extends Activity {
     void sent() {
         if (Radio.on == null) return;
         Radio.on.wrote();
+        tribes.said();
         if (Radio.on.offer(true)) offer();
     }
 
@@ -1595,6 +1604,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         if (code == 3 && Radio.on != null) Radio.on.openBlue(); // Bluetooth is on, or not
+        if (code == 6 && result == RESULT_OK) tribes.count(true);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         if (code == 2) away(() -> { // a photo of the invitation, taken with any camera
@@ -1920,7 +1930,7 @@ public final class MainActivity extends Activity {
         leaveAll();
         inviting = true;
         entries = r.entries;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().addFlags((r.hearth.passing && person == 0 ? 0 : WindowManager.LayoutParams.FLAG_SECURE) | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         boolean[][] m = Qr.draw(r.invitation(person));
         int n = Qr.N + 8; // with the white border scanners need
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
@@ -1944,7 +1954,7 @@ public final class MainActivity extends Activity {
         if (person != 0) title.setText(getString(R.string.back_title, r.called(person)));
         page.addView(title);
         page.addView(v, square);
-        page.addView(words(person == 0 ? R.string.invite_help : R.string.back_help, 17, false));
+        page.addView(words(person == 0 ? r.hearth.passing ? R.string.passing_help : R.string.invite_help : R.string.back_help, 17, false));
         page.addView(button(R.string.done, true, x -> home()), wide(24));
     }
 

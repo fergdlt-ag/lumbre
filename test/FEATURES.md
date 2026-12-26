@@ -54,7 +54,8 @@ A new feature starts with a new line here.
 | `switch-off` | Switch off, and on again |
 | `plans` | The drawer at the edge of a conversation: tasks that all see, tick and give to somebody, a day in the calendar, and a notice for whoever has something to do |
 | `shared-costs` | A cost is shared, each phone shows the same few payments, a payment is noted down, and some pay together |
-| `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was |
+| `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was. The map shows them all; counting where we talk more is off until we ask for it, and leaves nothing behind |
+| `trip` | A tribe for a trip: somebody far away comes in with a photo of the QR and a yes; the family stays closed |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |
 | `scan-photo` | A photo of the QR, taken with any camera, does as well; one without a QR says so |

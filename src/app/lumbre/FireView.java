@@ -34,6 +34,8 @@ final class FireView extends View {
     int foot;                              // room taken by the controls below, in pixels
     Consumer<Long> onPick = id -> { };     // somebody was tapped
     Consumer<Long> onHold = id -> { };     // or held
+    Runnable onPinch;                      // two fingers together: from further away
+    private android.view.ScaleGestureDetector fingers;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -280,6 +282,30 @@ final class FireView extends View {
     /** Tap a face to open its conversation, hold it to choose several. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (onPinch != null) {
+            if (fingers == null) fingers = new android.view.ScaleGestureDetector(getContext(), new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                private float all;
+
+                @Override
+                public boolean onScaleBegin(android.view.ScaleGestureDetector d) {
+                    all = 1;
+                    return true;
+                }
+
+                @Override
+                public boolean onScale(android.view.ScaleGestureDetector d) {
+                    float before = all;
+                    all *= d.getScaleFactor();
+                    if (before > .75f && all <= .75f) post(onPinch);
+                    return true;
+                }
+            });
+            fingers.onTouchEvent(e);
+            if (e.getPointerCount() > 1) {
+                letGo();
+                return true;
+            }
+        }
         int n = seats.size();
         for (int i = 0; i < n; i++) {
             if (Math.hypot(e.getX() - seatX(i, n), e.getY() - seatY(i, n)) > (size(n) + .05f) * unit()) continue;

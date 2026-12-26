@@ -7,6 +7,13 @@ import glob, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
+('tasks in the name of others','Tasks.java','by != from.id && !back || ',''),
+('tasks from tomorrow','Tasks.java','time > h.world.now() + Keys.SKEW || ',''),
+('thrown away comes back','Task.java','if (dropped() || !f.beats(fields[field])) return false;','if (!f.beats(fields[field])) return false;'),
+('any order wins','Task.java','if (time != o.time) return time > o.time;','if (time != o.time) return true;'),
+('tasks for a new phone unasked','Tasks.java','&& !h.unproven.contains(p.device) &&','&&'),
+('a family opened later','Hearth.java','!passing && world.now() - welcomed < TICKET','!passing'),
+('a place taken from afar','Hearth.java','passing && newcomers.contains(device)','passing'),
 ('no rotation','Hearth.java','        if (over) rotate();','        if (false) rotate();'),
 ('any receipt','Note.java','return java.security.MessageDigest.isEqual(lock(key), lock);','return true;'),
 ('no size check','Packet.java','p.big() != (p.type == PIECE)','false'),

@@ -128,9 +128,14 @@ final class TasksTest {
         TribeTest.air.remove(eva);
         Phone eva2 = TribeTest.join(ana, "Eva", 2, number);
         pass(240_000);
+        check(get(eva2, walk) == null, "nothing from Leo until he says that it is her");
         for (Phone p : new Phone[]{ben, leo}) p.h.confirm(number, true);
         pass(400_000);
         check(all(eva2, 0).equals(evas) && get(eva2, old).text().equals("de Eva"), "a new phone gets it all back, also what she wrote herself");
+
+        Task gone = new Task(1, true, walk.list);
+        gone.write(Task.DROP, new Task.Field(Task.flag(true), 5, 1));
+        check(!gone.write(Task.TEXT, new Task.Field(Tasks.text("otra vez"), 9, 1)) && gone.text().isEmpty(), "nothing is kept of what was thrown away");
 
         // Lies.
         ByteBuffer b = ByteBuffer.allocate(Note.INSIDE - 1).putLong(walk.id).put((byte) 1).put((byte) walk.list.length);

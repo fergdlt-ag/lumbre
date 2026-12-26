@@ -37,5 +37,33 @@ final class TribesTest {
         ben.h.read(0);
         ben2.h.read(ben2.h.circle(Collections.singleton(ana2.h.me)));
         check(ben.h.fresh(true) == 0 && ben2.h.fresh(true) == 1 && ben2.h.fresh(ana2.h.me) == 0, "and each is read where it is");
+
+        // A tribe for a trip.
+        Phone max = new Phone("Max", null, 2);
+        max.h.passing = true;
+        Phone far = new Phone("Far", max.h.invite(0), 3);
+        max.apart = far.apart = true;
+        max.opens = false;
+        pass(60_000);
+        check(far.h.me == 0 && max.h.knocking().size() == 1, "from afar, but not without a yes");
+        max.h.letIn(far.h.peers.me, true);
+        for (int n = 0; n < 5 && !far.h.passing; n++) pass(60_000);
+        check(far.h.me != 0 && far.h.passing, "with a yes, and it knows what kind of tribe this is");
+        max.h.write("viaje", Hearth.nobody());
+        pass(120_000);
+        check(far.texts(0).contains("viaje"), "and hears it");
+        Phone fake = new Phone("Fake", max.h.invite(far.h.me), 3);
+        fake.apart = true;
+        pass(60_000);
+        for (Tribe.Person p : max.h.knocking()) max.h.letIn(p.device, true);
+        pass(60_000);
+        check(fake.h.me == 0 && !far.h.closed, "but nobody takes the place of another from afar");
+        TribeTest.air.remove(fake);
+        max.h.appoint(far.h.me, true);
+        pass(TribeTest.now % 2 + Hearth.TICKET);
+        check(!ana.h.passing && !ben.h.passing, "a family is never opened like that");
+        ana.h.post(ben.h.peers.me, Hearth.inside(25, new byte[0]), 0, false);
+        pass(120_000);
+        check(!ben.h.passing, "not even if an admin says so later");
     }
 }

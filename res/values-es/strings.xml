@@ -334,4 +334,16 @@
     <string name="who_shares">Se reparte entre</string>
     <string name="need_words">Escribe qué es</string>
     <string name="need_price">Por ejemplo 12,50</string>
+    <string name="tribe_map">Todas mis tribus, en el mapa</string>
+    <string name="talk_count">Hacer más grandes las tribus donde más hablo</string>
+    <string name="talk_since">Más grandes donde más hablas, contando desde el %1$s</string>
+    <string name="talk_help">Este móvil contará cuántas veces hablas o escribes en cada tribu, empezando ahora desde cero. No lo ve nadie más y nunca sale de este móvil. Cuando lo quites, se borra.</string>
+    <string name="talk_begin">Empezar a contar</string>
+    <string name="talk_stop">¿Dejar de contar? Se borra lo contado y todas vuelven a verse iguales.</string>
+    <string name="talk_erase">Parar y borrar</string>
+    <string name="talk_prove">Demuestra que eres tú</string>
+    <string name="light_passing">Empezar una tribu para un viaje o una fiesta</string>
+    <string name="is_passing">De paso: se puede entrar desde lejos</string>
+    <string name="knock_passing">%1$s no está a tu lado. Esta tribu es para un viaje o una fiesta, así que se puede. Llámale y comparad los números.</string>
+    <string name="passing_help">También puede entrar alguien que está lejos: haz una captura de este QR y mándasela. Vale para una persona y durante una hora, y tú dices que sí a cada uno. A tus otras tribus esto no las toca.</string>
 </resources>

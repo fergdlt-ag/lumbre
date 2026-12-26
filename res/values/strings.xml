@@ -335,4 +335,16 @@
     <string name="who_shares">Shared by</string>
     <string name="need_words">Write what it is</string>
     <string name="need_price">For example 12.50</string>
+    <string name="tribe_map">All my tribes, on the map</string>
+    <string name="talk_count">Make bigger those where I talk more</string>
+    <string name="talk_since">Bigger where you talk more, counting since %1$s</string>
+    <string name="talk_help">This phone will count how many times you speak or write in each tribe, starting now from zero. Nobody else sees it, and it never leaves this phone. When you stop, it is erased.</string>
+    <string name="talk_begin">Start counting</string>
+    <string name="talk_stop">Stop counting? What has been counted is erased, and all look the same again.</string>
+    <string name="talk_erase">Stop and erase</string>
+    <string name="talk_prove">Show that it is you</string>
+    <string name="light_passing">Start a tribe for a trip or a party</string>
+    <string name="is_passing">For a trip: people can come in from afar</string>
+    <string name="knock_passing">%1$s is not next to you. This tribe is for a trip or a party, so that is allowed. Call them and compare the numbers.</string>
+    <string name="passing_help">Somebody who is far away can come in too: take a screenshot of this QR and send it. It is good for one person and for an hour, and you say yes to each one. Your other tribes are not touched by this.</string>
 </resources>

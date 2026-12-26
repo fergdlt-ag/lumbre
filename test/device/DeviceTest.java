@@ -1033,6 +1033,21 @@ public final class DeviceTest extends Instrumentation {
             clickStart("Casa");
             sees(app.getString(R.string.hear_many, "Casa, Fútbol"));
             runOnMainSync(() -> radio().listen(false));
+            click(R.string.tribe_map);
+            sees(R.string.talk_count);
+            clickStart("Casa");
+            until("from the map into one", () -> radio().here.id == 0 && find(root(), app.getString(R.string.hold_tribe, "Casa"), 0) != null);
+            click(R.string.tribe_map);
+            click(R.string.talk_count);
+            click(R.string.talk_begin); // these phones have no lock
+            until("it counts from today", () -> find(root(), app.getString(R.string.talk_since, java.text.DateFormat.getDateInstance().format(new java.util.Date())), 0) != null);
+            runOnMainSync(() -> ((MainActivity) screen).sent());
+            check(Vault.prefs(app).getInt("talk.0", 0) == 1, "once here");
+            clickStart(app.getString(R.string.talk_since, "").trim());
+            click(R.string.talk_erase);
+            sees(R.string.talk_count);
+            check(Vault.prefs(app).getAll().keySet().stream().noneMatch(x -> x.startsWith("talk.")), "and nothing of it stays");
+            back();
             Keys again = Keys.fromBytes(leo.h.invite(0).toBytes());
             runOnMainSync(() -> ((MainActivity) screen).scanned(again));
             sees(R.string.same_tribe);
@@ -1054,6 +1069,30 @@ public final class DeviceTest extends Instrumentation {
             check(new File(app.getFilesDir(), "hearth.1").list().length == 0 && radio().hearth.others().size() > 0, "one is forgotten, and the other stays");
             sees(R.string.hold);
             leo.close();
+        });
+        test("trip", () -> {
+            home();
+            click(R.string.more);
+            click(R.string.add_tribe);
+            click(R.string.light_passing);
+            type(R.string.tribe_name, "Viaje");
+            click(R.string.own_relay);
+            type("host:port", AT);
+            click(android.R.string.ok);
+            click(R.string.enter);
+            until("a tribe for a trip", () -> radio().camps.size() == 2 && radio().hearth.passing && radio().hearth.admin());
+            Pal far = new Pal(dir("far"), "Mia", AT, invitation(null));
+            sees(app.getString(R.string.knock, "Mia"));
+            click(R.string.let_in);
+            until("she comes in from afar", 90, () -> far.h.me != 0 && far.h.passing);
+            check(!radio().camps.get(0).hearth.passing, "the family stays closed");
+            home();
+            click(R.string.more);
+            click(R.string.this_tribe);
+            click(R.string.leave);
+            click(R.string.leave);
+            until("over", () -> radio().camps.size() == 1);
+            far.close();
         });
     }
 
