@@ -129,6 +129,7 @@ final class PlanPages {
         drawn = "";
         a.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(gone.getWindowToken(), 0);
         FrameLayout from = screen;
+        behind(true);
         gone.animate().translationX(gone.getWidth()).setDuration(150).withEndAction(() -> from.removeView(gone));
         refresh();
     }
@@ -196,10 +197,20 @@ final class PlanPages {
         corner.setMargins(a.dp(8), 0, 0, 0);
         foot.addView(plus, corner);
         panel.addView(foot, a.wide(6));
+        behind(false);
         screen.addView(panel, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         panel.requestApplyInsets();
         drawn = "";
         refresh();
+    }
+
+    /** Whoever hears the screen instead of seeing it should not wander into what the drawer covers. */
+    private void behind(boolean there) {
+        for (int i = 0; i < screen.getChildCount(); i++) {
+            View v = screen.getChildAt(i);
+            if (v == panel || v.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO) continue;
+            v.setImportantForAccessibility(there ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        }
     }
 
     // ---------------------------------------------------------------- what is in it

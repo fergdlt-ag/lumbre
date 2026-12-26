@@ -1503,7 +1503,7 @@ public final class DeviceTest extends Instrumentation {
 
     private static String text(AccessibilityNodeInfo n) {
         CharSequence t = n.getText(), d = n.getContentDescription();
-        return t != null && t.length() > 0 ? t.toString() : d != null ? d.toString() : "";
+        return d != null && d.length() > 0 ? d.toString() : t != null ? t.toString() : ""; // as it is read aloud
     }
 
     private static String words(AccessibilityNodeInfo n, StringBuilder s) {
