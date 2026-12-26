@@ -116,6 +116,10 @@ final class TribeTest {
 
         public void back(Item i) { news.add("back"); }
 
+        boolean deaf; // the notifications are off
+
+        public boolean canWarn() { return !deaf; }
+
         public void arrived(Item i) { news.add("item " + i.text); }
 
         public void piece(Item i, int n, byte[] audio) { heard.merge(i.id, 1, Integer::sum); }
@@ -311,18 +315,28 @@ final class TribeTest {
         ben.restart();
         check(ben.h.walk(item(ben, trip.id)).points.size() == 60 && ben.h.walk(item(ben, trip.id)).goal != null && ben.h.walk(item(ben, trip.id)).plan != null, "and stays");
 
+        // Is there somebody at the other end?
+        check(Boolean.TRUE.equals(clara.h.walk(clara.h.outing()).guards.get(ben.number())) && clara.h.walk(clara.h.outing()).guards.size() == 1, "she sees that Ben would be warned");
+        ben.deaf = true;
+        ben.h.late(ben.canWarn());
+        pass(300_000);
+        check(Boolean.FALSE.equals(clara.h.walk(clara.h.outing()).guards.get(ben.number())), "and that he has switched it off");
+        clara.restart();
+        check(clara.h.walk(clara.h.outing()).guards.size() == 1, "she remembers it");
+
         // She is not back in time.
         now = due - 60_000;
-        check(clara.h.late().isEmpty() && ben.h.late().isEmpty(), "nobody is late yet");
+        check(clara.h.late(true).isEmpty() && ben.h.late(true).isEmpty(), "nobody is late yet");
         now = due + 60_000;
-        check(clara.h.late().size() == 1 && clara.h.late().isEmpty() && ben.h.late().isEmpty(), "her own phone asks her first, once");
+        check(clara.h.late(true).size() == 1 && clara.h.late(true).isEmpty() && ben.h.late(true).isEmpty(), "her own phone asks her first, once");
         clara.h.back(clara.h.outing(), due + 3_600_000L, false);
         pass(300_000);
         now = due + Route.GRACE + 60_000;
-        check(ben.h.late().isEmpty(), "she said that it takes an hour more");
+        check(ben.h.late(true).isEmpty(), "she said that it takes an hour more");
         clara.on = false;
         now = due + 3_600_000L + Route.GRACE + 60_000;
-        check(ben.h.late().size() == 1 && ben.h.late().isEmpty() && ana.h.late().isEmpty(), "his phone worries by itself, although hers says nothing");
+        check(ben.h.late(false).isEmpty(), "a warning that nobody can see does not count");
+        check(ben.h.late(true).size() == 1 && ben.h.late(true).isEmpty() && ana.h.late(true).isEmpty(), "his phone worries by itself, although hers says nothing");
         clara.on = true;
         clara.h.back(clara.h.outing(), clara.h.walk(clara.h.outing()).due, true);
         pass(300_000);
@@ -339,7 +353,7 @@ final class TribeTest {
         clara.h.here(now, 40, -3);
         pass(120_000);
         now = forgotten.due + Route.LONG + 1000;
-        check(clara.h.outing() == null && ben.h.late().isEmpty(), "whoever forgets to say it is not followed for ever");
+        check(clara.h.outing() == null && ben.h.late(true).isEmpty(), "whoever forgets to say it is not followed for ever");
     }
 
     static void run() throws Exception {

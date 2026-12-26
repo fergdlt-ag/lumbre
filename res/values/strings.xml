@@ -261,4 +261,11 @@
     <string name="share_sure">Nobody will see where you are any more. The outing and its way are deleted from this phone and from theirs; a phone without coverage does it when it connects.\n\nNobody will be warned if you are late. If you have come back, choose \"I\'m back\".</string>
     <string name="names_off">The names of places need coverage. You can tap the map</string>
     <string name="names_none">No place has that name. You can tap the map</string>
+    <string name="is_out">%1$s is out</string>
+    <string name="warnless">This phone cannot warn you if they do not come back in time: Lumbre\'s notifications are off.</string>
+    <string name="warn_on">Turn them on</string>
+    <string name="guard_nobody">Nobody can be warned yet: no phone has answered</string>
+    <string name="guard_can">Would be warned: %1$s</string>
+    <string name="guard_cannot">Notifications are off: %1$s</string>
+    <string name="guard_wait">No answer yet: %1$s</string>
 </resources>

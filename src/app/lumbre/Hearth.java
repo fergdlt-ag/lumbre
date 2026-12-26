@@ -42,6 +42,9 @@ final class Hearth {
 
         default void removed(Item i) { }
 
+        /** Would the person see a warning from this phone? They may have switched our notifications off. */
+        default boolean canWarn() { return true; }
+
         /** Somebody is back from their outing. */
         default void back(Item i) { }
 
@@ -67,7 +70,7 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, TRACK = 19, PLAN = 20, RUNS = 21; // 15 and 17 were the four words of versions 1.26 to 1.29
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, TRACK = 19, PLAN = 20, RUNS = 21, GUARD = 22; // 15 and 17 were the four words of versions 1.26 to 1.29
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
@@ -1272,6 +1275,14 @@ final class Hearth {
         }
         else if (kind == SEAL) return sealed(from, b);
         else if (kind == TRACK || kind == PLAN) return walks(from, b, kind == PLAN);
+        else if (kind == GUARD && from != null) {
+            Item i = story.get(b.getLong());
+            if (i == null || i.kind != Item.OUTING || i.author != me || !i.isFor(from.id)) return true;
+            route(i).guards.put(from.id, b.get() == 1);
+            walked.add(i);
+            keep();
+            world.changed();
+        }
         else if (kind == RUNS && from != null) {
             versions.put(from.id, Math.max(0, b.getInt()));
             ByteBuffer all = ByteBuffer.allocate(8 * versions.size());
@@ -1886,6 +1897,12 @@ final class Hearth {
         return out;
     }
 
+    /** Somebody else's, or null. */
+    synchronized Item away() {
+        for (Item i : outings()) if (i.author != me) return i;
+        return null;
+    }
+
     /** Our own outing, while it lasts. */
     synchronized Item outing() {
         for (Item i : outings()) if (i.author == me) return i;
@@ -1971,16 +1988,30 @@ final class Hearth {
         if (plan ? !r.sheet(read(b, new byte[Plan.SIZE])) : !r.hear(b, world.now())) return true;
         walked.add(i);
         keep();
+        if (r.on(world.now())) guard(i);
         if (r.over && !before) world.back(i);
         world.changed();
         return true;
     }
 
+    private final Map<Long, Boolean> guarding = new HashMap<>(); // what we have told each walker
+
+    /** Whoever goes out wants to know that somebody would really be warned. */
+    private void guard(Item i) {
+        Tribe.Person p = tribe.get(i.author);
+        boolean can = world.canWarn();
+        if (i.author == me || p == null || p.gone || !peers.ready(p.device) || Boolean.valueOf(can).equals(guarding.get(i.id))) return;
+        guarding.put(i.id, can);
+        post(p.device, inside(GUARD, ByteBuffer.allocate(9).putLong(i.id).put((byte) (can ? 1 : 0)).array()), 0, false);
+    }
+
     /** Who should be back by now. Each is said once: to ourselves when the time comes, about the others half an hour later. */
-    synchronized List<Item> late() {
+    synchronized List<Item> late(boolean shown) {
         List<Item> out = new ArrayList<>();
         for (Item i : outings()) {
             Route r = route(i);
+            guard(i);
+            if (!shown) continue; // it counts as said only when somebody can see it
             if (r.warned || !r.late(world.now(), i.author == me ? 0 : Route.GRACE)) continue;
             r.warned = true;
             walked.add(i);

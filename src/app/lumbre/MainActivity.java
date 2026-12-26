@@ -615,7 +615,7 @@ public final class MainActivity extends Activity {
             note.setOnClickListener(apart ? v -> meet(h, alone) : cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
             if (h.doubts().isEmpty()) {
                 asked.clear(); // a later phone change needs its own question
-                updates(h);
+                if (!guards(h)) updates(h);
             } else ask(h);
         }
         if (h != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer();
@@ -782,6 +782,28 @@ public final class MainActivity extends Activity {
         return s;
     }
 
+    private long warnless; // the outing about which we have said that this phone cannot warn
+
+    /** Notifications are off, and somebody is out there. True if this has the screen now. */
+    private boolean guards(Hearth h) {
+        if (Radio.on == null || Radio.on.canWarn()) return false;
+        for (Item i : h.late(true)) if (i.author != h.me) { // the warning itself: here is the only place left to say it
+            tell(getString(R.string.late, Radio.on.called(i.author)), standing(h.walk(i)), () -> map(i));
+            return true;
+        }
+        Item out = h.away();
+        if (out == null || warnless == out.id) return false;
+        warnless = out.id;
+        new AlertDialog.Builder(this).setTitle(getString(R.string.is_out, Radio.on.called(out.author))).setMessage(R.string.warnless)
+                .setNegativeButton(R.string.later, null).setPositiveButton(R.string.warn_on, (d, w) ->
+                        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))).show();
+        return true;
+    }
+
+    private void tell(String title, String text, Runnable then) {
+        new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> then.run()).show();
+    }
+
     /** What is waiting about a new version. True if it has the screen now. */
     private boolean updates(Hearth h) {
         if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
@@ -815,7 +837,7 @@ public final class MainActivity extends Activity {
             tell(R.string.memory_help);
             return;
         }
-        if (updates(h)) return;
+        if (guards(h) || updates(h)) return;
         Set<Integer> open = new TreeSet<>();
         for (Tribe.Person p : h.doubts()) open.add(p.id);
         asked.retainAll(open); // whoever changes phones once more is a new question
@@ -1733,7 +1755,7 @@ public final class MainActivity extends Activity {
         all.removeIf(i -> i.kind == Item.VOICE && i.length > 0 && i.length < 5); // a button touched by mistake
         StringBuilder now = new StringBuilder(all.size() + " " + shown + " " + search);
         int from = Math.max(0, all.size() - shown);
-        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(i.guest).append(!mineHeld(h, i)).append(h.missing(i)).append(i.media() ? h.progress(i) : 0).append(i.kind == Item.OUTING ? standing(h.walk(i)) + h.walk(i).points.size() + (h.walk(i).plan != null) : "");
+        for (Item i : all.subList(from, all.size())) now.append(' ').append(i.id).append(' ').append(i.kind).append(' ').append(i.reached.size()).append(' ').append(i.length).append(i.unsure).append(i.guest).append(!mineHeld(h, i)).append(h.missing(i)).append(i.media() ? h.progress(i) : 0).append(i.kind == Item.OUTING ? standing(h.walk(i)) + h.walk(i).guards + h.walk(i).points.size() + (h.walk(i).plan != null) : "");
         if (drawn.contentEquals(now)) return; // nothing new to draw
         drawn = now.toString();
         chat.removeAllViews();
@@ -2098,6 +2120,16 @@ public final class MainActivity extends Activity {
         return (r.late(now, 0) ? "\u26a0  " + getString(R.string.back_late, Radio.when(this, r.due)) : getString(R.string.back_at, Radio.when(this, r.due))) + "\n" + seen;
     }
 
+    /** Is there somebody at the other end? */
+    private String guarded(Hearth h, Item i, Route r) {
+        if (i.author != h.me || !r.on(System.currentTimeMillis())) return "";
+        Set<Integer> can = new TreeSet<>(), cannot = new TreeSet<>(), none = new TreeSet<>();
+        for (int p : i.list) if (p != h.me) (r.guards.get(p) == null ? none : r.guards.get(p) ? can : cannot).add(p);
+        return "\n" + (can.isEmpty() ? "\u26a0  " + getString(R.string.guard_nobody) : "\u2713  " + getString(R.string.guard_can, names(can)))
+                + (cannot.isEmpty() ? "" : "\n\u26a0  " + getString(R.string.guard_cannot, names(cannot)))
+                + (none.isEmpty() || can.isEmpty() && cannot.isEmpty() ? "" : "\n\u2026  " + getString(R.string.guard_wait, names(none)));
+    }
+
     private void route(LinearLayout bubble, TextView text, Hearth h, Item i) {
         Route r = h.walk(i);
         String name = i.text.isEmpty() ? getString(R.string.outing) : i.text;
@@ -2106,7 +2138,7 @@ public final class MainActivity extends Activity {
             map.show(r);
             bubble.addView(map, 0, new LinearLayout.LayoutParams(dp(240), dp(170)));
         }
-        text.setText(name + "\n" + standing(r));
+        text.setText(name + "\n" + standing(r) + guarded(h, i, r));
         bubble.setOnClickListener(v -> map(i));
     }
 
@@ -2164,7 +2196,7 @@ public final class MainActivity extends Activity {
         path = () -> {
             Route w = r.hearth.walk(i);
             boolean mine = i.author == r.hearth.me && w.on(System.currentTimeMillis());
-            how.setText(standing(w));
+            how.setText(standing(w) + guarded(r.hearth, i, w));
             view.show(w);
             boolean steep = w.plan != null && w.plan.steep();
             left.setVisibility(steep ? View.VISIBLE : View.GONE);

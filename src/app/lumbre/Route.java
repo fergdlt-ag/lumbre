@@ -20,6 +20,7 @@ final class Route {
     Plan plan;        // the way they want to walk, if they gave one
     byte[][] sheets = new byte[Plan.SHEETS][]; // of the plan, as they arrive
     boolean warned;   // only on this phone
+    final TreeMap<Integer, Boolean> guards = new TreeMap<>(); // of our own: who has it, and whether their phone can warn them
     final TreeMap<Integer, int[]> points = new TreeMap<>(); // seconds since the start -> latitude and longitude, in millionths of a degree
 
     Route(long start, long due) {
@@ -34,6 +35,7 @@ final class Route {
         r.goal = goal;
         r.end = end;
         r.plan = plan;
+        r.guards.putAll(guards);
         r.points.putAll(points);
         return r;
     }
@@ -132,12 +134,14 @@ final class Route {
     }
 
     byte[] pack() {
-        ByteBuffer b = ByteBuffer.allocate(8 + 8 + 1 + 16 + 1 + Plan.SHEETS * Plan.SIZE + points.size() * POINT).putLong(told).putLong(due).put((byte) ((over ? 1 : 0) | (warned ? 2 : 0) | 4 | 8));
+        ByteBuffer b = ByteBuffer.allocate(8 + 8 + 1 + 16 + 1 + Plan.SHEETS * Plan.SIZE + 1 + 5 * guards.size() + points.size() * POINT).putLong(told).putLong(due).put((byte) ((over ? 1 : 0) | (warned ? 2 : 0) | 4 | 8 | 16));
         putPlaces(b);
         int here = 0;
         for (byte[] s : sheets) if (s != null) here++;
         b.put((byte) here);
         for (byte[] s : sheets) if (s != null) b.put(s);
+        b.put((byte) guards.size());
+        for (Map.Entry<Integer, Boolean> e : guards.entrySet()) b.putInt(e.getKey()).put((byte) (e.getValue() ? 1 : 0));
         for (Map.Entry<Integer, int[]> e : points.entrySet()) b.putInt(e.getKey()).putInt(e.getValue()[0]).putInt(e.getValue()[1]);
         return java.util.Arrays.copyOf(b.array(), b.position());
     }
@@ -159,6 +163,7 @@ final class Route {
             b.get(s);
             sheet(s);
         }
+        if ((flags & 16) != 0) for (int n = b.get(); n > 0; n--) guards.put(b.getInt(), b.get() == 1);
         while (b.remaining() >= POINT) add(b.getInt(), b.getInt(), b.getInt());
     }
 }

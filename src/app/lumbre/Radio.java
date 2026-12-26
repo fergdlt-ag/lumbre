@@ -273,7 +273,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** The one who is out may have no coverage, or no battery. So it is our phone that looks at the clock. */
     private void worry() {
-        for (Item i : hearth.late()) {
+        for (Item i : hearth.late(canWarn())) {
             Route r = hearth.walk(i);
             java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
             boolean mine = i.author == hearth.me;
@@ -286,6 +286,13 @@ public final class Radio extends Service implements Hearth.World {
             if (mine) n.addAction(action(getString(R.string.im_back), service(6, "back"))).addAction(action(getString(R.string.hour_more), service(7, "longer")));
             getSystemService(NotificationManager.class).notify(mine ? null : String.valueOf(i.id), 9, n.build());
         }
+    }
+
+    @Override
+    public boolean canWarn() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        NotificationChannel c = nm.getNotificationChannel("air");
+        return nm.areNotificationsEnabled() && c != null && c.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 
     /** The hour, and the day if it is not today. */

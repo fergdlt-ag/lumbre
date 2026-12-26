@@ -24,11 +24,11 @@ The place where they were taken, which phones like to write inside, is removed.
 **Outings.** In a conversation, **+ > Outing**: where you are going, and when you will be back. A bubble shows the others the way you walk,
 a point every five minutes, and when you were last seen. GPS needs no coverage: without it your phone remembers the way, and sends it at the next chance.
 If you are half an hour late, *their* phones warn them, so it also works when yours has no battery. It ends when you say that you are back,
-or twelve hours after the time you gave. Only the people of that conversation see it. Meanwhile a red bar on every screen, and the notification, say who sees you, with a **Stop sharing** button
+or twelve hours after the time you gave. The bubble says whose phone has answered that it can warn: with notifications off it cannot. Only the people of that conversation see it. Meanwhile a red bar on every screen, and the notification, say who sees you, with a **Stop sharing** button
 that also deletes the way from their phones, in case it went to the wrong person.
-Mark where you go, and where you end if it is another place, by tapping the map or writing its name. The topographic map of Spain and its names come from the
-[Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0), and the area of your outing is kept on the phone for when there is no coverage.
-Their server sees which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Outside Spain the way is drawn without a map.
+Mark where you go, and where you end if it is another place, by tapping the map or writing its name. The topographic maps, and their names, are those of Spain, from the
+[Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0), and Switzerland, from [swisstopo](https://www.swisstopo.admin.ch), and the area of your outing is kept on the phone for when there is no coverage.
+Their servers see which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Elsewhere the way is drawn without a map.
 
 **The mountain from the side.** Add a route in a GPX file, from Wikiloc, a watch or a friend, and its profile stays over the conversation while the outing lasts:
 how far they are, and how much is left to climb. A cross puts it away. The file is read on the phone; two hundred points of it travel to the others. **It is a help for the family, not a rescue service: call 112.**

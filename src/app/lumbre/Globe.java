@@ -29,6 +29,11 @@ final class Globe {
         return 1 / (40_075_017 * Math.max(.01, Math.cos(Math.toRadians(lat))));
     }
 
+    /** More or less Switzerland, whose map is another one. */
+    static boolean swiss(double lat, double lon) {
+        return lat > 45.8 && lat < 47.85 && lon > 5.9 && lon < 10.55;
+    }
+
     /** One number for each tile. */
     static long tile(int zoom, int x, int y) {
         return (long) zoom << 48 | (long) x << 24 | y;

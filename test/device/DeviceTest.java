@@ -465,6 +465,8 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.plus);
             try { // only to know: the tests do not depend on somebody else's server
                 StringBuilder names = new StringBuilder();
+                for (String peak : new String[]{"santis", "matterhorn"}) for (Tiles.Place p : Tiles.find(peak, new int[]{47_370_000, 8_540_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
+                names.append(Tiles.web.get(Tiles.address(14, 8622, 5754)).length).append("; ");
                 for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
                 say("the real names: " + names + "the real map: "
                         + Tiles.web.get("https://www.ign.es/wmts/mapa-raster?layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix=15&TileCol=16024&TileRow=12303").length);
@@ -501,6 +503,7 @@ public final class DeviceTest extends Instrumentation {
             until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
             Item trip = luna.latest(Item.OUTING);
             until("to which place", () -> luna.h.walk(trip).goal != null && luna.h.walk(trip).goal[0] > 40_860_000);
+            until("and she could be warned", () -> Boolean.TRUE.equals(radio().hearth.walk(radio().hearth.outing()).guards.get(luna.h.me)));
             until("and by which way", () -> luna.h.walk(trip).plan != null && luna.h.walk(trip).plan.steep());
             until("and where we are", () -> {
                 android.location.Location l = new android.location.Location("gps");
