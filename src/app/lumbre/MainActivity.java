@@ -2303,36 +2303,35 @@ public final class MainActivity extends Activity {
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         int l = inner.getPaddingLeft(), t = inner.getPaddingTop(), r = inner.getPaddingRight(), b = inner.getPaddingBottom();
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        sharing = new LinearLayout(this);
-        sharing.setGravity(Gravity.CENTER_VERTICAL);
-        sharing.setBackgroundColor(0xFFB3261E);
-        sharing.setVisibility(View.GONE);
-        page.addView(sharing, new LinearLayout.LayoutParams(FILL, WRAP));
-        page.addView(root, new LinearLayout.LayoutParams(FILL, 0, 1));
         boolean bottomOnly = root != inner && !(root instanceof ScrollView) && backdrop == null;
         root.setOnApplyWindowInsetsListener((v, i) -> {
-            inner.setPadding(l, t + (bottomOnly ? 0 : i.getSystemWindowInsetTop()), r, b + i.getSystemWindowInsetBottom());
-            return i;
+            int top = i.getSystemWindowInsetTop() + (sharing != null && sharing.getVisibility() == View.VISIBLE ? dp(BAR) : 0); // room for the red bar
+            inner.setPadding(l, t + (bottomOnly ? 0 : top), r, b + i.getSystemWindowInsetBottom());
+            return i.replaceSystemWindowInsets(i.getSystemWindowInsetLeft(), top, i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom());
         });
-        LinearLayout bar = sharing;
-        page.setOnApplyWindowInsetsListener((v, i) -> { // whatever is highest makes room for the clock
-            boolean on = bar.getVisibility() == View.VISIBLE;
-            bar.setPadding(dp(14) + i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop() + dp(4), dp(8) + i.getSystemWindowInsetRight(), dp(4));
-            root.dispatchApplyWindowInsets(on ? i.replaceSystemWindowInsets(i.getSystemWindowInsetLeft(), 0, i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom()) : i);
-            return i.consumeSystemWindowInsets();
-        });
-        setContentView(page);
+        setContentView(root);
+        sharing = null;
         drawSharing();
-        page.requestApplyInsets();
+        root.requestApplyInsets();
     }
 
+    private static final int BAR = 52;
     private LinearLayout sharing; // over every screen, while somebody sees where we are
 
     private void drawSharing() {
-        if (sharing == null) return;
         String who = Radio.on == null || Radio.on.hearth.me == 0 ? null : Radio.on.watchers();
+        if (sharing == null && who == null) return;
+        if (sharing == null) {
+            LinearLayout bar = sharing = new LinearLayout(this);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setBackgroundColor(0xFFB3261E);
+            bar.setVisibility(View.GONE);
+            bar.setOnApplyWindowInsetsListener((v, i) -> {
+                bar.setPadding(dp(14), i.getSystemWindowInsetTop(), dp(8), 0);
+                return i;
+            });
+            addContentView(bar, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.TOP));
+        }
         boolean was = sharing.getVisibility() == View.VISIBLE;
         if (who == null) sharing.setVisibility(View.GONE);
         else if (!who.equals(sharing.getTag()) || !was) {
@@ -2342,8 +2341,9 @@ public final class MainActivity extends Activity {
             TextView text = words(R.string.share_on, 15, true);
             text.setText("📍  " + getString(R.string.share_on, who));
             text.setGravity(Gravity.START);
+            text.setGravity(Gravity.CENTER_VERTICAL);
             text.setMaxLines(2);
-            sharing.addView(text, new LinearLayout.LayoutParams(0, WRAP, 1));
+            sharing.addView(text, new LinearLayout.LayoutParams(0, dp(BAR), 1));
             Button stop = button(R.string.share_off, true, v -> new AlertDialog.Builder(this).setTitle(R.string.share_off).setMessage(R.string.share_sure)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setNeutralButton(R.string.im_back, (d, w) -> {
@@ -2354,9 +2354,9 @@ public final class MainActivity extends Activity {
                         if (Radio.on != null) Radio.on.unshare();
                     }).show());
             stop.setTextSize(14);
-            sharing.addView(stop, new LinearLayout.LayoutParams(WRAP, WRAP));
+            sharing.addView(stop, new LinearLayout.LayoutParams(WRAP, dp(BAR - 8)));
         }
-        if (was != (who != null)) sharing.requestApplyInsets();
+        if (was != (who != null)) getWindow().getDecorView().requestApplyInsets();
     }
 
     private LinearLayout page() {

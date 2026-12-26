@@ -479,15 +479,10 @@ public final class DeviceTest extends Instrumentation {
                 SystemClock.sleep(300);
                 return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
             };
-            say("a");
             click(R.string.outing);
-            say("b");
             sees(R.string.pick_place);
-            say("c");
             type(R.string.where_to, "alto");
-            say("d");
             click("El Alto", 1);
-            say("e");
             click(R.string.pin_end);
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);
@@ -599,10 +594,12 @@ public final class DeviceTest extends Instrumentation {
             luna.h.approve(new Approval(here + 1, "ab".repeat(32)));
             sees(R.string.up_ready);
             click(R.string.later);
-            Vault.prefs(app).edit().putBoolean("resume", true).commit(); // as when Android closed us in the middle
-            open();
-            until("it goes on by itself, and another file is not installed", () -> find(root(), app.getString(R.string.up_wrong), 1) != null);
-            click(android.R.string.ok);
+            if (app.getPackageManager().canRequestPackageInstalls()) {
+                Vault.prefs(app).edit().putBoolean("resume", true).commit(); // as when Android closed us in the middle
+                open();
+                until("it goes on by itself, and another file is not installed", () -> find(root(), app.getString(R.string.up_wrong), 1) != null);
+                click(android.R.string.ok);
+            }
             radio().hearth.appoint(luna.h.me, false);
             until("and all is as before", () -> !luna.h.admin() && radio().hearth.approved().version == here);
         });
