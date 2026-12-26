@@ -140,7 +140,7 @@ final class MapView extends View {
         x = (west + east) / 2;
         y = (north + south) / 2;
         double wide = Math.max(1e-7, east - west), high = Math.max(1e-7, south - north);
-        double world = Math.min((getWidth() - 48 * d) / wide, (getHeight() - 64 * d) / high);
+        double world = Math.min(Math.max(40 * d, getWidth() - 48 * d) / wide, Math.max(40 * d, getHeight() - 64 * d) / high);
         zoom = Math.max(3, Math.min(15, Math.log(world / (256 * d)) / Math.log(2)));
     }
 
@@ -154,7 +154,7 @@ final class MapView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        if (getWidth() == 0) return;
+        if (getWidth() == 0 || getHeight() == 0) return;
         if (!placed) fit();
         float w = getWidth(), h = getHeight();
         Path edge = new Path();

@@ -259,4 +259,6 @@
     <string name="share_off">Stop sharing</string>
     <string name="share_yes">Stop and delete</string>
     <string name="share_sure">Nobody will see where you are any more. The outing and its way are deleted from this phone and from theirs; a phone without coverage does it when it connects.\n\nNobody will be warned if you are late. If you have come back, choose \"I\'m back\".</string>
+    <string name="names_off">The names of places need coverage. You can tap the map</string>
+    <string name="names_none">No place has that name. You can tap the map</string>
 </resources>

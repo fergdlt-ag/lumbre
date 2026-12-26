@@ -463,13 +463,6 @@ public final class DeviceTest extends Instrumentation {
             lm.setTestProviderEnabled("gps", true);
             chat();
             click(R.string.plus);
-            for (String at : new String[]{"https://www.ign.es/", "https://www.cartociudad.es/"}) try {
-                javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(at).openConnection();
-                c.connect();
-                for (java.security.cert.Certificate one : c.getServerCertificates()) say(at + " <- " + ((java.security.cert.X509Certificate) one).getIssuerX500Principal());
-            } catch (Exception e) {
-                say(at + " " + e);
-            }
             try { // only to know: the tests do not depend on somebody else's server
                 StringBuilder names = new StringBuilder();
                 for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
@@ -486,10 +479,15 @@ public final class DeviceTest extends Instrumentation {
                 SystemClock.sleep(300);
                 return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
             };
+            say("a");
             click(R.string.outing);
+            say("b");
             sees(R.string.pick_place);
+            say("c");
             type(R.string.where_to, "alto");
+            say("d");
             click("El Alto", 1);
+            say("e");
             click(R.string.pin_end);
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);

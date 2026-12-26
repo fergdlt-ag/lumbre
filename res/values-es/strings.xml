@@ -258,4 +258,6 @@
     <string name="share_off">Dejar de compartir</string>
     <string name="share_yes">Parar y borrar</string>
     <string name="share_sure">Nadie verá ya dónde estás. La salida y su camino se borran de este móvil y de los suyos; un móvil sin cobertura lo hará cuando se conecte.\n\nNadie será avisado si te retrasas. Si ya has vuelto, elige «Ya he vuelto».</string>
+    <string name="names_off">Los nombres de sitios necesitan cobertura. Puedes tocar el mapa</string>
+    <string name="names_none">Ningún sitio se llama así. Puedes tocar el mapa</string>
 </resources>

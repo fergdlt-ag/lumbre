@@ -613,8 +613,10 @@ public final class MainActivity extends Activity {
             note.setText((chosen.isEmpty() ? "" : !unproven(chosen).isEmpty() ? getString(R.string.held_note, names(unproven(chosen)))
                     : getString(apart ? R.string.back_note : R.string.only_you, names(chosen))) + (apart ? "\n" + getString(R.string.together_now) : "") + (cut ? (chosen.isEmpty() ? "" : "\n") + (r.blueCount() > 0 ? getString(R.string.blue_only, r.blueCount()) : getString(r.blocked() ? R.string.blue_enable : r.blueOn() ? R.string.blue_looking : R.string.unlinked)) : ""));
             note.setOnClickListener(apart ? v -> meet(h, alone) : cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
-            if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
-            else ask(h);
+            if (h.doubts().isEmpty()) {
+                asked.clear(); // a later phone change needs its own question
+                updates(h);
+            } else ask(h);
         }
         if (h != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer();
         if (fire == null) return;
@@ -780,6 +782,31 @@ public final class MainActivity extends Activity {
         return s;
     }
 
+    /** What is waiting about a new version. True if it has the screen now. */
+    private boolean updates(Hearth h) {
+        if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
+            prefs.edit().remove("resume").apply();
+            Approval next = pending();
+            if (next != null) update(next);
+            else if (h.admin()) review();
+            return true;
+        }
+        if (h.admin() && prefs.getInt("trying", 0) == Update.version(this)) { // it has just been installed, and it works
+            prefs.edit().remove("trying").apply();
+            review();
+            return true;
+        }
+        Approval ready = pending();
+        long now = System.currentTimeMillis();
+        if (ready != null && Math.abs(now - prefs.getLong("offered", 0)) > Keys.DAY) {
+            prefs.edit().putLong("offered", now).apply();
+            new AlertDialog.Builder(this).setTitle(getString(R.string.up_now, ready.version)).setMessage(R.string.up_ready)
+                    .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_yes, (x, y) -> update(ready)).show();
+            return true;
+        }
+        return false;
+    }
+
     /** The few questions that need a person. One at a time, and never twice in a row. */
     private void ask(Hearth h) {
         boolean talked = h.talked(); // first the family hears each other, and then there is time for the rest
@@ -788,26 +815,7 @@ public final class MainActivity extends Activity {
             tell(R.string.memory_help);
             return;
         }
-        if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
-            prefs.edit().remove("resume").apply();
-            Approval next = pending();
-            if (next != null) update(next);
-            else if (h.admin()) review();
-            return;
-        }
-        if (h.admin() && prefs.getInt("trying", 0) == Update.version(this)) { // it has just been installed, and it works
-            prefs.edit().remove("trying").apply();
-            review();
-            return;
-        }
-        Approval ready = pending();
-        long now = System.currentTimeMillis();
-        if (ready != null && Math.abs(now - prefs.getLong("offered", 0)) > Keys.DAY) {
-            prefs.edit().putLong("offered", now).apply();
-            new AlertDialog.Builder(this).setTitle(getString(R.string.up_now, ready.version)).setMessage(R.string.up_ready)
-                    .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_yes, (x, y) -> update(ready)).show();
-            return;
-        }
+        if (updates(h)) return;
         Set<Integer> open = new TreeSet<>();
         for (Tribe.Person p : h.doubts()) open.add(p.id);
         asked.retainAll(open); // whoever changes phones once more is a new question
@@ -2004,16 +2012,21 @@ public final class MainActivity extends Activity {
             found.removeAllViews();
             if (taken[0] || words.trim().length() < 3) return;
             place.postDelayed(look[0] = () -> new Thread(() -> {
-                java.util.List<Tiles.Place> places;
+                java.util.List<Tiles.Place> places = null;
                 try {
                     places = Tiles.find(words.trim(), near);
                 } catch (java.io.IOException | RuntimeException e) {
-                    return; // without coverage there is still the map
+                    android.util.Log.w("lumbre", "places", e); // without coverage there is still the map
                 }
+                java.util.List<Tiles.Place> all = places;
                 runOnUiThread(() -> {
                     if (!place.getText().toString().equals(words)) return;
                     found.removeAllViews();
-                    for (Tiles.Place p : places) {
+                    if (all == null || all.isEmpty()) {
+                        found.addView(words(all == null ? R.string.names_off : R.string.names_none, 14, false));
+                        return;
+                    }
+                    for (Tiles.Place p : all) {
                         TextView row = words(R.string.where_to, 16, false);
                         row.setGravity(Gravity.LEFT);
                         row.setSingleLine();
