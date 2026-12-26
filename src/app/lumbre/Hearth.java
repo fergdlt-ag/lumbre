@@ -70,7 +70,7 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, TRACK = 19, PLAN = 20, RUNS = 21, GUARD = 22; // 15 and 17 were the four words of versions 1.26 to 1.29
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, RUNS = 21; // the parts have others. 15 and 17 were the four words of versions 1.26 to 1.29
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
@@ -78,10 +78,12 @@ final class Hearth {
     final Peers peers;
     final Tribe tribe = new Tribe();
     final Voices voices, media;
-    private final Story story;
-    private final Mail mail;
-    private final World world;
-    private final Disk disk;
+    final Story story;
+    final Mail mail;
+    final World world;
+    final Disk disk;
+    final Outings outings = new Outings(this);
+    private final Part[] parts = {outings};                       // the subjects that have a file of their own
     private final long inviter;
     private final Keys first;
 
@@ -107,7 +109,7 @@ final class Hearth {
     private final Map<Long, Long> toldServer = new HashMap<>();
 
     private final Set<Integer> doubts = new TreeSet<>();              // changed phones, and nobody here has said "it is them"
-    private final Set<Long> unproven = new HashSet<>();               // the phones an admin put in somebody's place, until we say "it is them"
+    final Set<Long> unproven = new HashSet<>();               // the phones an admin put in somebody's place, until we say "it is them"
     private final Set<Long> trusted = new HashSet<>();                // new phones that may have their history back
     private final Map<Long, String> sources = new LinkedHashMap<>();  // who offers us our history, and how far we are
     private final Map<String, long[]> tickets = new HashMap<>();      // {person or 0, until}
@@ -293,7 +295,7 @@ final class Hearth {
 
     // ---------------------------------------------------------------- memory
 
-    private void keep() {
+    void keep() {
         if (saving) return;
         saving = true;
         world.later(this::save, 400);
@@ -308,8 +310,7 @@ final class Hearth {
         if (dirtyMail) disk.save("mail", mail.toBytes());
         dirtyTribe = dirtyMail = false;
         story.save();
-        for (Item i : walked) disk.save(file(i), route(i).pack());
-        walked.clear();
+        for (Part part : parts) part.save();
     }
 
     private byte[] remember() {
@@ -666,8 +667,13 @@ final class Hearth {
 
     // ---------------------------------------------------------------- saying something
 
+    private Part part(int kind) {
+        for (Part p : parts) if (p.knows(kind)) return p;
+        return null;
+    }
+
     /** The people a message is for: some of them, or all if none is named. */
-    private Item item(int kind, Set<Integer> to) {
+    Item item(int kind, Set<Integer> to) {
         Item i = new Item();
         i.kind = kind;
         i.id = Keys.RANDOM.nextLong();
@@ -768,20 +774,19 @@ final class Hearth {
     }
 
     /** Seals our message for everybody on its list whose keys we have. The others get theirs when we meet, or when there is room. */
-    private void deliver(Item i) {
+    void deliver(Item i) {
         for (int id : i.list) {
             Tribe.Person p = tribe.get(id);
             if (id == me || i.sent.contains(id) || p == null || p.gone || !i.family && unproven.contains(p.device) || !peers.ready(p.device) || mail.pending(p.device) >= Mail.EACH) continue;
             post(p.device, i.pack(), i.id, false);
             tellSeal(p.device, i);
-            if (i.kind == Item.OUTING) for (int n = 0; n < route(i).pages(); n++) tellRoute(p.device, i, n);
-            if (i.kind == Item.OUTING && route(i).plan != null) for (byte[] s : route(i).sheets) post(p.device, inside(PLAN, ByteBuffer.allocate(8 + Plan.SIZE).putLong(i.id).put(s).array()), 0, false);
+            for (Part part : parts) part.sent(p.device, i);
             i.sent.add(id);
             story.touch(i);
         }
     }
 
-    private static byte[] inside(int kind, byte[] data) {
+    static byte[] inside(int kind, byte[] data) {
         return ByteBuffer.allocate(Note.INSIDE).put((byte) kind).put(data).array();
     }
 
@@ -842,7 +847,7 @@ final class Hearth {
         world.changed();
     }
 
-    private Note post(long device, byte[] inside, long item, boolean door) {
+    Note post(long device, byte[] inside, long item, boolean door) {
         Note n = seal(device, inside, door);
         if (n == null) return null;
         n.item = item;
@@ -1274,15 +1279,7 @@ final class Hearth {
             if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
         }
         else if (kind == SEAL) return sealed(from, b);
-        else if (kind == TRACK || kind == PLAN) return walks(from, b, kind == PLAN);
-        else if (kind == GUARD && from != null) {
-            Item i = story.get(b.getLong());
-            if (i == null || i.kind != Item.OUTING || i.author != me || !i.isFor(from.id)) return true;
-            route(i).guards.put(from.id, b.get() == 1);
-            walked.add(i);
-            keep();
-            world.changed();
-        }
+        else if (part(kind) != null) return part(kind).hear(kind, from, b);
         else if (kind == RUNS && from != null) {
             versions.put(from.id, Math.max(0, b.getInt()));
             ByteBuffer all = ByteBuffer.allocate(8 * versions.size());
@@ -1324,7 +1321,7 @@ final class Hearth {
         hello();
     }
 
-    private static byte[] read(ByteBuffer b, byte[] into) {
+    static byte[] read(ByteBuffer b, byte[] into) {
         b.get(into);
         return into;
     }
@@ -1868,159 +1865,6 @@ final class Hearth {
         }, story.byVoice(p.voice) != null && story.byVoice(p.voice).author == me ? 50 : 200 + Keys.RANDOM.nextInt(1000)); // the author first: theirs are the true ones
     }
 
-    // ---------------------------------------------------------------- an outing
-
-    private final Map<Long, Route> routes = new HashMap<>();
-    private final Set<Item> walked = new HashSet<>();             // to be written down
-    private final Map<String, Note> pages = new HashMap<>();      // the last envelope with each page: a newer one takes its place
-
-    private static String file(Item i) {
-        return "route-" + Long.toHexString(i.id);
-    }
-
-    private Route route(Item i) {
-        return routes.computeIfAbsent(i.id, x -> {
-            Route r = new Route(i.time, i.due);
-            r.unpack(disk.load(file(i)));
-            return r;
-        });
-    }
-
-    /** For drawing it. */
-    synchronized Route walk(Item i) {
-        return route(i).copy();
-    }
-
-    private List<Item> outings() {
-        List<Item> out = new ArrayList<>();
-        for (Item i : story.since(world.now() - Route.FAR - Route.LONG)) if (i.kind == Item.OUTING && route(i).on(world.now())) out.add(i);
-        return out;
-    }
-
-    /** Somebody else's, or null. */
-    synchronized Item away() {
-        for (Item i : outings()) if (i.author != me) return i;
-        return null;
-    }
-
-    /** Our own outing, while it lasts. */
-    synchronized Item outing() {
-        for (Item i : outings()) if (i.author == me) return i;
-        return null;
-    }
-
-    /** The newest outing of this conversation that has a plan with heights and is still going on, or null. */
-    synchronized Item climbing(long circle) {
-        Item out = null;
-        for (Item i : outings()) if (i.circle() == circle && route(i).plan != null && route(i).plan.steep()) out = i;
-        return out;
-    }
-
-    /** Null if we are already on one. */
-    synchronized Item go(String place, long due, Set<Integer> to) {
-        return go(place, due, to, null, null, null);
-    }
-
-    synchronized Item go(String place, long due, Set<Integer> to, int[] goal, int[] end, Plan plan) {
-        if (me == 0 || closed || outing() != null) return null;
-        Item i = item(Item.OUTING, to);
-        if (!Route.sane(i.time, due)) return null;
-        i.due = due;
-        List<String> name = Note.split(place, Item.room(i.list.length) - 8);
-        i.text = name.isEmpty() ? "" : name.get(0);
-        Route r = route(i);
-        r.told = i.time;
-        r.goal = goal;
-        r.end = end;
-        r.plan(plan);
-        walked.add(i);
-        story.add(i);
-        deliver(i);
-        keep();
-        world.changed();
-        return i;
-    }
-
-    /** We are here. */
-    synchronized void here(long time, double lat, double lon) {
-        Item i = outing();
-        if (i == null || !route(i).add((int) ((time - i.time) / 1000), (int) Math.round(lat * 1e6), (int) Math.round(lon * 1e6))) return;
-        tellRoute(i);
-    }
-
-    /** It will take longer, or we are back. */
-    synchronized void back(Item i, long due, boolean over) {
-        Route r = route(i);
-        if (closed || i.author != me || !r.on(world.now()) || !Route.sane(r.start, due)) return;
-        r.due = due;
-        r.over = over;
-        r.warned = false;
-        tellRoute(i);
-    }
-
-    private void tellRoute(Item i) {
-        Route r = route(i);
-        r.told = Math.max(r.told + 1, world.now());
-        walked.add(i);
-        for (int id : i.list) {
-            Tribe.Person p = tribe.get(id);
-            if (id != me && i.sent.contains(id) && p != null && !p.gone && (i.family || !unproven.contains(p.device)) && peers.ready(p.device)) tellRoute(p.device, i, r.pages() - 1);
-        }
-        keep();
-        world.changed();
-    }
-
-    private void tellRoute(long device, Item i, int page) {
-        String name = device + "/" + i.id + "/" + page;
-        Note old = pages.get(name);
-        if (old != null && mail.all().contains(old)) mail.done(old, new byte[16]); // it had not arrived, and this one says more
-        pages.put(name, post(device, inside(TRACK, ByteBuffer.allocate(8 + Route.SIZE).putLong(i.id).put(route(i).page(page)).array()), 0, false));
-    }
-
-    /** False if we do not know the message yet: this envelope waits for it. */
-    private boolean walks(Tribe.Person from, ByteBuffer b, boolean plan) {
-        Item i = story.get(b.getLong());
-        if (i == null) return false;
-        // Only their own phone says where they are, and not one that came later and nobody here knows.
-        if (i.kind != Item.OUTING || i.author != from.id || unproven.contains(from.device) && !i.guest) return true;
-        Route r = route(i);
-        boolean before = r.over;
-        if (plan ? !r.sheet(read(b, new byte[Plan.SIZE])) : !r.hear(b, world.now())) return true;
-        walked.add(i);
-        keep();
-        if (r.on(world.now())) guard(i);
-        if (r.over && !before) world.back(i);
-        world.changed();
-        return true;
-    }
-
-    private final Map<Long, Boolean> guarding = new HashMap<>(); // what we have told each walker
-
-    /** Whoever goes out wants to know that somebody would really be warned. */
-    private void guard(Item i) {
-        Tribe.Person p = tribe.get(i.author);
-        boolean can = world.canWarn();
-        if (i.author == me || p == null || p.gone || !peers.ready(p.device) || Boolean.valueOf(can).equals(guarding.get(i.id))) return;
-        guarding.put(i.id, can);
-        post(p.device, inside(GUARD, ByteBuffer.allocate(9).putLong(i.id).put((byte) (can ? 1 : 0)).array()), 0, false);
-    }
-
-    /** Who should be back by now. Each is said once: to ourselves when the time comes, about the others half an hour later. */
-    synchronized List<Item> late(boolean shown) {
-        List<Item> out = new ArrayList<>();
-        for (Item i : outings()) {
-            Route r = route(i);
-            guard(i);
-            if (!shown) continue; // it counts as said only when somebody can see it
-            if (r.warned || !r.late(world.now(), i.author == me ? 0 : Route.GRACE)) continue;
-            r.warned = true;
-            walked.add(i);
-            out.add(i);
-        }
-        if (!out.isEmpty()) keep();
-        return out;
-    }
-
     // ---------------------------------------------------------------- giving a history back
 
     private void askHistory(long device, int left) {
@@ -2146,11 +1990,7 @@ final class Hearth {
             for (Note n : mail.all()) if (n.item == old.id && (n.from == peers.me || n.to == peers.me))
                 mail.done(n, n.proof);
             dirtyMail = true;
-            if (old.kind == Item.OUTING) {
-                routes.remove(old.id);
-                walked.remove(old);
-                disk.file(file(old)).delete();
-            }
+            for (Part p : parts) p.erased(old);
             world.removed(old);
         }
         story.add(marker);

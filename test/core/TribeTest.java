@@ -284,76 +284,76 @@ final class TribeTest {
         check(r.hear(b, Keys.DAY) && r.points.size() == 16 && r.goal == null && r.end == null, "what 1.32 says is understood");
         Phone ana = new Phone("Ana", null, 1), clara = join(ana, "Clara", 0, 0), ben = join(ana, "Ben", 2, 0);
         pass(300_000);
-        Item trip = clara.h.go("Pe\u00f1alara", now + 4 * 3_600_000L, to(ben), new int[]{40_850_300, -3_956_200}, null, gpx());
+        Item trip = clara.h.outings.go("Pe\u00f1alara", now + 4 * 3_600_000L, to(ben), new int[]{40_850_300, -3_956_200}, null, gpx());
         long due = trip.due, start = now;
-        check(clara.h.go("twice", due, to()) == null && clara.h.outing() == trip, "one outing at a time");
+        check(clara.h.outings.go("twice", due, to()) == null && clara.h.outings.outing() == trip, "one outing at a time");
         for (int n = 0; n < 20; n++) {
-            clara.h.here(now, 40.85 + n / 1000., -3.95);
+            clara.h.outings.here(now, 40.85 + n / 1000., -3.95);
             pass(300_000);
         }
         Item seen = item(ben, trip.id);
         check(seen != null && seen.text.equals("Pe\u00f1alara") && seen.due == due && seen.kind == Item.OUTING, "Ben sees where she is going");
-        check(ben.h.walk(seen).points.size() == 20 && ben.h.walk(seen).points.lastEntry().getValue()[0] == 40_869_000 && ben.h.walk(seen).points.lastEntry().getValue()[1] == -3_950_000, "and the whole way, also when packets are lost");
+        check(ben.h.outings.walk(seen).points.size() == 20 && ben.h.outings.walk(seen).points.lastEntry().getValue()[0] == 40_869_000 && ben.h.outings.walk(seen).points.lastEntry().getValue()[1] == -3_950_000, "and the whole way, also when packets are lost");
         check(item(ana, trip.id) == null, "Ana was not told, and does not know");
 
-        check(ben.h.walk(seen).goal[1] == -3_956_200 && ben.h.walk(seen).end == null, "and the place on the map");
-        Plan plan = ben.h.walk(seen).plan;
-        check(plan != null && plan.steep() && plan.high[plan.top()] == 2400 && ben.h.climbing(seen.circle()) == seen, "and the mountain itself");
+        check(ben.h.outings.walk(seen).goal[1] == -3_956_200 && ben.h.outings.walk(seen).end == null, "and the place on the map");
+        Plan plan = ben.h.outings.walk(seen).plan;
+        check(plan != null && plan.steep() && plan.high[plan.top()] == 2400 && ben.h.outings.climbing(seen.circle()) == seen, "and the mountain itself");
 
         // Up there is no coverage.
         clara.on = false;
         for (int n = 20; n < 60; n++) {
-            clara.h.here(now, 40.85 + n / 1000., -3.95);
+            clara.h.outings.here(now, 40.85 + n / 1000., -3.95);
             now += 150_000;
         }
-        check(ben.h.walk(seen).points.size() == 20 && under(clara) < 12, "without coverage it waits, and does not pile up");
+        check(ben.h.outings.walk(seen).points.size() == 20 && under(clara) < 12, "without coverage it waits, and does not pile up");
         clara.restart();
         clara.on = true;
         clara.h.hello();
         pass(900_000);
-        check(ben.h.walk(seen).points.size() == 60, "one moment of coverage, and all of it arrives");
+        check(ben.h.outings.walk(seen).points.size() == 60, "one moment of coverage, and all of it arrives");
         ben.restart();
-        check(ben.h.walk(item(ben, trip.id)).points.size() == 60 && ben.h.walk(item(ben, trip.id)).goal != null && ben.h.walk(item(ben, trip.id)).plan != null, "and stays");
+        check(ben.h.outings.walk(item(ben, trip.id)).points.size() == 60 && ben.h.outings.walk(item(ben, trip.id)).goal != null && ben.h.outings.walk(item(ben, trip.id)).plan != null, "and stays");
 
         // Is there somebody at the other end?
-        check(Boolean.TRUE.equals(clara.h.walk(clara.h.outing()).guards.get(ben.number())) && clara.h.walk(clara.h.outing()).guards.size() == 1, "she sees that Ben would be warned");
+        check(Boolean.TRUE.equals(clara.h.outings.walk(clara.h.outings.outing()).guards.get(ben.number())) && clara.h.outings.walk(clara.h.outings.outing()).guards.size() == 1, "she sees that Ben would be warned");
         ben.deaf = true;
-        ben.h.late(ben.canWarn());
+        ben.h.outings.late(ben.canWarn());
         pass(300_000);
-        check(Boolean.FALSE.equals(clara.h.walk(clara.h.outing()).guards.get(ben.number())), "and that he has switched it off");
+        check(Boolean.FALSE.equals(clara.h.outings.walk(clara.h.outings.outing()).guards.get(ben.number())), "and that he has switched it off");
         clara.restart();
-        check(clara.h.walk(clara.h.outing()).guards.size() == 1, "she remembers it");
+        check(clara.h.outings.walk(clara.h.outings.outing()).guards.size() == 1, "she remembers it");
 
         // She is not back in time.
         now = due - 60_000;
-        check(clara.h.late(true).isEmpty() && ben.h.late(true).isEmpty(), "nobody is late yet");
+        check(clara.h.outings.late(true).isEmpty() && ben.h.outings.late(true).isEmpty(), "nobody is late yet");
         now = due + 60_000;
-        check(clara.h.late(true).size() == 1 && clara.h.late(true).isEmpty() && ben.h.late(true).isEmpty(), "her own phone asks her first, once");
-        clara.h.back(clara.h.outing(), due + 3_600_000L, false);
+        check(clara.h.outings.late(true).size() == 1 && clara.h.outings.late(true).isEmpty() && ben.h.outings.late(true).isEmpty(), "her own phone asks her first, once");
+        clara.h.outings.back(clara.h.outings.outing(), due + 3_600_000L, false);
         pass(300_000);
         now = due + Route.GRACE + 60_000;
-        check(ben.h.late(true).isEmpty(), "she said that it takes an hour more");
+        check(ben.h.outings.late(true).isEmpty(), "she said that it takes an hour more");
         clara.on = false;
         now = due + 3_600_000L + Route.GRACE + 60_000;
-        check(ben.h.late(false).isEmpty(), "a warning that nobody can see does not count");
-        check(ben.h.late(true).size() == 1 && ben.h.late(true).isEmpty() && ana.h.late(true).isEmpty(), "his phone worries by itself, although hers says nothing");
+        check(ben.h.outings.late(false).isEmpty(), "a warning that nobody can see does not count");
+        check(ben.h.outings.late(true).size() == 1 && ben.h.outings.late(true).isEmpty() && ana.h.outings.late(true).isEmpty(), "his phone worries by itself, although hers says nothing");
         clara.on = true;
-        clara.h.back(clara.h.outing(), clara.h.walk(clara.h.outing()).due, true);
+        clara.h.outings.back(clara.h.outings.outing(), clara.h.outings.walk(clara.h.outings.outing()).due, true);
         pass(300_000);
-        check(ben.h.walk(item(ben, trip.id)).over && ben.news.contains("back") && clara.h.outing() == null, "she is back, and he knows");
-        clara.h.here(now, 41, -3);
+        check(ben.h.outings.walk(item(ben, trip.id)).over && ben.news.contains("back") && clara.h.outings.outing() == null, "she is back, and he knows");
+        clara.h.outings.here(now, 41, -3);
         pass(60_000);
-        check(clara.h.walk(item(clara, trip.id)).points.size() == 60, "and from then on nobody follows her");
+        check(clara.h.outings.walk(item(clara, trip.id)).points.size() == 60, "and from then on nobody follows her");
 
         clara.h.delete(item(clara, trip.id));
         pass(300_000);
         for (Phone p : new Phone[]{clara, ben}) check(item(p, trip.id).kind == Item.DELETED && p.dir.list((d, n) -> n.startsWith("route-")).length == 0, "a deleted outing leaves no trace of where she was");
 
-        Item forgotten = clara.h.go("", now + 3_600_000L, to());
-        clara.h.here(now, 40, -3);
+        Item forgotten = clara.h.outings.go("", now + 3_600_000L, to());
+        clara.h.outings.here(now, 40, -3);
         pass(120_000);
         now = forgotten.due + Route.LONG + 1000;
-        check(clara.h.outing() == null && ben.h.late(true).isEmpty(), "whoever forgets to say it is not followed for ever");
+        check(clara.h.outings.outing() == null && ben.h.outings.late(true).isEmpty(), "whoever forgets to say it is not followed for ever");
     }
 
     static void run() throws Exception {
