@@ -106,9 +106,9 @@ final class Costs {
         for (int who : order) {
             BigInteger[] q = exact.get(who).divideAndRemainder(scale[0]);
             if (q[1].signum() < 0) q = new BigInteger[]{q[0].subtract(BigInteger.ONE), q[1].add(scale[0])};
-            out.put(who, q[0].longValueExact());
+            out.put(who, q[0].longValue());
             lost.put(who, q[1]);
-            left -= q[0].longValueExact();
+            left -= q[0].longValue();
         }
         order.sort((a, b) -> lost.get(b).equals(lost.get(a)) ? Integer.compare(a, b) : lost.get(b).compareTo(lost.get(a)));
         for (int n = 0; n < left; n++) out.merge(order.get(n), 1L, Long::sum);
