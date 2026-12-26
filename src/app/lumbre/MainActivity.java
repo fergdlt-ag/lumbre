@@ -2018,15 +2018,15 @@ public final class MainActivity extends Activity {
                 } catch (java.io.IOException | RuntimeException e) {
                     android.util.Log.w("lumbre", "places", e); // without coverage there is still the map
                 }
-                java.util.List<Tiles.Place> all = places;
+                java.util.List<Tiles.Place> came = places;
                 runOnUiThread(() -> {
                     if (!place.getText().toString().equals(words)) return;
                     found.removeAllViews();
-                    if (all == null || all.isEmpty()) {
-                        found.addView(words(all == null ? R.string.names_off : R.string.names_none, 14, false));
+                    if (came == null || came.isEmpty()) {
+                        found.addView(words(came == null ? R.string.names_off : R.string.names_none, 14, false));
                         return;
                     }
-                    for (Tiles.Place p : all) {
+                    for (Tiles.Place p : came) {
                         TextView row = words(R.string.where_to, 16, false);
                         row.setGravity(Gravity.LEFT);
                         row.setSingleLine();
