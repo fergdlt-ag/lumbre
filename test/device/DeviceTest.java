@@ -595,6 +595,7 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.up_ready);
             click(R.string.later);
             if (app.getPackageManager().canRequestPackageInstalls()) {
+                away();
                 Vault.prefs(app).edit().putBoolean("resume", true).commit(); // as when Android closed us in the middle
                 open();
                 until("it goes on by itself, and another file is not installed", () -> find(root(), app.getString(R.string.up_wrong), 1) != null);
