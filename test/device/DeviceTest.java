@@ -930,7 +930,9 @@ public final class DeviceTest extends Instrumentation {
             type(R.string.tribe_first, "Casa");
             click(R.string.enter);
             until("both are here", 90, () -> radio().camps.size() == 2 && radio().hearth.me != 0 && leo.h.others().size() == 1);
-            check(radio().here.name().equals("Fútbol") && leo.h.others().get(0).name.equals("Ana"), "and the new one is on the screen");
+            check(radio().here.name().equals("Fútbol"), "and the new one is on the screen");
+            check(leo.h.others().get(0).name.equals(radio().hearth.name), "under our name");
+            answer(""); // whether Lumbre may go on while the phone sleeps
             check(radio().camps.get(0).hearth.others().size() > 0, "the first is as it was");
             leo.h.write("gol", Hearth.nobody());
             until("words come in", () -> mine("gol"));
