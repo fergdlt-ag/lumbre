@@ -153,7 +153,7 @@ public final class Radio extends Service implements Hearth.World {
         else if ("walk".equals(a) && on == this) walk(true);
         else if ("unshare".equals(a) && on == this) unshare();
         else if (("back".equals(a) || "longer".equals(a)) && on == this) {
-            Item o = hearth.outing();
+            Item o = hearth.outings.outing();
             if (o != null) back(o, "back".equals(a));
         }
         return keys == null ? START_NOT_STICKY : START_STICKY;
@@ -202,7 +202,7 @@ public final class Radio extends Service implements Hearth.World {
         public void onLocationChanged(android.location.Location l) {
             if (l.hasAccuracy() && l.getAccuracy() > 200) return;
             wake.acquire(3000);
-            hearth.here(l.getTime(), l.getLatitude(), l.getLongitude());
+            hearth.outings.here(l.getTime(), l.getLatitude(), l.getLongitude());
             main.post(() -> {
                 if (on != Radio.this) return;
                 walk(false); // it may have lasted too long
@@ -223,7 +223,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** Follows us only while we are on an outing, and only by satellite, which needs no coverage. "Seen": the person is looking, so Android lets us. */
     private void walk(boolean seen) {
-        boolean want = hearth.outing() != null && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean want = hearth.outings.outing() != null && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (want == walking && !(want && seen)) return;
         walking = want;
         android.location.LocationManager lm = getSystemService(android.location.LocationManager.class);
@@ -246,7 +246,7 @@ public final class Radio extends Service implements Hearth.World {
     }
 
     void back(Item i, boolean over) {
-        hearth.back(i, over ? hearth.walk(i).due : Math.max(now(), hearth.walk(i).due) + 60 * 60_000, over);
+        hearth.outings.back(i, over ? hearth.outings.walk(i).due : Math.max(now(), hearth.outings.walk(i).due) + 60 * 60_000, over);
         getSystemService(NotificationManager.class).cancel(9);
         walk(false);
         changed();
@@ -254,7 +254,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** Perhaps it went to the wrong person. So what they already have goes away too. */
     void unshare() {
-        Item i = hearth.outing();
+        Item i = hearth.outings.outing();
         if (i != null) hearth.delete(i);
         getSystemService(NotificationManager.class).cancel(9);
         walk(false);
@@ -264,7 +264,7 @@ public final class Radio extends Service implements Hearth.World {
 
     /** Who sees where we are now, or null if nobody does. */
     String watchers() {
-        Item i = hearth == null ? null : hearth.outing();
+        Item i = hearth == null ? null : hearth.outings.outing();
         if (i == null) return null;
         StringBuilder s = new StringBuilder();
         for (int id : i.list) if (id != hearth.me) s.append(s.length() > 0 ? ", " : "").append(called(id));
@@ -273,8 +273,8 @@ public final class Radio extends Service implements Hearth.World {
 
     /** The one who is out may have no coverage, or no battery. So it is our phone that looks at the clock. */
     private void worry() {
-        for (Item i : hearth.late(canWarn())) {
-            Route r = hearth.walk(i);
+        for (Item i : hearth.outings.late(canWarn())) {
+            Route r = hearth.outings.walk(i);
             java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
             boolean mine = i.author == hearth.me;
             String text = mine ? getString(R.string.back_ask) : getString(R.string.late_text, clock.format(new java.util.Date(r.due)))

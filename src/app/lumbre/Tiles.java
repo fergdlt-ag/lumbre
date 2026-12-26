@@ -136,6 +136,7 @@ final class Tiles {
         String name, where;
         int lat, lon;
         double order; // the first one is what they most likely mean
+        boolean peak;
     }
 
     /** Peaks, refuges, villages... whose name looks like this: first the ones that are called just so, and then the nearest. Not for the screen's thread. */
@@ -151,19 +152,20 @@ final class Tiles {
         for (Place p : out) {
             String bare = p.name.split("[(,]", 2)[0]; // "Peñalara (Montaña) (Rascafría)"
             double far = near == null ? 0 : Math.hypot(p.lat - near[0], (p.lon - near[1]) * Math.cos(Math.toRadians(near[0] / 1e6))) / 1e6; // degrees
-            p.order = far + (plain(bare).equals(plain(words)) ? 0 : plain(bare).startsWith(plain(words)) ? 50 : 100);
+            p.order = far - (p.peak ? 100 : 0) + (plain(bare).equals(plain(words)) ? 0 : plain(bare).startsWith(plain(words)) ? 50 : 100);
         }
         out.sort(java.util.Comparator.comparingDouble(p -> p.order));
         return out.subList(0, Math.min(5, out.size()));
     }
 
-    private static void add(List<Place> all, String name, String where, double lat, double lon) {
+    private static Place add(List<Place> all, String name, String where, double lat, double lon) {
         Place p = new Place();
         p.name = name.trim();
         p.where = where.trim();
         p.lat = (int) Math.round(lat * 1e6);
         p.lon = (int) Math.round(lon * 1e6);
         if (!p.name.isEmpty() && (p.lat != 0 || p.lon != 0) && Route.real(p.lat, p.lon)) all.add(p);
+        return p;
     }
 
     private static List<Place> spain(String words) throws IOException, JSONException {
@@ -194,14 +196,15 @@ final class Tiles {
 
     private static List<Place> asked(String words) throws IOException, JSONException {
         List<Place> out = new ArrayList<>();
-        JSONArray all = new JSONObject(new String(web.get("https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&origins=gazetteer,gg25,zipcode&sr=4326&limit=40"
+        JSONArray all = new JSONObject(new String(web.get("https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&origins=gazetteer,gg25,zipcode&sr=4326&limit=40&lang=de"
                 + "&searchText=" + URLEncoder.encode(words, "UTF-8")), "UTF-8")).getJSONArray("results");
         for (int i = 0; i < all.length(); i++) {
             JSONObject o = all.getJSONObject(i).getJSONObject("attrs");
             String label = o.optString("label");
             int from = label.indexOf("<b>"), to = label.indexOf("</b>", Math.max(0, from));
             if (from < 0 || to < 0) add(out, bare(label), "", o.optDouble("lat", 0), o.optDouble("lon", 0));
-            else add(out, bare(label.substring(from, to)), bare(label.substring(to)), o.optDouble("lat", 0), o.optDouble("lon", 0));
+            else add(out, bare(label.substring(from, to)), bare(label.substring(0, from)).trim() + " " + bare(label.substring(to)).trim(), o.optDouble("lat", 0), o.optDouble("lon", 0))
+                    .peak = plain(label.substring(0, from)).contains("gipfel"); // Hauptgipfel, Alpiner Gipfel...
         }
         return out;
     }

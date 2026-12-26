@@ -528,8 +528,8 @@ final class AttackTest {
         loss = 0;
         Phone ana = new Phone("Ana", null, 1), clara = join(ana, "Clara", 0, 0), ben = join(ana, "Ben", 2, 0);
         pass(60_000);
-        Item trip = clara.h.go("up", now + 3_600_000L, to());
-        clara.h.here(now, 40, -3);
+        Item trip = clara.h.outings.go("up", now + 3_600_000L, to());
+        clara.h.outings.here(now, 40, -3);
         pass(60_000);
         Route lie = new Route(trip.time, trip.due);
         lie.told = now;
@@ -538,15 +538,15 @@ final class AttackTest {
         byte[] page = java.nio.ByteBuffer.allocate(8 + Route.SIZE).putLong(trip.id).put(lie.page(0)).array();
         tell(ben, forged(Packet.DIRECT, ana, envelope(ana, ben, inside(19, page)).pack()));
         pass(60_000);
-        Route r = ben.h.walk(item(ben, trip.id));
+        Route r = ben.h.outings.walk(item(ben, trip.id));
         check(r.points.size() == 1 && !r.over, "not even an admin says where somebody is, or that they are safe");
         byte[] sheet = java.nio.ByteBuffer.allocate(8 + Plan.SIZE).putLong(trip.id).put((byte) Plan.SHEETS).put((byte) 3).put((byte) Plan.SHEET).put(new byte[200]).array();
         tell(ben, forged(Packet.DIRECT, ana, envelope(ana, ben, inside(20, sheet)).pack()));
         pass(60_000);
-        check(ben.h.walk(item(ben, trip.id)).pack()[33] == 0, "nor where they want to go");
+        check(ben.h.outings.walk(item(ben, trip.id)).pack()[33] == 0, "nor where they want to go");
         tell(ben, forged(Packet.DIRECT, clara, envelope(clara, ben, inside(19, page)).pack()));
         pass(60_000);
-        check(ben.h.walk(item(ben, trip.id)).over, "their own phone does");
+        check(ben.h.outings.walk(item(ben, trip.id)).over, "their own phone does");
         for (int[] bad : new int[][]{{-1, 0, 0}, {5, 91_000_000, 0}, {5, 0, 181_000_000}, {5, Integer.MIN_VALUE, 0}, {Integer.MAX_VALUE, 0, 0}}) check(!r.add(bad[0], bad[1], bad[2]), "no such place");
     }
 

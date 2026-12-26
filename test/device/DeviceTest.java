@@ -502,9 +502,9 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.set_off);
             until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
             Item trip = luna.latest(Item.OUTING);
-            until("to which place", () -> luna.h.walk(trip).goal != null && luna.h.walk(trip).goal[0] > 40_860_000);
-            until("and she could be warned", () -> Boolean.TRUE.equals(radio().hearth.walk(radio().hearth.outing()).guards.get(luna.h.me)));
-            until("and by which way", () -> luna.h.walk(trip).plan != null && luna.h.walk(trip).plan.steep());
+            until("to which place", () -> luna.h.outings.walk(trip).goal != null && luna.h.outings.walk(trip).goal[0] > 40_860_000);
+            until("and she could be warned", () -> Boolean.TRUE.equals(radio().hearth.outings.walk(radio().hearth.outings.outing()).guards.get(luna.h.me)));
+            until("and by which way", () -> luna.h.outings.walk(trip).plan != null && luna.h.outings.walk(trip).plan.steep());
             until("and where we are", () -> {
                 android.location.Location l = new android.location.Location("gps");
                 l.setLatitude(40.85);
@@ -514,11 +514,11 @@ public final class DeviceTest extends Instrumentation {
                 l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
                 lm.setTestProviderLocation("gps", l);
                 Thread.sleep(1000);
-                return luna.h.walk(trip).points.size() > 0;
+                return luna.h.outings.walk(trip).points.size() > 0;
             });
-            check(luna.h.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
-            for (int n = 1; n < 40; n++) radio().hearth.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
-            until("the whole way", () -> luna.h.walk(trip).points.size() > 38);
+            check(luna.h.outings.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
+            for (int n = 1; n < 40; n++) radio().hearth.outings.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
+            until("the whole way", () -> luna.h.outings.walk(trip).points.size() > 38);
             wait("Al monte", 2);
             until("the mountain is over the conversation", () -> find(root(), "of 5.0 km", 1) != null);
             click("✕");
@@ -536,19 +536,19 @@ public final class DeviceTest extends Instrumentation {
             until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
             clickStart("Al monte");
             click(R.string.im_back);
-            until("Luna knows that we are back", () -> luna.h.walk(trip).over && radio().hearth.outing() == null);
+            until("Luna knows that we are back", () -> luna.h.outings.walk(trip).over && radio().hearth.outings.outing() == null);
             sees(app.getString(R.string.back_since, "").trim());
             back();
             lm.removeTestProvider("gps");
         });
         test("stop-sharing", () -> {
             home();
-            Item trip = radio().hearth.go("a wrong person", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
-            radio().hearth.here(System.currentTimeMillis() + 1000, 40.85, -3.95);
+            Item trip = radio().hearth.outings.go("a wrong person", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+            radio().hearth.outings.here(System.currentTimeMillis() + 1000, 40.85, -3.95);
             Radio.walk(app);
             String seen = app.getString(R.string.share_on, "Luna");
             sees(seen);
-            until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.walk(luna.latest(Item.OUTING)).points.size() > 0);
+            until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.outings.walk(luna.latest(Item.OUTING)).points.size() > 0);
             until("the notification says it too", () -> {
                 for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
                     if (n.getId() == 1) return seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3;
@@ -559,7 +559,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.share_off);
             click(R.string.share_yes);
             until("it is gone from her phone", () -> luna.latest(Item.OUTING) == null || luna.latest(Item.OUTING).id != trip.id);
-            check(radio().hearth.outing() == null, "nobody follows us any more");
+            check(radio().hearth.outings.outing() == null, "nobody follows us any more");
             until("and nothing says so", () -> find(root(), seen, 1) == null);
             home();
         });
@@ -608,20 +608,20 @@ public final class DeviceTest extends Instrumentation {
             until("and all is as before", () -> !luna.h.admin() && radio().hearth.approved().version == here);
         });
         test("late", () -> {
-            Item trip = ben.h.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
+            Item trip = ben.h.outings.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
             until("we know that Ben is out", () -> mine(trip.id) != null);
             away();
-            java.lang.reflect.Field f = Hearth.class.getDeclaredField("routes");
+            java.lang.reflect.Field f = Outings.class.getDeclaredField("routes");
             f.setAccessible(true);
-            radio().hearth.walk(mine(trip.id));
+            radio().hearth.outings.walk(mine(trip.id));
             synchronized (radio().hearth) {
-                ((Route) ((java.util.Map<?, ?>) f.get(radio().hearth)).get(trip.id)).due = System.currentTimeMillis() - Route.GRACE - 1000; // as if it were later
+                ((Route) ((java.util.Map<?, ?>) f.get(radio().hearth.outings)).get(trip.id)).due = System.currentTimeMillis() - Route.GRACE - 1000; // as if it were later
             }
             open();
             until("our own phone worries", () -> late().contains(app.getString(R.string.late, "Ben")));
             away();
-            ben.h.back(ben.h.outing(), trip.due, true);
-            until("until he is back", () -> late().isEmpty() && mine(trip.id) != null && radio().hearth.walk(mine(trip.id)).over);
+            ben.h.outings.back(ben.h.outings.outing(), trip.due, true);
+            until("until he is back", () -> late().isEmpty() && mine(trip.id) != null && radio().hearth.outings.walk(mine(trip.id)).over);
             open();
         });
         test("delete-everywhere", () -> {
