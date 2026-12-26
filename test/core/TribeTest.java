@@ -116,6 +116,8 @@ final class TribeTest {
 
         public void back(Item i) { news.add("back"); }
 
+        public void asked(Tribe.Person by, Task t) { news.add("asked " + t.text()); }
+
         boolean deaf; // the notifications are off
 
         public boolean canWarn() { return !deaf; }

@@ -48,6 +48,9 @@ final class Hearth {
         /** Somebody is back from their outing. */
         default void back(Item i) { }
 
+        /** Somebody has given us something to do. */
+        default void asked(Tribe.Person by, Task t) { }
+
         /** The family meets somewhere else, or has finished moving: see "places". */
         default void places() { }
 
@@ -83,9 +86,10 @@ final class Hearth {
     final World world;
     final Disk disk;
     final Outings outings = new Outings(this);
-    private final Part[] parts = {outings};                       // the subjects that have a file of their own
+    final Tasks tasks = new Tasks(this);
+    private final Part[] parts = {outings, tasks};                 // the subjects that have a file of their own
     private final long inviter;
-    private final Keys first;
+    final Keys first;
 
     /** The family key, then older ones for whoever was away when it changed, and the doors we have opened with a QR. */
     private final List<Keys> ring = new ArrayList<>();
@@ -96,7 +100,7 @@ final class Hearth {
     private final Set<Long> pushing = new HashSet<>();
     private final java.util.LinkedHashSet<String> strange = new java.util.LinkedHashSet<>(); // recordings without a message
     private Object[] offered; // a family key we did not take, {key, when}. News about who is an admin may change that
-    private long welcomed;  // when this phone was let in
+    long welcomed;  // when this phone was let in
 
     int me;                 // our number in the tribe, 0 until an admin has let us in
     String name;
@@ -1095,6 +1099,7 @@ final class Hearth {
             }
         }
         for (Item i : story.since(world.now() - Mail.KEEP)) if (i.author == me && i.isFor(p.id)) deliver(i);
+        for (Part part : parts) part.met(p);
         if (sources.containsKey(device)) askHistory(device, 6);
     }
 

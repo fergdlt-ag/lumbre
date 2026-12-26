@@ -32,10 +32,11 @@ public final class CoreTest {
             reach();
             TribeTest.outing();
             TribesTest.run();
+            TasksTest.run();
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); TribeTest.run(); TribeTest.outing(); TribesTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); CostsTest.run(); TribeTest.run(); TribeTest.outing(); TribesTest.run(); TasksTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 

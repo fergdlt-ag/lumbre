@@ -23,6 +23,9 @@ abstract class Part {
     /** A message has just been put in an envelope for that phone. Here goes what belongs with it. */
     void sent(long device, Item i) { }
 
+    /** We hear this person, and could give them what they do not have yet. */
+    void met(Tribe.Person p) { }
+
     /** A message has been deleted. Nothing of it stays. */
     void erased(Item i) { }
 

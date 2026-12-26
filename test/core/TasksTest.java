@@ -1,0 +1,197 @@
+package app.lumbre;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.TreeSet;
+
+import static app.lumbre.CoreTest.check;
+import static app.lumbre.TribeTest.Phone;
+import static app.lumbre.TribeTest.pass;
+import static app.lumbre.TribeTest.to;
+
+/** Lists that several people change at once, and who pays whom afterwards. */
+final class TasksTest {
+    /** All that a phone says about a conversation. It has to be the same on every one. */
+    private static String all(Phone p, long circle) {
+        StringBuilder s = new StringBuilder();
+        for (Task t : p.h.tasks.of(circle)) {
+            s.append(t.id);
+            for (Task.Field f : t.fields) s.append(f == null ? "-" : Arrays.toString(f.value) + f.by + "@" + f.time).append(' ');
+            s.append('\n');
+        }
+        return s.toString() + money(p, circle);
+    }
+
+    private static String money(Phone p, long circle) {
+        StringBuilder s = new StringBuilder();
+        for (Tasks.Account a : p.h.tasks.accounts(circle)) s.append(a.balances).append(a.payments.size());
+        return s.toString();
+    }
+
+    /** The latest of the accounts. */
+    private static Tasks.Account last(Phone p) {
+        List<Tasks.Account> all = p.h.tasks.accounts(0);
+        return all.get(all.size() - 1);
+    }
+
+    private static Task add(Phone p, String text, Set<Integer> to) {
+        Task t = p.h.tasks.add(to);
+        p.h.tasks.write(t, Task.TEXT, Tasks.text(text));
+        return t;
+    }
+
+    private static Task get(Phone p, Task t) {
+        for (Task o : p.h.tasks.of(t.circle())) if (o.id == t.id) return o;
+        return null;
+    }
+
+    static void run() throws Exception {
+        TribeTest.air.clear();
+        TribeTest.plans.clear();
+        Phone ana = new Phone("Ana", null, 0), ben = TribeTest.join(ana, "Ben", 1, 0), eva = TribeTest.join(ana, "Eva", 2, 0);
+        pass(180_000);
+        Task bread = add(ana, "pan", Hearth.nobody());
+        ana.h.tasks.write(bread, Task.WHO, Task.number(ben.h.me));
+        ana.h.tasks.write(bread, Task.DAY, Task.number(2027_01_31));
+        pass(120_000);
+        check(get(ben, bread) != null && get(ben, bread).text().equals("pan") && get(ben, bread).day() == 2027_01_31 && ben.h.tasks.mine(0) == 1, "Ben sees what there is to do, and that it is for him");
+        check(ben.news.contains("asked pan") && !eva.news.contains("asked pan"), "and he is told, and nobody else");
+
+        // The three of them write in the same task without hearing each other.
+        for (Phone p : new Phone[]{ana, ben, eva}) p.can = Collections.emptySet();
+        ana.h.tasks.write(bread, Task.TEXT, Tasks.text("pan y leche"));
+        pass(5000);
+        eva.h.tasks.write(get(eva, bread), Task.TEXT, Tasks.text("pan integral"));
+        ben.h.tasks.write(get(ben, bread), Task.DONE, Task.flag(true));
+        ben.h.tasks.write(get(ben, bread), Task.COST, Task.cost(3_50, ben.h.me, to(ana, ben, eva)));
+        for (Phone p : new Phone[]{ana, ben, eva}) p.can = null;
+        pass(240_000);
+        check(all(ana, 0).equals(all(ben, 0)) && all(ana, 0).equals(all(eva, 0)), "written apart, it is the same everywhere afterwards");
+        check(get(ana, bread).text().equals("pan integral") && get(ana, bread).done() && get(ana, bread).cost().cents == 3_50, "nothing is lost, and of two texts the later one stays");
+        Map<Integer, Long> money = last(eva).balances;
+        check(money.get(ben.h.me) == 2_33 || money.get(ben.h.me) == 2_34, "Ben gets back what he paid for the others");
+
+        // Only for two.
+        Task gift = add(ana, "regalo para Eva", to(ben));
+        pass(120_000);
+        check(get(ben, gift) != null && eva.h.tasks.of(gift.circle()).isEmpty() && get(ben, gift).circle() == ben.h.circle(to(ana)), "what is planned in private stays there");
+
+        // Two who pay together, written twice at once.
+        for (Phone p : new Phone[]{ana, ben}) p.can = Collections.emptySet();
+        Task one = ana.h.tasks.add(Hearth.nobody()), two = ben.h.tasks.add(Hearth.nobody());
+        ana.h.tasks.write(one, Task.PURSE, Task.purse(ana.h.me, true, to(ana, eva)));
+        pass(3000);
+        ben.h.tasks.write(two, Task.PURSE, Task.purse(ben.h.me, false, to(ben, eva)));
+        for (Phone p : new Phone[]{ana, ben}) p.can = null;
+        pass(240_000);
+        check(all(ana, 0).equals(all(ben, 0)) && Tasks.purses(ben.h.tasks.of(0), bread.list).size() == 1, "nobody pays with two, and it is the same purse everywhere");
+        check(last(ben).balances.get(ben.h.me) == 1_75, "two who pay together count like one");
+        List<Costs.Payment> pay = last(ben).payments;
+        check(pay.size() == 1 && pay.get(0).from == ana.h.me && pay.get(0).cents == 1_75, "and one of them pays");
+        Task paid = ana.h.tasks.add(Hearth.nobody());
+        ana.h.tasks.write(paid, Task.PAID, Task.paid(pay.get(0).from, pay.get(0).to, pay.get(0).cents));
+        pass(120_000);
+        check(last(eva).payments.isEmpty(), "once it is paid, nobody owes anything");
+
+        // Thrown away, and at the same time changed.
+        ben.can = Collections.emptySet();
+        eva.h.tasks.write(get(eva, bread), Task.DROP, Task.flag(true));
+        pass(5000);
+        ben.h.tasks.write(get(ben, bread), Task.TEXT, Tasks.text("todavía"));
+        ben.can = null;
+        pass(240_000);
+        check(get(ana, bread) == null && get(ben, bread) == null && get(eva, bread) == null, "what is thrown away does not come back");
+
+        // Somebody new, a restart, and a new phone.
+        Phone leo = TribeTest.join(ana, "Leo", 3, 0);
+        pass(180_000);
+        check(leo.h.tasks.of(0).isEmpty(), "whoever comes later does not see the old lists");
+        Task walk = add(leo, "paseo", Hearth.nobody());
+        Task old = add(eva, "de Eva", Hearth.nobody());
+        pass(180_000);
+        check(get(ana, walk) != null && get(leo, old) != null, "but does see the new ones");
+        ben.h.tasks.write(add(ben, "gasolina", Hearth.nobody()), Task.COST, Task.cost(30_00, ben.h.me, to(ana, ben, eva, leo)));
+        pass(240_000);
+        check(money(leo, 0).equals("{" + last(ana).balances.toString().substring(1) + last(ana).payments.size()) && last(leo).balances.get(leo.h.me) == -10_00, "and knows who pays together, so that all see the same sums");
+        String before = all(ben, 0);
+        ben.restart();
+        check(all(ben, 0).equals(before), "it survives a restart");
+        String evas = all(eva, 0);
+        eva.on = false;
+        int number = eva.h.me;
+        TribeTest.air.remove(eva);
+        Phone eva2 = TribeTest.join(ana, "Eva", 2, number);
+        pass(240_000);
+        for (Phone p : new Phone[]{ben, leo}) p.h.confirm(number, true);
+        pass(400_000);
+        check(all(eva2, 0).equals(evas) && get(eva2, old).text().equals("de Eva"), "a new phone gets it all back, also what she wrote herself");
+
+        // Lies.
+        ByteBuffer b = ByteBuffer.allocate(Note.INSIDE - 1).putLong(walk.id).put((byte) 1).put((byte) walk.list.length);
+        for (int p : walk.list) b.putInt(p);
+        ByteBuffer lie = (ByteBuffer) ByteBuffer.wrap(b.array()).position(b.position());
+        lie.put((byte) Task.TEXT).putLong(TribeTest.now).putInt(leo.h.me).put((byte) 3).put("lie".getBytes());
+        ben.h.post(ana.h.peers.me, Hearth.inside(23, lie.array()), 0, false);
+        lie = (ByteBuffer) ByteBuffer.wrap(b.array().clone()).position(b.position());
+        lie.put((byte) Task.TEXT).putLong(TribeTest.now + 3_600_000).putInt(ben.h.me).put((byte) 3).put("lie".getBytes());
+        ben.h.post(ana.h.peers.me, Hearth.inside(23, lie.array()), 0, false);
+        pass(120_000);
+        check(get(ana, walk).text().equals("paseo"), "nobody can write in the name of others, nor from tomorrow");
+        Random luck = TribeTest.luck;
+        for (int n = 0; n < 3000; n++) {
+            byte[] junk = Keys.random(Note.INSIDE - 1);
+            if (n % 2 == 0) System.arraycopy(b.array(), 0, junk, 0, b.position());
+            synchronized (ana.h) {
+                ana.h.tasks.hear(23, ana.h.tribe.get(ben.h.me), ByteBuffer.wrap(junk));
+            }
+        }
+        ana.h.tasks.accounts(0);
+        ana.restart();
+        ana.h.tasks.of(0);
+        check(true, "rubbish does no harm");
+        for (int day : new int[]{0, 2027_02_29, 2027_13_01, 2027_00_10, 2027_04_31, 1999_01_01, -5}) check(!Task.day(day), "no such day " + day);
+        check(Task.day(2028_02_29), "a leap day");
+        chaos(new Phone[]{ben, leo, eva2}, luck);
+
+    }
+
+    /** Whatever they do, in whatever order it arrives, in the end all of them see the same, and the money adds up. */
+    private static void chaos(Phone[] all, Random luck) {
+        long circle = all[0].h.circle(to(all));
+        for (int step = 0; step < 120; step++) {
+            Phone p = all[luck.nextInt(all.length)];
+            p.can = luck.nextInt(3) == 0 ? Collections.emptySet() : null;
+            List<Task> have = p.h.tasks.of(circle);
+            Task t = have.isEmpty() || luck.nextInt(3) == 0 ? p.h.tasks.add(to(all)) : have.get(luck.nextInt(have.size()));
+            List<Integer> who = new ArrayList<>();
+            for (int one : t.list) who.add(one);
+            int a = who.get(luck.nextInt(who.size())), c = who.get(luck.nextInt(who.size()));
+            Set<Integer> some = new TreeSet<>(Arrays.asList(a, c));
+            int what = luck.nextInt(12);
+            if (what < 3) p.h.tasks.write(t, Task.TEXT, Tasks.text("t" + step));
+            else if (what < 5) p.h.tasks.write(t, Task.WHO, Task.number(a));
+            else if (what < 6) p.h.tasks.write(t, Task.DONE, Task.flag(luck.nextBoolean()));
+            else if (what < 9) p.h.tasks.write(t, Task.COST, Task.cost(1 + luck.nextInt(10_000), a, some));
+            else if (what < 10 && a != c) p.h.tasks.write(t, Task.PURSE, Task.purse(a, luck.nextBoolean(), some));
+            else if (what < 11 && a != c) p.h.tasks.write(t, Task.PAID, Task.paid(a, c, 1 + luck.nextInt(500)));
+            else if (luck.nextInt(3) == 0) p.h.tasks.write(t, Task.DROP, Task.flag(true));
+            pass(luck.nextInt(8000));
+        }
+        for (Phone p : all) p.can = null;
+        pass(600_000);
+        for (Phone p : all) check(all(p, circle).equals(all(all[0], circle)) && !p.h.tasks.of(circle).isEmpty(), "after 120 changes in any order, the same on every phone");
+        for (Tasks.Account a : all[0].h.tasks.accounts(circle)) {
+            for (Costs.Payment p : a.payments) {
+                a.balances.merge(p.from, p.cents, Long::sum);
+                a.balances.merge(p.to, -p.cents, Long::sum);
+            }
+            check(a.balances.values().stream().allMatch(x -> x == 0), "and everybody ends up even");
+        }
+    }
+}

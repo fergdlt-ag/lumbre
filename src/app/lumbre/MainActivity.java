@@ -65,6 +65,8 @@ public final class MainActivity extends Activity {
     private int camp; // the tribe of the open conversation
     private int pendingCamp = -1;
     final TribePages tribes = new TribePages(this);
+    private final PlanPages plans = new PlanPages(this);
+    private boolean pendingPlans; // the drawer, once the conversation is there
     private final Map<String, String> drafts = new java.util.HashMap<>(); // begun and not sent, one for each conversation
     private LinearLayout chat;
     private ScrollView chatScroll;
@@ -131,7 +133,8 @@ public final class MainActivity extends Activity {
         pendingCamp = at < 0 ? -1 : Integer.parseInt(a.substring(at + 1));
         if (at >= 0) a = a.substring(0, at);
         if (a.equals("open")) refresh();
-        else if (a.startsWith("notes ")) {
+        else if (a.startsWith("notes ") || a.startsWith("plans ")) {
+            pendingPlans = a.startsWith("plans ");
             pendingChat = Long.parseLong(a.substring(6));
             restoreChat = false;
             refresh();
@@ -181,7 +184,8 @@ public final class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (scan != null || naming) begin();
+        if (plans.isOpen()) plans.close();
+        else if (scan != null || naming) begin();
         else if (viewing) {
             film().delete();
             returnFromMedia();
@@ -235,6 +239,7 @@ public final class MainActivity extends Activity {
         faces = null;
         outings.leave();
         tribes.leave();
+        plans.leave();
         ended = null;
         around = "";
         closeScan();
@@ -420,6 +425,7 @@ public final class MainActivity extends Activity {
         root.addView(more, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP | Gravity.RIGHT));
         below(more, -8);
         tribes.row(root, fire);
+        plans.handle(root, 0, Hearth.nobody());
         show(root, foot);
         refresh();
     }
@@ -555,7 +561,14 @@ public final class MainActivity extends Activity {
 
     private void open(long circle) {
         if (circle == 0) messages(Hearth.nobody());
-        else for (Item i : Radio.on.hearth.circles()) if (i.circle() == circle) messages(partners(i));
+        else {
+            for (Item i : Radio.on.hearth.circles()) if (i.circle() == circle) {
+                messages(partners(i));
+                return;
+            }
+            Set<Integer> who = Radio.on.hearth.tasks.people(circle);
+            if (!who.isEmpty()) messages(who);
+        }
     }
 
     /** Forgets everything on this phone, and begins again. */
@@ -591,6 +604,7 @@ public final class MainActivity extends Activity {
         }
         outings.refresh();
         tribes.refresh();
+        plans.refresh();
         if (h != null && (pendingChat != null || restoreChat)) {
             Long target = pendingChat;
             pendingChat = null;
@@ -598,6 +612,8 @@ public final class MainActivity extends Activity {
             if (h.me != 0 && !h.others().isEmpty()) {
                 if (target == null) messages(chosen);
                 else open(target);
+                if (pendingPlans && chat != null) plans.open();
+                pendingPlans = false;
                 if (chat != null) return;
             }
         }
@@ -1406,6 +1422,7 @@ public final class MainActivity extends Activity {
         backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         layers.addView(backdrop, new FrameLayout.LayoutParams(FILL, FILL));
         layers.addView(root, new FrameLayout.LayoutParams(FILL, FILL));
+        plans.handle(layers, circle, people);
         FireView fireBehind = backdrop;
         bar.addOnLayoutChangeListener((v, l, t, right, bottom, a, b, c, d) -> {
             fireBehind.foot = Math.min(layers.getHeight() / 2, dp(196));

@@ -52,6 +52,8 @@ A new feature starts with a new line here.
 | `survives-update` | Nothing is lost in an update |
 | `sealed-files` | No file on the phone can be read |
 | `switch-off` | Switch off, and on again |
+| `plans` | The drawer at the edge of a conversation: tasks that all see, tick and give to somebody, a day in the calendar, and a notice for whoever has something to do |
+| `shared-costs` | A cost is shared, each phone shows the same few payments, a payment is noted down, and some pay together |
 | `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |

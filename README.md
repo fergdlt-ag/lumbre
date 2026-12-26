@@ -53,6 +53,11 @@ If your phone is stolen on a trip, you are back when you see an admin.
 and in one of them nothing says that you are in another. They appear as a row of faces over the fire: tap one to be there. You hear the tribe where you are;
 hold its face to hear it always, or never. The others wait with a number, and with a notice when Lumbre is not on the screen. A new one starts at rest.
 
+**Plans and shared costs.** Every conversation has a drawer, half hidden at the right edge: pull it to the middle, or tap it. In it are tasks,
+each with a person, a day and a price if you like; a calendar of those that have a day; and who pays whom, with as few payments as possible and exact to the cent.
+Say who each cost is for. Some can pay together, like a parent with three children among friends, as one or each counting. Only the people of that conversation see it,
+everybody can change it, also without coverage, and in the end it is the same on every phone. Whoever joins later sees neither the earlier tasks nor the earlier costs.
+
 ### Without internet
 
 - **Bluetooth.** When there is no coverage, Lumbre asks whether to look for the family over Bluetooth: always, or only this time.
@@ -166,7 +171,7 @@ After changing the code on purpose, refresh the list:
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
+`Task`, `Tasks`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
 
 ## Licence
 
