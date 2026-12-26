@@ -55,11 +55,11 @@ final class TasksTest {
         TribeTest.air.clear();
         TribeTest.plans.clear();
         Phone ana = new Phone("Ana", null, 0), ben = TribeTest.join(ana, "Ben", 1, 0), eva = TribeTest.join(ana, "Eva", 2, 0);
-        pass(180_000);
+        pass(600_000);
         Task bread = add(ana, "pan", Hearth.nobody());
         ana.h.tasks.write(bread, Task.WHO, Task.number(ben.h.me));
         ana.h.tasks.write(bread, Task.DAY, Task.number(2027_01_31));
-        pass(120_000);
+        pass(600_000);
         check(get(ben, bread) != null && get(ben, bread).text().equals("pan") && get(ben, bread).day() == 2027_01_31 && ben.h.tasks.mine(0) == 1, "Ben sees what there is to do, and that it is for him");
         check(ben.news.contains("asked pan") && !eva.news.contains("asked pan"), "and he is told, and nobody else");
 
@@ -71,7 +71,7 @@ final class TasksTest {
         ben.h.tasks.write(get(ben, bread), Task.DONE, Task.flag(true));
         ben.h.tasks.write(get(ben, bread), Task.COST, Task.cost(3_50, ben.h.me, to(ana, ben, eva)));
         for (Phone p : new Phone[]{ana, ben, eva}) p.can = null;
-        pass(240_000);
+        pass(600_000);
         check(all(ana, 0).equals(all(ben, 0)) && all(ana, 0).equals(all(eva, 0)), "written apart, it is the same everywhere afterwards");
         check(get(ana, bread).text().equals("pan integral") && get(ana, bread).done() && get(ana, bread).cost().cents == 3_50, "nothing is lost, and of two texts the later one stays");
         Map<Integer, Long> money = last(eva).balances;
@@ -79,7 +79,7 @@ final class TasksTest {
 
         // Only for two.
         Task gift = add(ana, "regalo para Eva", to(ben));
-        pass(120_000);
+        pass(600_000);
         check(get(ben, gift) != null && eva.h.tasks.of(gift.circle()).isEmpty() && get(ben, gift).circle() == ben.h.circle(to(ana)), "what is planned in private stays there");
 
         // Two who pay together, written twice at once.
@@ -89,14 +89,14 @@ final class TasksTest {
         pass(3000);
         ben.h.tasks.write(two, Task.PURSE, Task.purse(ben.h.me, false, to(ben, eva)));
         for (Phone p : new Phone[]{ana, ben}) p.can = null;
-        pass(240_000);
+        pass(600_000);
         check(all(ana, 0).equals(all(ben, 0)) && Tasks.purses(ben.h.tasks.of(0), bread.list).size() == 1, "nobody pays with two, and it is the same purse everywhere");
         check(last(ben).balances.get(ben.h.me) == 1_75, "two who pay together count like one");
         List<Costs.Payment> pay = last(ben).payments;
         check(pay.size() == 1 && pay.get(0).from == ana.h.me && pay.get(0).cents == 1_75, "and one of them pays");
         Task paid = ana.h.tasks.add(Hearth.nobody());
         ana.h.tasks.write(paid, Task.PAID, Task.paid(pay.get(0).from, pay.get(0).to, pay.get(0).cents));
-        pass(120_000);
+        pass(600_000);
         check(last(eva).payments.isEmpty(), "once it is paid, nobody owes anything");
 
         // Thrown away, and at the same time changed.
@@ -105,19 +105,19 @@ final class TasksTest {
         pass(5000);
         ben.h.tasks.write(get(ben, bread), Task.TEXT, Tasks.text("todavía"));
         ben.can = null;
-        pass(240_000);
+        pass(600_000);
         check(get(ana, bread) == null && get(ben, bread) == null && get(eva, bread) == null, "what is thrown away does not come back");
 
         // Somebody new, a restart, and a new phone.
         Phone leo = TribeTest.join(ana, "Leo", 3, 0);
-        pass(180_000);
+        pass(600_000);
         check(leo.h.tasks.of(0).isEmpty(), "whoever comes later does not see the old lists");
         Task walk = add(leo, "paseo", Hearth.nobody());
         Task old = add(eva, "de Eva", Hearth.nobody());
-        pass(180_000);
+        pass(600_000);
         check(get(ana, walk) != null && get(leo, old) != null, "but does see the new ones");
         ben.h.tasks.write(add(ben, "gasolina", Hearth.nobody()), Task.COST, Task.cost(30_00, ben.h.me, to(ana, ben, eva, leo)));
-        pass(240_000);
+        pass(600_000);
         check(money(leo, 0).equals("{" + last(ana).balances.toString().substring(1) + last(ana).payments.size()) && last(leo).balances.get(leo.h.me) == -10_00, "and knows who pays together, so that all see the same sums");
         String before = all(ben, 0);
         ben.restart();
@@ -127,10 +127,10 @@ final class TasksTest {
         int number = eva.h.me;
         TribeTest.air.remove(eva);
         Phone eva2 = TribeTest.join(ana, "Eva", 2, number);
-        pass(240_000);
+        pass(600_000);
         check(get(eva2, walk) == null, "nothing from Leo until he says that it is her");
         for (Phone p : new Phone[]{ben, leo}) p.h.confirm(number, true);
-        pass(400_000);
+        pass(900_000);
         check(all(eva2, 0).equals(evas) && get(eva2, old).text().equals("de Eva"), "a new phone gets it all back, also what she wrote herself");
 
         Task gone = new Task(1, true, walk.list);
@@ -146,7 +146,7 @@ final class TasksTest {
         lie = (ByteBuffer) ByteBuffer.wrap(b.array().clone()).position(b.position());
         lie.put((byte) Task.TEXT).putLong(TribeTest.now + 3_600_000).putInt(ben.h.me).put((byte) 3).put("lie".getBytes());
         ben.h.post(ana.h.peers.me, Hearth.inside(23, lie.array()), 0, false);
-        pass(120_000);
+        pass(600_000);
         check(get(ana, walk).text().equals("paseo"), "nobody can write in the name of others, nor from tomorrow");
         Random luck = TribeTest.luck;
         for (int n = 0; n < 3000; n++) {

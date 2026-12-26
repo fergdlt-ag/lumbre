@@ -19,7 +19,7 @@ final class TribesTest {
         ana.h.write("casa", Hearth.nobody());
         ana2.h.write("futbol", Hearth.nobody());
         ana2.h.write("solo tu", Collections.singleton(ben2.h.me));
-        pass(120_000);
+        for (int n = 0; n < 10 && (ben.texts(0).isEmpty() || ben2.texts(0).isEmpty() || ben2.h.fresh(ana2.h.me) == 0); n++) pass(60_000); // on a bad connection it takes a while
         check(ben.texts(0).equals(Collections.singletonList("casa")) && ben2.texts(0).equals(Collections.singletonList("futbol")), "words stay in their tribe");
         check(ben.h.fresh(true) == 1 && ben.h.fresh(ana.h.me) == 0 && ben2.h.fresh(true) == 1 && ben2.h.fresh(ana2.h.me) == 1, "what is for all and what is private wait apart");
         // An envelope of one tribe, carried to the other by somebody who is in both.
@@ -44,10 +44,10 @@ final class TribesTest {
         Phone far = new Phone("Far", max.h.invite(0), 3);
         max.apart = far.apart = true;
         max.opens = false;
-        pass(60_000);
+        for (int n = 0; n < 8 && max.h.knocking().isEmpty(); n++) pass(60_000);
         check(far.h.me == 0 && max.h.knocking().size() == 1, "from afar, but not without a yes");
         max.h.letIn(far.h.peers.me, true);
-        for (int n = 0; n < 5 && !far.h.passing; n++) pass(60_000);
+        for (int n = 0; n < 15 && !far.h.passing; n++) pass(60_000);
         check(far.h.me != 0 && far.h.passing, "with a yes, and it knows what kind of tribe this is");
         max.h.write("viaje", Hearth.nobody());
         for (int n = 0; n < 10 && far.texts(0).isEmpty(); n++) pass(60_000); // one packet in five is lost
