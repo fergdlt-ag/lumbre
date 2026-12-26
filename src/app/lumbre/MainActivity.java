@@ -788,6 +788,13 @@ public final class MainActivity extends Activity {
             tell(R.string.memory_help);
             return;
         }
+        if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
+            prefs.edit().remove("resume").apply();
+            Approval next = pending();
+            if (next != null) update(next);
+            else if (h.admin()) review();
+            return;
+        }
         if (h.admin() && prefs.getInt("trying", 0) == Update.version(this)) { // it has just been installed, and it works
             prefs.edit().remove("trying").apply();
             review();
@@ -1067,6 +1074,7 @@ public final class MainActivity extends Activity {
 
     private boolean mayInstall() {
         if (getPackageManager().canRequestPackageInstalls()) return true;
+        prefs.edit().putBoolean("resume", true).commit(); // Android closes Lumbre when this is allowed: see ask
         toast(R.string.up_allow);
         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
         return false;

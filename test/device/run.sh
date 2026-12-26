@@ -13,6 +13,7 @@ allow() { # what a person would allow when asked. Older phones do not know all o
     for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do
         adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true
     done
+    adb shell appops set app.lumbre REQUEST_INSTALL_PACKAGES allow || true # before it starts: Android closes the app when this changes
 }
 phase() {
     echo "== $1"

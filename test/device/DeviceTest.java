@@ -463,6 +463,13 @@ public final class DeviceTest extends Instrumentation {
             lm.setTestProviderEnabled("gps", true);
             chat();
             click(R.string.plus);
+            for (String at : new String[]{"https://www.ign.es/", "https://www.cartociudad.es/"}) try {
+                javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(at).openConnection();
+                c.connect();
+                for (java.security.cert.Certificate one : c.getServerCertificates()) say(at + " <- " + ((java.security.cert.X509Certificate) one).getIssuerX500Principal());
+            } catch (Exception e) {
+                say(at + " " + e);
+            }
             try { // only to know: the tests do not depend on somebody else's server
                 StringBuilder names = new StringBuilder();
                 for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
@@ -561,7 +568,6 @@ public final class DeviceTest extends Instrumentation {
             home();
         });
         test("installer", () -> {
-            shell("appops set app.lumbre REQUEST_INSTALL_PACKAGES allow");
             home();
             Update.install(screen, Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath()));
             until("Android asks whether to install it", () -> root() != null && String.valueOf(root().getPackageName()).contains("packageinstaller"));
@@ -595,6 +601,10 @@ public final class DeviceTest extends Instrumentation {
             luna.h.approve(new Approval(here + 1, "ab".repeat(32)));
             sees(R.string.up_ready);
             click(R.string.later);
+            Vault.prefs(app).edit().putBoolean("resume", true).commit(); // as when Android closed us in the middle
+            open();
+            until("it goes on by itself, and another file is not installed", () -> find(root(), app.getString(R.string.up_wrong), 1) != null);
+            click(android.R.string.ok);
             radio().hearth.appoint(luna.h.me, false);
             until("and all is as before", () -> !luna.h.admin() && radio().hearth.approved().version == here);
         });
