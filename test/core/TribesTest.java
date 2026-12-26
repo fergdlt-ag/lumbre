@@ -50,7 +50,7 @@ final class TribesTest {
         for (int n = 0; n < 5 && !far.h.passing; n++) pass(60_000);
         check(far.h.me != 0 && far.h.passing, "with a yes, and it knows what kind of tribe this is");
         max.h.write("viaje", Hearth.nobody());
-        pass(120_000);
+        for (int n = 0; n < 10 && far.texts(0).isEmpty(); n++) pass(60_000); // one packet in five is lost
         check(far.texts(0).contains("viaje"), "and hears it");
         Phone fake = new Phone("Fake", max.h.invite(far.h.me), 3);
         fake.apart = true;
