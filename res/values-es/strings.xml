@@ -308,10 +308,10 @@
     <string name="even">Nadie debe nada</string>
     <string name="to_settle">Para quedar en paz</string>
     <string name="is_paid">Pagado</string>
-    <string name="paid_sure">¿%1$s le ha dado %2$s a %3$s?</string>
+    <string name="paid_sure">%1$s → %2$s:  %3$s\n\n¿Se ha devuelto ya este dinero?</string>
     <string name="paid_undo">¿Al final no se pagó?</string>
     <string name="spent">Lo que se ha gastado</string>
-    <string name="paid_for">Pagó %1$s, para: %2$s</string>
+    <string name="paid_for">Ha pagado: %1$s  ·  Para: %2$s</string>
     <string name="no_costs">Todavía no hay gastos. Escribe abajo lo que has pagado y Lumbre calcula quién paga a quién, con los menos pagos posibles.</string>
     <string name="purses">Quién paga junto</string>
     <string name="purse_new">Algunos pagan juntos…</string>
@@ -320,8 +320,8 @@
     <string name="purse_count">¿Cómo cuentan?</string>
     <string name="count_each">Cada uno cuenta</string>
     <string name="count_one">Todos juntos cuentan como uno</string>
-    <string name="purse_one">Paga %1$s, y cuentan como uno</string>
-    <string name="purse_each">Paga %1$s, y cada uno cuenta</string>
+    <string name="purse_one">Quién paga: %1$s. Cuentan como uno</string>
+    <string name="purse_each">Quién paga: %1$s. Cada uno cuenta</string>
     <string name="purse_undo">¿Que cada uno vuelva a pagar lo suyo?</string>
     <string name="throw_away">Quitar</string>
     <string name="what_task">Qué hay que hacer</string>

@@ -309,10 +309,10 @@
     <string name="even">Nobody owes anything</string>
     <string name="to_settle">To settle up</string>
     <string name="is_paid">Paid</string>
-    <string name="paid_sure">Has %1$s given %2$s to %3$s?</string>
+    <string name="paid_sure">%1$s → %2$s:  %3$s\n\nHas this money been given back?</string>
     <string name="paid_undo">Was this not paid after all?</string>
     <string name="spent">What was spent</string>
-    <string name="paid_for">%1$s paid, for: %2$s</string>
+    <string name="paid_for">Paid by: %1$s  ·  For: %2$s</string>
     <string name="no_costs">No costs yet. Write below what you paid for, and Lumbre works out who pays whom, with as few payments as possible.</string>
     <string name="purses">Who pays together</string>
     <string name="purse_new">Some pay together…</string>
@@ -321,8 +321,8 @@
     <string name="purse_count">How do they count?</string>
     <string name="count_each">Each of them counts</string>
     <string name="count_one">All together count as one</string>
-    <string name="purse_one">%1$s pays, and they count as one</string>
-    <string name="purse_each">%1$s pays, and each one counts</string>
+    <string name="purse_one">Who pays: %1$s. They count as one</string>
+    <string name="purse_each">Who pays: %1$s. Each one counts</string>
     <string name="purse_undo">Should each of them pay for themselves again?</string>
     <string name="throw_away">Remove</string>
     <string name="what_task">What to do</string>
