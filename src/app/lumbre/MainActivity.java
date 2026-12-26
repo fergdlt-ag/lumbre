@@ -215,7 +215,7 @@ public final class MainActivity extends Activity {
         return arrow;
     }
 
-    private void overlayArrow(FrameLayout root) {
+    void overlayArrow(FrameLayout root) {
         View arrow = backArrow();
         root.addView(arrow, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.LEFT));
         below(arrow, 8);

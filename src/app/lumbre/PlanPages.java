@@ -78,13 +78,13 @@ final class PlanPages {
         handle.setText("\u2611");
         handle.setGravity(Gravity.CENTER_VERTICAL);
         handle.setPadding(a.dp(9), 0, 0, 0);
-        handle.setTextSize(20);
+        handle.setTextSize(17);
         handle.setBackground(a.round(0xE6345C74, 18));
         handle.setClickable(true);
         handle.setFocusable(true);
         handle.setOnClickListener(v -> open());
-        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(a.dp(52), a.dp(64), Gravity.TOP | Gravity.RIGHT);
-        place.setMargins(0, 0, -a.dp(16), 0); // the other half is out of the screen
+        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(a.dp(62), a.dp(64), Gravity.TOP | Gravity.RIGHT);
+        place.setMargins(0, 0, -a.dp(18), 0); // the rest is out of the screen
         root.addView(handle, place);
         handle.setTranslationY(a.dp(116));
         handle.setOnApplyWindowInsetsListener((v, i) -> {

@@ -180,7 +180,6 @@ final class TribePages {
         LinearLayout over = new LinearLayout(a);
         over.setOrientation(LinearLayout.VERTICAL);
         over.setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(12));
-        over.addView(a.backArrow());
         over.addView(new View(a), new LinearLayout.LayoutParams(0, 0, 1));
         TextView count = a.words(R.string.talk_count, 15, false);
         if (since > 0) count.setText(a.getString(R.string.talk_since, java.text.DateFormat.getDateInstance().format(new java.util.Date(since))));
@@ -193,6 +192,7 @@ final class TribePages {
                 }).show());
         over.addView(count);
         root.addView(over, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        a.overlayArrow(root);
         a.show(root, over);
         refresh();
     }
