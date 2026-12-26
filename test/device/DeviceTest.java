@@ -1048,6 +1048,7 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.talk_count);
             check(Vault.prefs(app).getAll().keySet().stream().noneMatch(x -> x.startsWith("talk.")), "and nothing of it stays");
             back();
+            sees(app.getString(R.string.hold_tribe, "Casa")); // a slow phone needs a moment
             Keys again = Keys.fromBytes(leo.h.invite(0).toBytes());
             runOnMainSync(() -> ((MainActivity) screen).scanned(again));
             sees(R.string.same_tribe);
