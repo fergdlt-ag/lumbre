@@ -129,7 +129,10 @@ public final class MainActivity extends Activity {
             refresh();
         }
         else if (a.equals("review") && Radio.on != null && Radio.on.hearth.admin()) review();
-        else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
+        else if (a.equals("update")) {
+            Approval ready = pending();
+            if (ready != null) update(ready);
+        } else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
         else if (a.equals("reach") && Radio.on != null) {
             if (Radio.on.mode() == Reach.ASK) offer();
             else reach(Radio.on.mode());
@@ -498,7 +501,7 @@ public final class MainActivity extends Activity {
     /** A small picture says it faster than words. */
     private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
-            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🛡", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
+            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
             R.string.later, "⏰"};
 
@@ -784,6 +787,19 @@ public final class MainActivity extends Activity {
             tell(R.string.memory_help);
             return;
         }
+        if (h.admin() && prefs.getInt("trying", 0) == Update.version(this)) { // it has just been installed, and it works
+            prefs.edit().remove("trying").apply();
+            review();
+            return;
+        }
+        Approval ready = pending();
+        long now = System.currentTimeMillis();
+        if (ready != null && Math.abs(now - prefs.getLong("offered", 0)) > Keys.DAY) {
+            prefs.edit().putLong("offered", now).apply();
+            new AlertDialog.Builder(this).setTitle(getString(R.string.up_now, ready.version)).setMessage(R.string.up_ready)
+                    .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_yes, (x, y) -> update(ready)).show();
+            return;
+        }
         Set<Integer> open = new TreeSet<>();
         for (Tribe.Person p : h.doubts()) open.add(p.id);
         asked.retainAll(open); // whoever changes phones once more is a new question
@@ -996,6 +1012,7 @@ public final class MainActivity extends Activity {
         Map<String, Runnable> items = new LinkedHashMap<>();
         Approval ready = pending();
         if (ready != null) items.put(getString(R.string.up_now, ready.version), () -> update(ready));
+        if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
         if (r != null && r.last != null && r.speaking == null && !r.recording) items.put(getString(R.string.replay), () -> {
             audible();
             if (Radio.on != null) Radio.on.replay();
@@ -1008,7 +1025,6 @@ public final class MainActivity extends Activity {
         if (h != null) items.put(getString(R.string.sound), this::sound);
         if (h != null) items.put(getString(R.string.signs), this::signs);
         items.put(getString(R.string.sleep_ok), () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
-        if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
         items.put(getString(R.string.stop), () -> {
             if (Radio.on != null) Radio.on.stop();
             finish();
@@ -1020,19 +1036,10 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- updates
 
-    @SuppressWarnings("deprecation")
-    private int version() {
-        try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
-        } catch (PackageManager.NameNotFoundException e) {
-            return 0;
-        }
-    }
-
     /** The approved version, if it is newer than ours. */
     private Approval pending() {
         Approval a = Radio.on == null ? null : Radio.on.hearth.approved();
-        return a != null && a.version > version() ? a : null;
+        return a != null && a.version > Update.version(this) ? a : null;
     }
 
     private interface Slow {
@@ -1091,6 +1098,10 @@ public final class MainActivity extends Activity {
         String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id;
         StringBuilder s = new StringBuilder(getString(R.string.guard_here, mine.version, Approval.code(mine.hash)));
         if (u.latest > mine.version) s.append('\n').append(getString(R.string.guard_latest, u.latest));
+        if (Radio.on != null) for (Tribe.Person p : Radio.on.hearth.others()) {
+            int has = Radio.on.hearth.version(p.id);
+            s.append('\n').append(has >= mine.version ? "\u2713 " : "\u25cb ").append(p.name).append(": ").append(has == 0 ? getString(R.string.guard_unknown) : "1." + has);
+        }
         s.append("\n\n");
         boolean strange = !trusted.isEmpty() && !u.knows(trusted), any = false;
         if (strange) s.append(getString(R.string.guard_gap)).append("\n\n");
@@ -1131,6 +1142,7 @@ public final class MainActivity extends Activity {
             return () -> new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.guard_code)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.guard_try, (x, y) -> away(() -> {
+                        prefs.edit().putInt("trying", version).commit(); // then it asks about the others by itself
                         Update.install(this, apk);
                         return null;
                     })).show();

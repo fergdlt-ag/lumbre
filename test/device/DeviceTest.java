@@ -538,6 +538,36 @@ public final class DeviceTest extends Instrumentation {
             back();
             lm.removeTestProvider("gps");
         });
+        test("update-tribe", () -> {
+            byte[] apk = Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath());
+            int here = Update.version(app);
+            boolean[] other = {true};
+            Update.web = url -> url.contains("/commits") ? "[]".getBytes("UTF-8") : url.contains("/releases?") ? ("[{\"tag_name\":\"v1." + here + "\"}]").getBytes("UTF-8")
+                    : other[0] ? new byte[]{1} : apk;
+            home();
+            click(R.string.more);
+            click(R.string.guard);
+            sees("Luna: " + app.getString(R.string.guard_unknown));
+            click(R.string.guard_approve);
+            sees(R.string.up_wrong);
+            click(android.R.string.ok);
+            check(luna.h.approved() == null, "another file is not sent to anybody");
+            other[0] = false;
+            click(R.string.more);
+            click(R.string.guard);
+            click(R.string.guard_approve);
+            until("the tribe hears of it", () -> luna.h.approved() != null && luna.h.approved().hash.equals(Update.hash(apk)));
+
+            radio().hearth.appoint(luna.h.me, true);
+            until("Luna is an admin", () -> luna.h.admin());
+            until("she sees our version", () -> luna.h.version(radio().hearth.me) == here);
+            Vault.prefs(app).edit().remove("offered").commit();
+            luna.h.approve(new Approval(here + 1, "ab".repeat(32)));
+            sees(R.string.up_ready);
+            click(R.string.later);
+            radio().hearth.appoint(luna.h.me, false);
+            until("and all is as before", () -> !luna.h.admin() && radio().hearth.approved().version == here);
+        });
         test("late", () -> {
             Item trip = ben.h.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
             until("we know that Ben is out", () -> mine(trip.id) != null);

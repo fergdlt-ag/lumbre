@@ -116,6 +116,9 @@ and the RSA-4096 signature with which Android checks updates.
 
 ## Updates that survive a break-in
 
+For an admin it is one button, **More > Update the tribe**: first on this phone, and when Lumbre opens again, for everybody. It also shows who still has
+an older version. The others are offered it when they open Lumbre, or by a notification.
+
 GitHub stores the files, but it decides nothing. The admins do.
 
 1. **Notice.** Once a day an admin's phone lists every new commit. One that is unsigned, or by an unknown account, gets a warning,

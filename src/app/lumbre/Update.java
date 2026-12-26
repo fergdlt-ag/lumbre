@@ -35,6 +35,7 @@ final class Update {
     static final String REPO = "fergdlt-ag/lumbre";
     private static final String API = "https://api.github.com/repos/" + REPO;
     private static final int MOST = 8 << 20;
+    static Tiles.Web web = Update::get; // the tests have their own
 
     static final class Change {
         String id, who, what;
@@ -48,7 +49,7 @@ final class Update {
     static Update look() throws IOException {
         Update u = new Update();
         try {
-            JSONArray all = new JSONArray(new String(get(API + "/commits?per_page=100"), UTF_8));
+            JSONArray all = new JSONArray(new String(web.get(API + "/commits?per_page=100"), UTF_8));
             for (int i = 0; i < all.length(); i++) {
                 JSONObject o = all.getJSONObject(i), commit = o.getJSONObject("commit"), author = o.optJSONObject("author");
                 Change c = new Change();
@@ -60,7 +61,7 @@ final class Update {
                 c.strange = !known || proof == null || !proof.optBoolean("verified");
                 u.changes.add(c);
             }
-            JSONArray releases = new JSONArray(new String(get(API + "/releases?per_page=30"), UTF_8));
+            JSONArray releases = new JSONArray(new String(web.get(API + "/releases?per_page=30"), UTF_8));
             for (int i = 0; i < releases.length(); i++) {
                 JSONObject r = releases.getJSONObject(i);
                 Matcher m = Pattern.compile("v1\\.([1-9][0-9]{0,8})").matcher(r.getString("tag_name"));
@@ -79,7 +80,7 @@ final class Update {
     }
 
     static byte[] download(int version) throws IOException {
-        return get("https://github.com/" + REPO + "/releases/download/v1." + version + "/Lumbre.apk");
+        return web.get("https://github.com/" + REPO + "/releases/download/v1." + version + "/Lumbre.apk");
     }
 
     static byte[] get(String url) throws IOException {
@@ -112,13 +113,19 @@ final class Update {
         }
     }
 
-    /** The version running here, named by its exact bytes. */
     @SuppressWarnings("deprecation")
+    static int version(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException e) {
+            return 0;
+        }
+    }
+
+    /** The version running here, named by its exact bytes. */
     static Approval installed(Context c) throws IOException {
         try (InputStream in = new FileInputStream(new File(c.getApplicationInfo().sourceDir))) {
-            return new Approval(c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode, hash(read(in)));
-        } catch (PackageManager.NameNotFoundException e) {
-            throw new IOException(e);
+            return new Approval(version(c), hash(read(in)));
         }
     }
 

@@ -78,13 +78,13 @@
     <string name="ch_on">Lumbre está encendida</string>
     <string name="ch_air">Alguien habla</string>
     <string name="up_now">Actualizar a la 1.%1$d</string>
-    <string name="up_news">Hay una versión nueva aprobada. Ábrela en Más</string>
+    <string name="up_news">Hay una versión nueva. Toca para actualizar</string>
     <string name="up_wait">Un momento…</string>
     <string name="up_failed">No se ha podido hacer. No ha cambiado nada</string>
     <string name="up_allow">Permite que Lumbre instale sus actualizaciones y vuelve aquí</string>
     <string name="up_wrong">Alto: el archivo de GitHub no es el aprobado. No se ha instalado nada. Avisa a un admin.</string>
     <string name="ch_guard">Cambios en el código</string>
-    <string name="guard">Vigilar actualizaciones</string>
+    <string name="guard">Actualizar la tribu</string>
     <string name="guard_change">Ha cambiado el código de Lumbre</string>
     <string name="guard_strange">Cuidado: un cambio desconocido</string>
     <string name="guard_ask">¿Lo pediste tú? Si no, no instales nada.</string>
@@ -94,10 +94,10 @@
     <string name="guard_latest">En GitHub: 1.%1$d</string>
     <string name="guard_close">Cerrar</string>
     <string name="guard_ours">Es nuestro</string>
-    <string name="guard_try">Probar aquí</string>
-    <string name="guard_approve">Aprobar para la familia</string>
-    <string name="guard_done">Aprobada. Avisaré a cada móvil</string>
-    <string name="guard_code">Compara este código con el que te dieron fuera de GitHub. Si no coincide, cancela. Tu móvil la prueba primero; la familia espera a que la apruebes.</string>
+    <string name="guard_try">Primero en este móvil</string>
+    <string name="guard_approve">Enviar a la tribu</string>
+    <string name="guard_done">Hecho. Cada móvil se la ofrecerá a su dueño</string>
+    <string name="guard_code">Este es el código de la versión nueva. Si te dieron uno fuera de GitHub, compáralos, y cancela si no coinciden. Tu móvil la prueba primero. Cuando vuelvas a abrir Lumbre, podrás enviarla a la tribu.</string>
     <string name="hello">Los tuyos, a tu alcance</string>
     <string name="hello_more">Voz, mensajes y fotos. En privado, con o sin internet.</string>
     <string name="who">¿Quién eres?</string>
@@ -251,4 +251,7 @@
     <string name="climb_left">%1$s de %2$s km, quedan %3$d m de subida</string>
     <string name="strip_off">Quitar el perfil</string>
     <string name="strip_on">Ver el perfil sobre la conversación</string>
+    <string name="up_ready">Un admin de tu tribu ya la ha probado. Tarda un momento y no se pierde nada.</string>
+    <string name="up_yes">Actualizar</string>
+    <string name="guard_unknown">una anterior</string>
 </resources>
