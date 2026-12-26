@@ -35,6 +35,11 @@ final class MapView extends View {
         this.still = still;
         tiles = Tiles.of(c);
         d = getResources().getDisplayMetrics().density;
+        if (java.util.Locale.getDefault().getCountry().equals("CH")) {
+            x = Globe.x(8.2);
+            y = Globe.y(46.8);
+            zoom = 7;
+        }
         pinch = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
             public boolean onScale(ScaleGestureDetector g) {
@@ -207,7 +212,7 @@ final class MapView extends View {
         label(c, bar >= 1000 ? Math.round(bar / 1000) + " km" : Math.round(bar) + " m", 10 * d, h - 14 * d);
         paint.setStrokeWidth(2 * d);
         c.drawLine(10 * d, h - 9 * d, (float) (10 * d + bar * metre), h - 9 * d, paint);
-        String by = "\u00a9 IGN, CC BY 4.0";
+        String by = Globe.swiss(Globe.lat(y), Globe.lon(x)) ? "\u00a9 swisstopo" : "\u00a9 IGN, CC BY 4.0";
         paint.setTextSize(9 * d);
         label(c, by, w - paint.measureText(by) - 8 * d, h - 8 * d);
         c.restore();

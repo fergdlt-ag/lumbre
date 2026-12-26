@@ -260,4 +260,11 @@
     <string name="share_sure">Nadie verá ya dónde estás. La salida y su camino se borran de este móvil y de los suyos; un móvil sin cobertura lo hará cuando se conecte.\n\nNadie será avisado si te retrasas. Si ya has vuelto, elige «Ya he vuelto».</string>
     <string name="names_off">Los nombres de sitios necesitan cobertura. Puedes tocar el mapa</string>
     <string name="names_none">Ningún sitio se llama así. Puedes tocar el mapa</string>
+    <string name="is_out">%1$s está de salida</string>
+    <string name="warnless">Este móvil no puede avisarte si no vuelve a tiempo: las notificaciones de Lumbre están apagadas.</string>
+    <string name="warn_on">Encenderlas</string>
+    <string name="guard_nobody">Aún no se puede avisar a nadie: ningún móvil ha contestado</string>
+    <string name="guard_can">Recibirá el aviso: %1$s</string>
+    <string name="guard_cannot">Tiene las notificaciones apagadas: %1$s</string>
+    <string name="guard_wait">Aún no ha contestado: %1$s</string>
 </resources>
