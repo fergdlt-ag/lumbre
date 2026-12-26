@@ -268,6 +268,7 @@ public final class DeviceTest extends Instrumentation {
             until("Luna has it", () -> luna.h.tasks.of(0).size() == 1 && luna.h.tasks.of(0).get(0).text().equals("comprar pan"));
             luna.h.tasks.write(luna.h.tasks.of(0).get(0), Task.WHO, Task.number(radio().hearth.me));
             sees(R.string.me);
+            shot("tasks");
             click("comprar pan");
             until("ticked for everybody", () -> luna.h.tasks.of(0).get(0).done());
             click(R.string.calendar);
@@ -277,6 +278,7 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.free_day);
             type(R.string.new_task, "dentista");
             click(R.string.add);
+            shot("calendar");
             until("with its day", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("dentista") && Task.number(t.day()).length == 4));
             back();
             sees(R.string.write);
@@ -297,11 +299,13 @@ public final class DeviceTest extends Instrumentation {
             type(R.string.new_cost, "cena");
             click(R.string.add);
             type(R.string.price, "30.00");
+            shot("edit");
             click(android.R.string.ok);
             until("everybody knows", () -> ben.h.tasks.accounts(0).size() == 1);
             int people = radio().hearth.others().size() + 1;
             check(ben.h.tasks.accounts(0).get(0).balances.get(ben.h.me) == -30_00 / people, "Ben owes his part");
             sees(R.string.to_settle);
+            shot("costs");
             Tasks.Account all = ben.h.tasks.accounts(0).get(0);
             for (Costs.Payment p : all.payments) if (p.from != ben.h.me) luna.h.tasks.write(new Task(p.from, all.family, all.list), Task.PAID, Task.paid(p.from, p.to, p.cents));
             until("Luna has paid", () -> radio().hearth.tasks.accounts(0).get(0).payments.size() == 1);
@@ -318,6 +322,7 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.purse_keeper);
             click("Luna");
             click(R.string.count_one);
+            shot("purse");
             until("they pay together", () -> Tasks.purses(ben.h.tasks.of(0), all.list).size() == 1);
             back();
             sees(R.string.more);
@@ -1020,6 +1025,7 @@ public final class DeviceTest extends Instrumentation {
             until("somebody speaks there", () -> radio().air() != null && radio().air().camp == radio().camps.get(1));
             check(radio().speaking == null, "but we only hear the one where we are");
             leo.h.over(voice, 1, Keys.random(16));
+            shot("row");
             leo.h.write("para ti", Collections.singleton(radio().camps.get(1).hearth.me));
             sees("Leo. " + app.getString(R.string.unread_badge, 1));
             clickStart("Leo");
@@ -1034,6 +1040,7 @@ public final class DeviceTest extends Instrumentation {
             sees(app.getString(R.string.hear_many, "Casa, Fútbol"));
             runOnMainSync(() -> radio().listen(false));
             click(R.string.tribe_map);
+            shot("map");
             sees(R.string.talk_count);
             clickStart("Casa");
             until("from the map into one", () -> radio().here.id == 0 && find(root(), app.getString(R.string.hold_tribe, "Casa"), 0) != null);
@@ -1612,6 +1619,16 @@ public final class DeviceTest extends Instrumentation {
     private static boolean press(AccessibilityNodeInfo n, int action) {
         for (; n != null; n = n.getParent()) if (action == AccessibilityNodeInfo.ACTION_CLICK ? n.isClickable() : n.isLongClickable()) return n.performAction(action);
         return false;
+    }
+
+    private void shot(String name) throws Exception {
+        Thread.sleep(1200);
+        Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        b = Bitmap.createScaledBitmap(b, 360, 360 * b.getHeight() / b.getWidth(), true);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 70, o);
+        String t = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+        for (int i = 0; i < t.length(); i += 900) say("SHOT " + name + " " + t.substring(i, Math.min(t.length(), i + 900)));
     }
 
     private void click(int text) throws Exception {
