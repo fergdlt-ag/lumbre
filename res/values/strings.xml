@@ -268,4 +268,23 @@
     <string name="guard_can">Would be warned: %1$s</string>
     <string name="guard_cannot">Notifications are off: %1$s</string>
     <string name="guard_wait">No answer yet: %1$s</string>
+    <string name="my_tribe">My tribe</string>
+    <string name="add_tribe">Another tribe</string>
+    <string name="add_help">Each tribe is separate, with its own people, messages and keys. In one of them nobody is told about the others.</string>
+    <string name="tribe_name">Name of this tribe</string>
+    <string name="tribe_first">And the one you already have?</string>
+    <string name="this_tribe">This tribe</string>
+    <string name="ears_when">When I hear it</string>
+    <string name="ears_title">When do you want to hear %1$s?</string>
+    <string name="ears_here">While I am here</string>
+    <string name="ears_always">Always</string>
+    <string name="ears_rest">At rest: only a notice</string>
+    <string name="hear_only">You hear only %1$s</string>
+    <string name="hear_many">You hear %1$s</string>
+    <string name="hold_tribe">Hold to talk to %1$s</string>
+    <string name="speaks_there">%1$s is speaking. Tap that tribe to listen</string>
+    <string name="pin">Keep it first</string>
+    <string name="unpin">No longer first</string>
+    <string name="leave_one">This phone forgets %1$s and its conversations. Your other tribes stay as they are. An admin can give you your place back with a QR.</string>
+    <string name="same_tribe">You are already in this tribe on this phone. That QR is for somebody else.</string>
 </resources>

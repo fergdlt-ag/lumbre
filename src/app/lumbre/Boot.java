@@ -20,6 +20,6 @@ public final class Boot extends BroadcastReceiver {
             return;
         }
         // Goes back to waiting quietly, unless the person had switched Lumbre off.
-        if (Vault.load(c) != null && !Vault.prefs(c).getBoolean("off", false)) Radio.start(c);
+        if (Vault.any(c) && !Vault.prefs(c).getBoolean("off", false)) Radio.start(c);
     }
 }

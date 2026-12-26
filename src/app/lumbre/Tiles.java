@@ -51,7 +51,7 @@ final class Tiles {
     }
 
     static synchronized Tiles of(Context c) {
-        if (only == null) only = new Tiles(Vault.disk(c));
+        if (only == null) only = new Tiles(Vault.disk(c, Vault.MAPS));
         return only;
     }
 

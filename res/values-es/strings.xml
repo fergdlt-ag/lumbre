@@ -267,4 +267,23 @@
     <string name="guard_can">Recibirá el aviso: %1$s</string>
     <string name="guard_cannot">Tiene las notificaciones apagadas: %1$s</string>
     <string name="guard_wait">Aún no ha contestado: %1$s</string>
+    <string name="my_tribe">Mi tribu</string>
+    <string name="add_tribe">Otra tribu</string>
+    <string name="add_help">Cada tribu va aparte, con su gente, sus mensajes y sus llaves. En una no se le cuenta a nadie que estás en otras.</string>
+    <string name="tribe_name">Nombre de esta tribu</string>
+    <string name="tribe_first">¿Y la que ya tienes?</string>
+    <string name="this_tribe">Esta tribu</string>
+    <string name="ears_when">Cuándo la oigo</string>
+    <string name="ears_title">¿Cuándo quieres oír %1$s?</string>
+    <string name="ears_here">Mientras estoy aquí</string>
+    <string name="ears_always">Siempre</string>
+    <string name="ears_rest">En reposo: solo un aviso</string>
+    <string name="hear_only">Oyes solo %1$s</string>
+    <string name="hear_many">Oyes %1$s</string>
+    <string name="hold_tribe">Mantén para hablar a %1$s</string>
+    <string name="speaks_there">%1$s está hablando. Toca esa tribu para oírlo</string>
+    <string name="pin">Ponerla la primera</string>
+    <string name="unpin">Quitarla del principio</string>
+    <string name="leave_one">Este móvil olvidará %1$s y sus conversaciones. Tus otras tribus siguen igual. Un admin puede devolverte tu sitio con un QR.</string>
+    <string name="same_tribe">Ya estás en esta tribu con este móvil. Ese QR es para otra persona.</string>
 </resources>

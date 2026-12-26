@@ -52,6 +52,7 @@ A new feature starts with a new line here.
 | `survives-update` | Nothing is lost in an update |
 | `sealed-files` | No file on the phone can be read |
 | `switch-off` | Switch off, and on again |
+| `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |
 | `scan-photo` | A photo of the QR, taken with any camera, does as well; one without a QR says so |

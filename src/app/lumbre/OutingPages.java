@@ -62,7 +62,9 @@ final class OutingPages {
     void outing() {
         Radio r = Radio.on;
         if (r == null || r.hearth.me == 0) return;
-        Item now = r.hearth.outings.outing();
+        Camp out = r.out(); // one at a time, in whatever tribe
+        if (out != null) r.go(out);
+        Item now = out == null ? null : out.hearth.outings.outing();
         if (now != null) {
             map(now);
             return;
@@ -434,7 +436,7 @@ final class OutingPages {
     private LinearLayout sharing; // over every screen, while somebody sees where we are
 
     void drawSharing() {
-        String who = Radio.on == null || Radio.on.hearth.me == 0 ? null : Radio.on.watchers();
+        String who = Radio.on == null ? null : Radio.on.watchers();
         if (sharing == null && who == null) return;
         if (sharing == null) {
             LinearLayout bar = sharing = new LinearLayout(a);
@@ -462,7 +464,9 @@ final class OutingPages {
             Button stop = a.button(R.string.share_off, true, v -> new AlertDialog.Builder(a).setTitle(R.string.share_off).setMessage(R.string.share_sure)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setNeutralButton(R.string.im_back, (d, w) -> {
-                        Item i = Radio.on == null ? null : Radio.on.hearth.outings.outing();
+                        Camp c = Radio.on == null ? null : Radio.on.out();
+                        if (c != null) Radio.on.go(c);
+                        Item i = c == null ? null : c.hearth.outings.outing();
                         if (i != null) Radio.on.back(i, true);
                     })
                     .setPositiveButton(R.string.share_yes, (d, w) -> {

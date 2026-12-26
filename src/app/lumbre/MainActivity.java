@@ -62,7 +62,10 @@ public final class MainActivity extends Activity {
     private int along;                        // how far that row was moved
     private EditText write;
     private Runnable swap = () -> { };        // microphone or "send", whichever makes sense now
-    private final Map<Long, String> drafts = new java.util.HashMap<>(); // begun and not sent, one for each conversation
+    private int camp; // the tribe of the open conversation
+    private int pendingCamp = -1;
+    final TribePages tribes = new TribePages(this);
+    private final Map<String, String> drafts = new java.util.HashMap<>(); // begun and not sent, one for each conversation
     private LinearLayout chat;
     private ScrollView chatScroll;
     private String drawn = "";
@@ -85,7 +88,7 @@ public final class MainActivity extends Activity {
         animal = prefs.getInt("animal", 0);
         if (b == null) film().delete();
         if (b != null && b.getIntArray("chosen") != null) for (int p : b.getIntArray("chosen")) chosen.add(p);
-        if (Vault.load(this) == null) welcome();
+        if (!Vault.any(this)) welcome();
         else {
             home();
             if (b != null) {
@@ -93,7 +96,7 @@ public final class MainActivity extends Activity {
                 if (b.containsKey("pending")) pendingChat = b.getLong("pending");
             } else {
                 String action = getIntent().getAction();
-                if (!prefs.getBoolean("off", false) && (action == null || Intent.ACTION_MAIN.equals(action) || "open".equals(action)))
+                if (!prefs.getBoolean("off", false) && (action == null || Intent.ACTION_MAIN.equals(action) || "open".equals(action)) && Vault.camps(this).size() < 2) // with several, the fire: there they all are
                     pendingChat = 0L;
                 obey(getIntent());
             }
@@ -123,8 +126,12 @@ public final class MainActivity extends Activity {
     /** Follows the notification that was tapped. */
     private void obey(Intent i) {
         String a = String.valueOf(i.getAction());
-        if (Vault.load(this) == null || !pass(this).equals(i.getStringExtra("pass"))) return;
-        if (a.startsWith("notes ")) {
+        if (!Vault.any(this) || !pass(this).equals(i.getStringExtra("pass"))) return;
+        int at = a.indexOf('@');
+        pendingCamp = at < 0 ? -1 : Integer.parseInt(a.substring(at + 1));
+        if (at >= 0) a = a.substring(0, at);
+        if (a.equals("open")) refresh();
+        else if (a.startsWith("notes ")) {
             pendingChat = Long.parseLong(a.substring(6));
             restoreChat = false;
             refresh();
@@ -133,7 +140,7 @@ public final class MainActivity extends Activity {
         else if (a.equals("update")) {
             Approval ready = pending();
             if (ready != null) update(ready);
-        } else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
+        } else if (a.equals("listen") && Radio.on != null) Radio.on.listen(pendingCamp < 0 ? Radio.on.here : Radio.on.camp(pendingCamp));
         else if (a.equals("reach") && Radio.on != null) {
             if (Radio.on.mode() == Reach.ASK) offer();
             else reach(Radio.on.mode());
@@ -151,7 +158,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         Radio.screen = true;
         Radio.watcher = this::refresh;
-        if (Vault.load(this) != null) {
+        if (Vault.any(this)) {
             if (Radio.on == null) Radio.start(this); // at rest: it stays silent until you choose to listen
             else Radio.on.visible(true);
         }
@@ -174,8 +181,7 @@ public final class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (scan != null) welcome();
-        else if (naming) welcome();
+        if (scan != null || naming) begin();
         else if (viewing) {
             film().delete();
             returnFromMedia();
@@ -192,6 +198,11 @@ public final class MainActivity extends Activity {
     private void returnFromMedia() {
         if (returnChat && Radio.on != null) messages(chosen);
         else home();
+    }
+
+    private void begin() {
+        if (Vault.any(this)) home();
+        else welcome();
     }
 
     View backArrow() {
@@ -217,12 +228,14 @@ public final class MainActivity extends Activity {
 
     void leaveAll() {
         backdrop = null;
-        if (write != null) drafts.put(circle, write.getText().toString());
+        if (write != null) drafts.put(place(), write.getText().toString());
         write = null;
         swap = () -> { };
         hears = says = note = null;
         faces = null;
         outings.leave();
+        tribes.leave();
+        ended = null;
         around = "";
         closeScan();
         if (camera != null) camera.close();
@@ -253,35 +266,29 @@ public final class MainActivity extends Activity {
         page.addView(words(R.string.app_name, 40, true));
         page.addView(words(R.string.hello, 21, false), wide(4));
         page.addView(words(R.string.hello_more, 16, false), wide(10));
-        page.addView(button(R.string.join, true, v -> {
-            if (allowed(Manifest.permission.CAMERA)) scanner();
-            else requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
-        }), wide(40));
+        page.addView(button(R.string.join, true, v -> scan()), wide(40));
         page.addView(button(R.string.light, false, v -> who(null)), wide(12));
     }
 
+    void scan() {
+        if (allowed(Manifest.permission.CAMERA)) scanner();
+        else requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
+    }
+
     /** A name and an animal, and in. With a QR we join a family, without one we start it. */
-    private void who(Keys invitation) {
+    void who(Keys invitation) {
         leaveAll();
         naming = true;
         LinearLayout page = page();
+        if (Vault.any(this)) page.addView(backArrow());
         page.addView(words(R.string.who, 30, true));
         page.addView(words(R.string.pick, 17, false), wide(4));
         page.addView(animals(), centered());
         EditText name = field(getString(R.string.your_name), prefs.getString("name", ""));
         page.addView(name, wide(8));
+        EditText[] names = tribes.names(page);
         page.addView(button(R.string.enter, true, v -> {
-            if (!introduce(name)) return;
-            Vault.sweep(this);
-            if (invitation != null) {
-                enter(invitation);
-                return;
-            }
-            Disk disk = Vault.disk(this);
-            Peers mine = new Peers(disk.load("peers")); // whoever lights the fire is its first admin
-            byte[] fresh = mine.changes();
-            if (fresh != null) disk.save("peers", fresh);
-            enter(Keys.create(relay, Keys.today(), mine.me));
+            if (tribes.named(names) && introduce(name)) enter(invitation, names);
         }), wide(16));
         if (invitation == null) page.addView(button(R.string.own_relay, false, v -> askRelay()), wide(12));
     }
@@ -363,8 +370,8 @@ public final class MainActivity extends Activity {
                 }).show();
     }
 
-    private void enter(Keys k) {
-        Vault.save(this, k);
+    private void enter(Keys invitation, EditText[] names) {
+        tribes.enter(invitation, relay, names);
         home();
         Radio.start(this);
         if (Build.VERSION.SDK_INT >= 33)
@@ -374,7 +381,7 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- 2. the fire
 
-    private void home() {
+    void home() {
         leaveAll();
         fire = new FireView(this);
         fire.foot = dp(196);
@@ -396,7 +403,7 @@ public final class MainActivity extends Activity {
         first = button(R.string.invite, true, v -> { // only there while we are alone or at the door
             Radio r = Radio.on;
             if (r == null) return;
-            if (r.hearth.me == 0) startOver();
+            if (r.hearth.me == 0) tribes.drop(r.here);
             else invite(0);
         });
         first.setVisibility(View.GONE);
@@ -412,6 +419,7 @@ public final class MainActivity extends Activity {
         more.onChange = x -> more();
         root.addView(more, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP | Gravity.RIGHT));
         below(more, -8);
+        tribes.row(root, fire);
         show(root, foot);
         refresh();
     }
@@ -449,7 +457,8 @@ public final class MainActivity extends Activity {
         speaker = new RoundButton(this, RoundButton.EARS);
         speaker.onChange = yes -> {
             if (Radio.on == null) Radio.start(this);
-            else Radio.on.listen(yes);
+            else if (yes) Radio.on.listen(Radio.on.here);
+            else Radio.on.listen(false);
         };
         mic = microphone();
         RoundButton letters = new RoundButton(this, RoundButton.CHAT);
@@ -502,14 +511,19 @@ public final class MainActivity extends Activity {
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
             R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
-            R.string.later, "⏰"};
+            R.string.later, "⏰", R.string.add_tribe, "🔥", R.string.this_tribe, "⛺", R.string.ears_when, "👂", R.string.pin, "📌", R.string.unpin, "📌", R.string.tribe_name, "✏\uFE0F",
+            R.string.join, "🔳", R.string.light, "🔥"};
 
     private String icon(String name) {
         for (int i = 0; i < ICONS.length; i += 2) if (name.startsWith(getString((Integer) ICONS[i]).split("%")[0])) return (String) ICONS[i + 1];
         return "👤";
     }
 
-    private void menu(int title, Map<String, Runnable> items) {
+    void menu(int title, Map<String, Runnable> items) {
+        menu(title == 0 ? null : getString(title), items);
+    }
+
+    void menu(String title, Map<String, Runnable> items) {
         String[] names = items.keySet().toArray(new String[0]);
         android.widget.ArrayAdapter<String> rows = new android.widget.ArrayAdapter<String>(this, 0, names) {
             @Override
@@ -535,7 +549,7 @@ public final class MainActivity extends Activity {
             }
         };
         AlertDialog.Builder d = new AlertDialog.Builder(this).setAdapter(rows, (x, i) -> items.get(names[i]).run());
-        if (title != 0) d.setTitle(title);
+        if (title != null) d.setTitle(title);
         d.show();
     }
 
@@ -545,9 +559,9 @@ public final class MainActivity extends Activity {
     }
 
     /** Forgets everything on this phone, and begins again. */
-    private void startOver() {
+    void startOver() {
         if (Radio.on != null) {
-            Radio.on.hearth.forgotten = true;
+            for (Camp c : Radio.on.camps) c.hearth.forgotten = true;
             Radio.on.stop();
         }
         Vault.clear(this);
@@ -557,12 +571,26 @@ public final class MainActivity extends Activity {
     /** Paints what the radio knows. Called whenever anything changes. */
     private void refresh() {
         Radio r = Radio.on;
+        if (r != null && pendingCamp >= 0) {
+            Camp to = r.camp(pendingCamp);
+            pendingCamp = -1;
+            if (to != null && to != r.here) {
+                r.go(to);
+                home();
+                return;
+            }
+        }
+        if (r != null && TribePages.many() && fire != null && !tribes.shown()) { // the second one has come
+            home();
+            return;
+        }
         Hearth h = r == null ? null : r.hearth;
         if (h != null && h.closed) {
             over(r);
             return;
         }
         outings.refresh();
+        tribes.refresh();
         if (h != null && (pendingChat != null || restoreChat)) {
             Long target = pendingChat;
             pendingChat = null;
@@ -582,25 +610,26 @@ public final class MainActivity extends Activity {
             return;
         }
         if (speaker != null) {
-            boolean ears = r != null && r.listening;
+            boolean ears = r != null && r.listening && r.here.audible();
             speaker.show(ears, getString(ears ? R.string.rest : R.string.listen));
-            hears.setText(ears ? R.string.listening : R.string.resting);
+            hears.setText(TribePages.many() ? tribes.hears() : getString(ears ? R.string.listening : R.string.resting));
         }
         if (mic != null) {
             boolean talk = r != null && r.recording;
-            String to = chosen.isEmpty() ? getString(R.string.hold) : getString(R.string.hold_to, names(chosen));
+            String to = chosen.isEmpty() ? TribePages.many() ? getString(R.string.hold_tribe, r.here.name()) : getString(R.string.hold) : getString(R.string.hold_to, names(chosen));
             mic.show(talk, talk ? getString(R.string.talking) : to);
             swap.run();
-            Item now = r == null || r.speaking == null ? null : r.speaking.item;
-            says.setText(talk ? getString(R.string.release) : chat != null && now != null && now.author != h.me
-                    ? getString(now.family ? R.string.speaks : R.string.speaks_private, r.called(now.author)) : to);
+            Ear voice = r == null ? null : r.speaking;
+            Item now = voice == null || r.ours(voice) ? null : voice.item;
+            says.setText(talk ? getString(R.string.release) : chat != null && now != null
+                    ? getString(now.family ? R.string.speaks : R.string.speaks_private, r.called(voice)) : to);
         }
         if (chat != null) {
             if (h == null || h.me == 0 || h.others().isEmpty() || chosen.stream().anyMatch(id -> h.tribe.get(id) == null || h.tribe.get(id).gone)) {
                 home();
                 return;
             }
-            backdrop.listening = r.listening;
+            backdrop.listening = r.listening && r.here.audible();
             backdrop.invalidate();
             drawChat();
             drawFaces(h);
@@ -636,13 +665,14 @@ public final class MainActivity extends Activity {
             String code = h.lockedOut() ? null : h.doorCode();
             if (code != null) detail = getString(R.string.entering_code, code);
         } else {
-            sign(seat(h.me, h.name, h.animal, true, false), new int[2], r.listening, (r.blueCount() > 0 ? Roads.BLUE : 0) | (r.near() ? Roads.WIFI : 0) | (r.linked ? Roads.NET : 0));
+            sign(seat(h.me, h.name, h.animal, true, false), new int[2], r.listening && r.here.audible(), (r.blueCount() > 0 ? Roads.BLUE : 0) | (r.near() ? Roads.WIFI : 0) | (r.linked ? Roads.NET : 0));
             List<Tribe.Person> others = h.others();
             Set<Integer> here = new TreeSet<>();
             for (Tribe.Person p : others) here.add(p.id);
             chosen.retainAll(here);
             Ear now = r.speaking != null ? r.speaking : r.air != null && r.air.live() ? r.air : null;
-            int who = now == null || now.item.author == h.me ? 0 : now.item.author;
+            boolean elsewhere = now != null && now.camp != null && now.camp != r.here;
+            int who = now == null || elsewhere || r.ours(now) ? 0 : now.item.author;
             for (Tribe.Person p : others) {
                 boolean awake = p.awake(r.now());
                 FireView.Seat s = seat(p.id, r.called(p.id), p.animal, awake, p.id == who);
@@ -655,19 +685,20 @@ public final class MainActivity extends Activity {
             badge.show(alone ? 0 : fresh);
             title = r.recording ? getString(R.string.talking) : who != 0 ? getString(now.item.family ? R.string.speaks : R.string.speaks_private, r.called(who))
                     : !chosen.isEmpty() ? getString(R.string.only_for, names(chosen))
-                    : getString(alone ? R.string.alone : R.string.hello);
+                    : alone ? getString(R.string.alone) : TribePages.many() ? r.here.name() : getString(R.string.hello);
             detail = getString(r.recording ? R.string.release : alone ? R.string.alone_help : missed ? R.string.tap_speaker
                     : !r.linked ? r.near() ? R.string.near : R.string.unlinked : h.returning() ? R.string.coming_back
                     : !chosen.isEmpty() ? R.string.only_help : R.string.tap_face);
             if (!unproven(chosen).isEmpty()) detail = getString(R.string.held_note, names(unproven(chosen)));
             else if (!r.recording && !missed && chosen.size() == 1) detail = heard(h.tribe.get(chosen.iterator().next()));
             if (!r.recording && !missed && Math.abs(r.now() - Keys.wrongClock) < 15 * 60_000) detail = getString(R.string.wrong_clock);
+            if (elsewhere && !r.recording && !r.ours(now)) detail = getString(r.speaking == now ? now.item.family ? R.string.speaks : R.string.speaks_private : R.string.speaks_there, r.called(now));
             int close = r.blueCount();
             if (!r.recording && !missed && !r.linked && close > 0) detail = getString(R.string.blue_only, close);
             else if (!r.recording && !missed && !alone && !r.linked && r.blueOn()) detail = getString(R.string.blue_looking);
         }
         fire.talking = r != null && r.recording;
-        fire.listening = r != null && r.listening;
+        fire.listening = r != null && r.listening && r.here.audible();
         more.show(pending() != null, getString(R.string.more));
         int lost = h == null ? 0 : h.missing();
         warning.setVisibility(lost > 0 ? View.VISIBLE : View.GONE);
@@ -688,14 +719,23 @@ public final class MainActivity extends Activity {
     }
 
     /** This phone no longer speaks for anybody. */
+    private Hearth ended; // the one that this screen says goodbye to
+
     private void over(Radio r) {
         Tribe.Person p = r.hearth.tribe.get(r.hearth.me);
-        r.stop();
+        if (ended == r.hearth) return;
+        if (!TribePages.many()) r.stop();
         leaveAll();
+        ended = r.hearth;
         LinearLayout page = page();
+        if (TribePages.many()) {
+            TextView name = words(R.string.my_tribe, 28, true);
+            name.setText(r.here.name());
+            page.addView(name);
+        }
         page.addView(words(p != null && p.gone ? R.string.expelled : R.string.replaced, 22, true), wide(80));
         page.addView(words(R.string.over_help, 17, false), wide(16));
-        page.addView(button(R.string.over_clear, true, v -> startOver()), wide(32));
+        page.addView(button(TribePages.many() ? R.string.leave : R.string.over_clear, true, v -> tribes.drop(Radio.on == null ? null : Radio.on.here)), wide(32));
     }
 
     private AlertDialog knocked; // the question about somebody who has scanned our QR
@@ -1055,6 +1095,8 @@ public final class MainActivity extends Activity {
         });
         if (h != null && h.admin()) items.put(getString(R.string.invite), () -> invite(0));
         if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
+        if (h != null && TribePages.many()) items.put(getString(R.string.this_tribe), () -> tribes.settings(r.here));
+        if (h != null) items.put(getString(R.string.add_tribe), tribes::add);
         items.put(getString(R.string.reach), this::reachMenu);
         if (h != null) items.put(getString(R.string.rename), this::rename);
         items.put(getString(R.string.loud), this::loud);
@@ -1065,7 +1107,7 @@ public final class MainActivity extends Activity {
             if (Radio.on != null) Radio.on.stop();
             finish();
         });
-        items.put(getString(R.string.leave), () -> new AlertDialog.Builder(this).setMessage(R.string.leave_sure)
+        if (!TribePages.many()) items.put(getString(R.string.leave), () -> new AlertDialog.Builder(this).setMessage(R.string.leave_sure)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave, (x, y) -> startOver()).show());
         menu(0, items);
     }
@@ -1074,7 +1116,11 @@ public final class MainActivity extends Activity {
 
     /** The approved version, if it is newer than ours. */
     private Approval pending() {
-        Approval a = Radio.on == null ? null : Radio.on.hearth.approved();
+        Approval a = null; // from an admin of any of our tribes
+        if (Radio.on != null) for (Camp c : Radio.on.camps) {
+            Approval b = c.hearth.approved();
+            if (b != null && (a == null || b.version > a.version)) a = b;
+        }
         return a != null && a.version > Update.version(this) ? a : null;
     }
 
@@ -1163,7 +1209,7 @@ public final class MainActivity extends Activity {
                 if (!same) tell(R.string.up_wrong);
                 else if (Radio.on != null) {
                     prefs.edit().putString("trusted", newest).apply();
-                    Radio.on.hearth.approve(mine);
+                    for (Camp c : Radio.on.camps) if (c.hearth.admin()) c.hearth.approve(mine);
                     toast(R.string.guard_done);
                 }
             };
@@ -1258,9 +1304,11 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
                     if (!introduce(f) || Radio.on == null) return;
-                    Radio.on.hearth.name = prefs.getString("name", "");
-                    Radio.on.hearth.animal = animal;
-                    Radio.on.later(Radio.on.hearth::hello, 0);
+                    for (Camp c : Radio.on.camps) {
+                        c.hearth.name = prefs.getString("name", "");
+                        c.hearth.animal = animal;
+                        Radio.on.later(c.hearth::hello, 0);
+                    }
                     refresh();
                 }).show();
         arrow.setOnClickListener(v -> dialog.cancel());
@@ -1272,6 +1320,7 @@ public final class MainActivity extends Activity {
         if (Radio.on == null) return;
         Set<Integer> people = new TreeSet<>(with);
         leaveAll();
+        camp = Radio.on.here.id;
         chosen.clear();
         chosen.addAll(people);
         circle = Radio.on.hearth.circle(people);
@@ -1340,7 +1389,7 @@ public final class MainActivity extends Activity {
             send.setVisibility(empty ? View.INVISIBLE : View.VISIBLE);
         };
         line.addTextChangedListener(watch(words -> swap.run()));
-        line.setText(drafts.getOrDefault(circle, ""));
+        line.setText(drafts.getOrDefault(place(), ""));
         swap.run();
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -1383,6 +1432,17 @@ public final class MainActivity extends Activity {
         };
     }
 
+    /** A private conversation in another tribe. */
+    void messages(Camp c, int person) {
+        if (Radio.on == null) return;
+        Radio.on.go(c);
+        if (Radio.on.here == c) messages(java.util.Collections.singleton(person));
+    }
+
+    private String place() {
+        return camp + " " + circle;
+    }
+
     /** Everything that is not words or voice. */
     private void plus() {
         Map<String, Runnable> items = new LinkedHashMap<>();
@@ -1401,7 +1461,7 @@ public final class MainActivity extends Activity {
     /** The conversations: everybody, each person, and the groups that somebody has begun. Always in the same order. */
     private void drawFaces(Hearth h) {
         Map<Set<Integer>, String> all = new LinkedHashMap<>();
-        all.put(new TreeSet<>(), getString(R.string.everybody));
+        all.put(new TreeSet<>(), TribePages.many() ? Radio.on.here.name() : getString(R.string.everybody));
         for (Tribe.Person p : h.others()) all.put(new TreeSet<>(java.util.Collections.singleton(p.id)), Radio.on.called(p.id));
         List<Set<Integer>> groups = new java.util.ArrayList<>();
         for (Item i : h.circles()) if (!i.family && partners(i).size() > 1 && all.keySet().stream().flatMap(Set::stream).collect(java.util.stream.Collectors.toSet()).containsAll(partners(i))) groups.add(partners(i));
@@ -1520,7 +1580,7 @@ public final class MainActivity extends Activity {
         if (code == 3 && Radio.on != null) Radio.on.openBlue(); // Bluetooth is on, or not
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
-        if (code == 2 && Vault.load(this) == null) away(() -> { // a photo of the invitation, taken with any camera
+        if (code == 2) away(() -> { // a photo of the invitation, taken with any camera
             byte[] raw = Pictures.invitation(Pictures.fromGallery(this, u));
             Keys k = Keys.fromBytes(raw);
             return k != null ? () -> scanned(k) : () -> tell(Keys.ours(raw) ? R.string.scan_old : R.string.scan_none);
@@ -1903,12 +1963,11 @@ public final class MainActivity extends Activity {
     /** The camera has read an invitation. */
     void scanned(Keys k) {
         getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-        if (!k.returning()) {
-            who(k);
-            return;
-        }
-        Vault.sweep(this);
-        enter(k);
+        if (TribePages.inside(k)) {
+            home();
+            tell(R.string.same_tribe);
+        } else if (!k.returning() || Vault.any(this)) who(k);
+        else enter(k, new EditText[2]);
     }
 
     private void closeScan() {

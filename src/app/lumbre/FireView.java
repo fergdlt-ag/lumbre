@@ -30,6 +30,7 @@ final class FireView extends View {
     final List<Seat> seats = new ArrayList<>();
     String title = "", detail = "";
     boolean talking, listening;
+    int head;                              // and by the tribes above
     int foot;                              // room taken by the controls below, in pixels
     Consumer<Long> onPick = id -> { };     // somebody was tapped
     Consumer<Long> onHold = id -> { };     // or held
@@ -64,7 +65,7 @@ final class FireView extends View {
     }
 
     private float unit() {
-        return Math.min(getWidth(), (getHeight() - foot) * .74f);
+        return Math.min(getWidth(), (getHeight() - foot - head) * .74f);
     }
 
     @Override
@@ -259,10 +260,11 @@ final class FireView extends View {
         text.setTextSize(u * .082f);
         float room = w - 124 * getResources().getDisplayMetrics().density; // the button in the corner needs its place
         while (text.measureText(title) > room && text.getTextSize() > u * .04f) text.setTextSize(text.getTextSize() * .94f);
-        c.drawText(cut(title, room), w / 2, h * .125f, text);
+        float line = head == 0 ? h * .125f : head + u * .09f;
+        c.drawText(cut(title, room), w / 2, line, text);
         text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         text.setTextSize(u * .042f);
-        c.drawText(cut(detail, w * .9f), w / 2, h * .125f + u * .08f, text);
+        c.drawText(cut(detail, w * .9f), w / 2, line + u * .08f, text);
     }
 
     private String cut(String s, float room) {

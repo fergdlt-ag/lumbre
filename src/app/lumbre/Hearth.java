@@ -1953,6 +1953,16 @@ final class Hearth {
         return story.waiting(author);
     }
 
+    /** What waits for everybody or a group, if it is shared. Or else what is only between two. */
+    synchronized int fresh(boolean shared) {
+        return story.fresh(shared);
+    }
+
+    /** What waits from one person, only for us. */
+    synchronized int fresh(int person) {
+        return story.fresh(circle(java.util.Collections.singleton(person)));
+    }
+
     synchronized int fresh(long circle) {
         return story.fresh(circle);
     }
