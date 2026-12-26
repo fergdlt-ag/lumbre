@@ -611,11 +611,11 @@ public final class DeviceTest extends Instrumentation {
             Item trip = ben.h.outings.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
             until("we know that Ben is out", () -> mine(trip.id) != null);
             away();
-            java.lang.reflect.Field f = Hearth.class.getDeclaredField("routes");
+            java.lang.reflect.Field f = Outings.class.getDeclaredField("routes");
             f.setAccessible(true);
             radio().hearth.outings.walk(mine(trip.id));
             synchronized (radio().hearth) {
-                ((Route) ((java.util.Map<?, ?>) f.get(radio().hearth)).get(trip.id)).due = System.currentTimeMillis() - Route.GRACE - 1000; // as if it were later
+                ((Route) ((java.util.Map<?, ?>) f.get(radio().hearth.outings)).get(trip.id)).due = System.currentTimeMillis() - Route.GRACE - 1000; // as if it were later
             }
             open();
             until("our own phone worries", () -> late().contains(app.getString(R.string.late, "Ben")));
