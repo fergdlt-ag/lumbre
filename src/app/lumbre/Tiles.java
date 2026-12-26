@@ -180,6 +180,19 @@ final class Tiles {
 
     /** They write "&lt;i&gt;Peak&lt;/i&gt; &lt;b&gt;Säntis&lt;/b&gt; (AI) - Schwende". */
     private static List<Place> swiss(String words) throws IOException, JSONException {
+        List<Place> out = asked(words);
+        for (Place p : out) if (plain(p.name).startsWith(plain(words))) return out;
+        String dots = words.toLowerCase(java.util.Locale.ROOT); // "santis" is Säntis, and "zurich" is Zürich
+        for (int i = 0; i < dots.length(); i++) {
+            int which = "aou".indexOf(dots.charAt(i));
+            if (which < 0) continue;
+            out.addAll(asked(dots.substring(0, i) + "äöü".charAt(which) + dots.substring(i + 1)));
+            break;
+        }
+        return out;
+    }
+
+    private static List<Place> asked(String words) throws IOException, JSONException {
         List<Place> out = new ArrayList<>();
         JSONArray all = new JSONObject(new String(web.get("https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&origins=gazetteer,gg25,zipcode&sr=4326&limit=40"
                 + "&searchText=" + URLEncoder.encode(words, "UTF-8")), "UTF-8")).getJSONArray("results");

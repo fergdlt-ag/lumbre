@@ -465,7 +465,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.plus);
             try { // only to know: the tests do not depend on somebody else's server
                 StringBuilder names = new StringBuilder();
-                for (Tiles.Place p : Tiles.find("santis", new int[]{47_370_000, 8_540_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
+                for (String peak : new String[]{"santis", "matterhorn"}) for (Tiles.Place p : Tiles.find(peak, new int[]{47_370_000, 8_540_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
                 names.append(Tiles.web.get(Tiles.address(14, 8622, 5754)).length).append("; ");
                 for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
                 say("the real names: " + names + "the real map: "
