@@ -259,6 +259,69 @@ public final class DeviceTest extends Instrumentation {
             until("both have it, and it is not for the family", () -> luna.latest(Item.TEXT).text.equals("a los dos") && !luna.latest(Item.TEXT).family
                     && ben.latest(Item.TEXT).text.equals("a los dos"));
         });
+        test("plans", () -> {
+            chat();
+            click(R.string.plans);
+            sees(R.string.no_tasks);
+            type(R.string.new_task, "comprar pan");
+            click(R.string.add);
+            until("Luna has it", () -> luna.h.tasks.of(0).size() == 1 && luna.h.tasks.of(0).get(0).text().equals("comprar pan"));
+            luna.h.tasks.write(luna.h.tasks.of(0).get(0), Task.WHO, Task.number(radio().hearth.me));
+            sees(R.string.me);
+            click("comprar pan");
+            until("ticked for everybody", () -> luna.h.tasks.of(0).get(0).done());
+            click(R.string.calendar);
+            sees(R.string.no_days);
+            String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG));
+            click(today);
+            sees(R.string.free_day);
+            type(R.string.new_task, "dentista");
+            click(R.string.add);
+            until("with its day", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("dentista") && Task.number(t.day()).length == 4));
+            back();
+            sees(R.string.write);
+            home();
+            until("the drawer is also at the fire", () -> find(root(), app.getString(R.string.plans), 1) != null);
+            away();
+            Task t = luna.h.tasks.add(Hearth.nobody());
+            luna.h.tasks.write(t, Task.TEXT, Tasks.text("regar"));
+            luna.h.tasks.write(t, Task.WHO, Task.number(radio().hearth.me));
+            until("a notification says what is ours", () -> notified(6).contains("regar"));
+            open();
+        });
+        test("shared-costs", () -> {
+            home();
+            clickStart(app.getString(R.string.plans));
+            click(R.string.costs);
+            sees(R.string.no_costs);
+            type(R.string.new_cost, "cena");
+            click(R.string.add);
+            type(R.string.price, "30.00");
+            click(android.R.string.ok);
+            until("everybody knows", () -> ben.h.tasks.accounts(0).size() == 1);
+            int people = radio().hearth.others().size() + 1;
+            check(ben.h.tasks.accounts(0).get(0).balances.get(ben.h.me) == -30_00 / people, "Ben owes his part");
+            sees(R.string.to_settle);
+            Tasks.Account all = ben.h.tasks.accounts(0).get(0);
+            for (Costs.Payment p : all.payments) if (p.from != ben.h.me) luna.h.tasks.write(new Task(p.from, all.family, all.list), Task.PAID, Task.paid(p.from, p.to, p.cents));
+            until("Luna has paid", () -> radio().hearth.tasks.accounts(0).get(0).payments.size() == 1);
+            click(R.string.is_paid);
+            sees(app.getString(R.string.paid_sure, "Ben", app.getString(R.string.me), Costs.show(30_00 / people)));
+            click(R.string.is_paid);
+            sees("\u2713  " + app.getString(R.string.even));
+            until("on every phone", () -> luna.h.tasks.accounts(0).get(0).payments.isEmpty() && ben.h.tasks.accounts(0).get(0).payments.isEmpty());
+            click(R.string.purse_new);
+            sees(R.string.purse_who);
+            click("Ben");
+            click("Luna");
+            click(android.R.string.ok);
+            sees(R.string.purse_keeper);
+            click("Luna");
+            click(R.string.count_one);
+            until("they pay together", () -> Tasks.purses(ben.h.tasks.of(0), all.list).size() == 1);
+            back();
+            sees(R.string.more);
+        });
         test("talk", () -> {
             home();
             View mic = viewOf(R.string.hold);
@@ -521,7 +584,7 @@ public final class DeviceTest extends Instrumentation {
             until("the whole way", () -> luna.h.outings.walk(trip).points.size() > 38);
             wait("Al monte", 2);
             until("the mountain is over the conversation", () -> find(root(), "of 5.0 km", 1) != null);
-            click("✕");
+            click(R.string.strip_off);
             until("until we put it away", () -> find(root(), "of 5.0 km", 1) == null);
             until("the map is in the bubble", () -> {
                 Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
@@ -970,6 +1033,22 @@ public final class DeviceTest extends Instrumentation {
             clickStart("Casa");
             sees(app.getString(R.string.hear_many, "Casa, Fútbol"));
             runOnMainSync(() -> radio().listen(false));
+            click(R.string.tribe_map);
+            sees(R.string.talk_count);
+            clickStart("Casa");
+            until("from the map into one", () -> radio().here.id == 0 && find(root(), app.getString(R.string.hold_tribe, "Casa"), 0) != null);
+            click(R.string.tribe_map);
+            click(R.string.talk_count);
+            click(R.string.talk_begin); // these phones have no lock
+            until("it counts from today", () -> find(root(), app.getString(R.string.talk_since, java.text.DateFormat.getDateInstance().format(new java.util.Date())), 0) != null);
+            runOnMainSync(() -> ((MainActivity) screen).sent());
+            check(Vault.prefs(app).getInt("talk.0", 0) == 1, "once here");
+            clickStart(app.getString(R.string.talk_since, "").trim());
+            click(R.string.talk_erase);
+            sees(R.string.talk_count);
+            check(Vault.prefs(app).getAll().keySet().stream().noneMatch(x -> x.startsWith("talk.")), "and nothing of it stays");
+            back();
+            sees(app.getString(R.string.hold_tribe, "Casa")); // a slow phone needs a moment
             Keys again = Keys.fromBytes(leo.h.invite(0).toBytes());
             runOnMainSync(() -> ((MainActivity) screen).scanned(again));
             sees(R.string.same_tribe);
@@ -991,6 +1070,30 @@ public final class DeviceTest extends Instrumentation {
             check(new File(app.getFilesDir(), "hearth.1").list().length == 0 && radio().hearth.others().size() > 0, "one is forgotten, and the other stays");
             sees(R.string.hold);
             leo.close();
+        });
+        test("trip", () -> {
+            home();
+            click(R.string.more);
+            click(R.string.add_tribe);
+            click(R.string.light_passing);
+            type(R.string.tribe_name, "Viaje");
+            click(R.string.own_relay);
+            type("host:port", AT);
+            click(android.R.string.ok);
+            click(R.string.enter);
+            until("a tribe for a trip", () -> radio().camps.size() == 2 && radio().hearth.passing && radio().hearth.admin());
+            Pal far = new Pal(dir("far"), "Mia", AT, invitation(null));
+            sees(app.getString(R.string.knock, "Mia"));
+            click(R.string.let_in);
+            until("she comes in from afar", 90, () -> far.h.me != 0 && far.h.passing);
+            check(!radio().camps.get(0).hearth.passing, "the family stays closed");
+            home();
+            click(R.string.more);
+            click(R.string.this_tribe);
+            click(R.string.leave);
+            click(R.string.leave);
+            until("over", () -> radio().camps.size() == 1);
+            far.close();
         });
     }
 
@@ -1440,7 +1543,7 @@ public final class DeviceTest extends Instrumentation {
 
     private static String text(AccessibilityNodeInfo n) {
         CharSequence t = n.getText(), d = n.getContentDescription();
-        return t != null && t.length() > 0 ? t.toString() : d != null ? d.toString() : "";
+        return d != null && d.length() > 0 ? d.toString() : t != null ? t.toString() : ""; // as it is read aloud
     }
 
     private static String words(AccessibilityNodeInfo n, StringBuilder s) {

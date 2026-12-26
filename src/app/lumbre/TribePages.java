@@ -25,6 +25,8 @@ final class TribePages {
     private FireView fire;
     private List<Integer> order = new ArrayList<>(); // as it was when the fire came to the screen: nothing moves under a finger
     private String drawn = "";
+    private boolean passing;   // the one that we are about to light is for a trip
+    private TribeMap map;
 
     TribePages(MainActivity a) {
         this.a = a;
@@ -32,6 +34,8 @@ final class TribePages {
 
     /** Another screen takes our place. */
     void leave() {
+        passing = false;
+        map = null;
         row = null;
         fire = null;
         drawn = "";
@@ -54,6 +58,7 @@ final class TribePages {
     void row(FrameLayout root, FireView fire) {
         if (!many()) return;
         this.fire = fire;
+        fire.onPinch = this::map;
         List<Camp> now = new ArrayList<>(all());
         now.sort((x, y) -> rank(x) - rank(y)); // the pinned ones, those with news, and the rest as they came
         order.clear();
@@ -79,8 +84,8 @@ final class TribePages {
 
     void refresh() {
         Radio r = Radio.on;
+        if (map != null && r != null) for (int i = 0; i < map.getChildCount(); i++) mark((Face) map.getChildAt(i), r);
         if (row == null || r == null) return;
-        Ear air = r.air();
         Map<Long, Object[]> alone = new TreeMap<>(); // who has something only for us, in a tribe that is not on the screen
         StringBuilder now = new StringBuilder();
         for (Camp c : r.camps) {
@@ -94,6 +99,7 @@ final class TribePages {
         if (!drawn.contentEquals(now)) {
             drawn = now.toString();
             row.removeAllViews();
+            row.addView(mark("\u26f0", R.string.tribe_map, v -> map()));
             for (int id : order) {
                 Camp c = r.camp(id);
                 if (c == null) continue;
@@ -112,25 +118,105 @@ final class TribePages {
                 f.setTag(new Object[]{c, p.id});
                 row.addView(f);
             }
-            TextView more = a.words(R.string.add_tribe, 30, false);
-            more.setText("+");
-            more.setGravity(Gravity.CENTER);
-            more.setContentDescription(a.getString(R.string.add_tribe));
-            more.setOnClickListener(v -> add());
-            row.addView(more, new LinearLayout.LayoutParams(a.dp(56), a.dp(66)));
+            row.addView(mark("+", R.string.add_tribe, v -> add()));
         }
         for (int i = 0; i < row.getChildCount(); i++) {
             Object tag = row.getChildAt(i).getTag();
             if (tag instanceof Camp) {
-                Camp c = (Camp) tag;
-                Face f = (Face) row.getChildAt(i);
-                f.show(c.hearth.fresh(true));
-                f.mark(r.listening && c.audible(), air != null && air.camp == c && !r.ours(air));
+                mark((Face) row.getChildAt(i), r);
             } else if (tag instanceof Object[]) {
                 Object[] one = (Object[]) tag;
                 ((Face) row.getChildAt(i)).show(((Camp) one[0]).hearth.fresh((int) one[1]));
             }
         }
+    }
+
+    /** What waits there, whether we hear it, and whether somebody speaks. */
+    private static void mark(Face f, Radio r) {
+        Camp c = (Camp) f.getTag();
+        Ear air = r.air();
+        f.show(c.hearth.fresh(true));
+        f.mark(r.listening && c.audible(), air != null && air.camp == c && !r.ours(air));
+    }
+
+    private View mark(String sign, int says, View.OnClickListener tap) {
+        TextView t = a.words(says, 26, false);
+        t.setText(sign);
+        t.setGravity(Gravity.CENTER);
+        t.setContentDescription(a.getString(says));
+        t.setOnClickListener(tap);
+        t.setLayoutParams(new LinearLayout.LayoutParams(a.dp(48), a.dp(66)));
+        return t;
+    }
+
+    // ---------------------------------------------------------------- from further away
+
+    /** All of them at once. To look at it changes nothing of what we hear. */
+    void map() {
+        if (!many()) return;
+        a.leaveAll();
+        List<Camp> all = new ArrayList<>(all());
+        map = new TribeMap(a, i -> to(all.get(i)));
+        SharedPreferences p = Vault.prefs(a);
+        long since = p.getLong("talk.since", 0);
+        float most = 1;
+        float[] weights = new float[all.size()];
+        List<Face> faces = new ArrayList<>();
+        for (int i = 0; i < weights.length; i++) if (since > 0) most = Math.max(most, weights[i] = p.getInt("talk." + all.get(i).id, 0));
+        for (int i = 0; i < weights.length; i++) {
+            weights[i] /= most;
+            Camp c = all.get(i);
+            Face f = new Face(a, c.name(), animals(c), c == Radio.on.here, v -> to(c));
+            f.setOnLongClickListener(v -> {
+                settings(c);
+                return true;
+            });
+            f.setTag(c);
+            faces.add(f);
+        }
+        map.show(faces, weights);
+        FrameLayout root = new FrameLayout(a);
+        root.addView(map, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        LinearLayout over = new LinearLayout(a);
+        over.setOrientation(LinearLayout.VERTICAL);
+        over.setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(12));
+        over.addView(new View(a), new LinearLayout.LayoutParams(0, 0, 1));
+        TextView count = a.words(R.string.talk_count, 15, false);
+        if (since > 0) count.setText(a.getString(R.string.talk_since, java.text.DateFormat.getDateInstance().format(new java.util.Date(since))));
+        count.setMinHeight(a.dp(48));
+        count.setGravity(Gravity.CENTER);
+        count.setOnClickListener(v -> new AlertDialog.Builder(a).setMessage(since > 0 ? R.string.talk_stop : R.string.talk_help)
+                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(since > 0 ? R.string.talk_erase : R.string.talk_begin, (d, w) -> {
+                    if (since > 0) count(false);
+                    else a.prove();
+                }).show());
+        over.addView(count);
+        root.addView(over, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        a.overlayArrow(root);
+        a.show(root, over);
+        refresh();
+    }
+
+    boolean mapped() {
+        return map != null;
+    }
+
+    /** Begins at nothing, and leaves nothing behind. It never leaves this phone. */
+    void count(boolean yes) {
+        SharedPreferences p = Vault.prefs(a);
+        SharedPreferences.Editor e = p.edit();
+        for (String k : p.getAll().keySet()) if (k.startsWith("talk.")) e.remove(k);
+        if (yes) e.putLong("talk.since", System.currentTimeMillis());
+        e.commit();
+        map();
+    }
+
+    /** We have said something here. */
+    void said() {
+        SharedPreferences p = Vault.prefs(a);
+        if (Radio.on == null || p.getLong("talk.since", 0) == 0) return;
+        String k = "talk." + Radio.on.here.id;
+        p.edit().putInt(k, p.getInt(k, 0) + 1).apply();
     }
 
     /** Two of its people. Nobody yet: a fire. */
@@ -172,7 +258,7 @@ final class TribePages {
         items.put(a.getString(R.string.tribe_name), () -> rename(c));
         items.put(a.getString(R.string.leave), () -> new AlertDialog.Builder(a).setMessage(a.getString(R.string.leave_one, c.name()))
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave, (x, y) -> drop(c)).show());
-        a.menu(c.name(), items);
+        a.menu(c.name() + (c.hearth.passing ? "\n" + a.getString(R.string.is_passing) : ""), items);
     }
 
     private void rename(Camp c) {
@@ -196,6 +282,10 @@ final class TribePages {
         Map<String, Runnable> items = new LinkedHashMap<>();
         items.put(a.getString(R.string.join), a::scan);
         items.put(a.getString(R.string.light), () -> a.who(null));
+        items.put(a.getString(R.string.light_passing), () -> {
+            a.who(null);
+            passing = true;
+        });
         a.menu(a.getString(R.string.add_tribe), items);
     }
 
@@ -229,6 +319,7 @@ final class TribePages {
         if (!more) Vault.sweep(a);
         int id = Vault.fresh(a);
         Disk disk = Vault.disk(a, id);
+        if (invitation == null && passing) disk.save("passing", new byte[]{1});
         Peers me = new Peers(disk.load("peers"));
         byte[] fresh = me.changes();
         if (fresh != null) disk.save("peers", fresh);

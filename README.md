@@ -52,6 +52,15 @@ If your phone is stolen on a trip, you are back when you see an admin.
 **Several tribes.** **More > Another tribe**: friends, the football team, a trip. Each one is separate, with its own people, messages, keys and admins,
 and in one of them nothing says that you are in another. They appear as a row of faces over the fire: tap one to be there. You hear the tribe where you are;
 hold its face to hear it always, or never. The others wait with a number, and with a notice when Lumbre is not on the screen. A new one starts at rest.
+Bring two fingers together, or tap the mountain, to see them all on a map. If you want, those where you talk more are a little bigger: that is off until you
+turn it on, it is counted from then on and only on your phone, and turning it off erases it.
+**For a trip or a party** you can light a tribe where somebody far away can come in too: they get a screenshot of the QR, good for one person and an hour, and you say yes
+to each one. A family is never like that: this is decided when the tribe begins, and nobody can change it afterwards.
+
+**Plans and shared costs.** Every conversation has a drawer, half hidden at the right edge: pull it to the middle, or tap it. In it are tasks,
+each with a person, a day and a price if you like; a calendar of those that have a day; and who pays whom, with as few payments as possible and exact to the cent.
+Say who each cost is for. Some can pay together, like a parent with three children among friends, as one or each counting. Only the people of that conversation see it,
+everybody can change it, also without coverage, and in the end it is the same on every phone. Whoever joins later sees neither the earlier tasks nor the earlier costs.
 
 ### Without internet
 
@@ -166,7 +175,7 @@ After changing the code on purpose, refresh the list:
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
+`Task`, `Tasks`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
 
 ## Licence
 

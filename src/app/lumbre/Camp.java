@@ -131,6 +131,11 @@ final class Camp implements Hearth.World {
     }
 
     @Override
+    public void asked(Tribe.Person by, Task t) {
+        radio.asked(this, by, t);
+    }
+
+    @Override
     public void places() {
         radio.tune();
     }

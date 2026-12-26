@@ -48,6 +48,9 @@ final class Hearth {
         /** Somebody is back from their outing. */
         default void back(Item i) { }
 
+        /** Somebody has given us something to do. */
+        default void asked(Tribe.Person by, Task t) { }
+
         /** The family meets somewhere else, or has finished moving: see "places". */
         default void places() { }
 
@@ -70,7 +73,7 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, RUNS = 21; // the parts have others. 15 and 17 were the four words of versions 1.26 to 1.29
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, RUNS = 21, PASSING = 25; // the parts have others. 15 and 17 were the four words of versions 1.26 to 1.29
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
@@ -83,9 +86,10 @@ final class Hearth {
     final World world;
     final Disk disk;
     final Outings outings = new Outings(this);
-    private final Part[] parts = {outings};                       // the subjects that have a file of their own
+    final Tasks tasks = new Tasks(this);
+    private final Part[] parts = {outings, tasks};                 // the subjects that have a file of their own
     private final long inviter;
-    private final Keys first;
+    final Keys first;
 
     /** The family key, then older ones for whoever was away when it changed, and the doors we have opened with a QR. */
     private final List<Keys> ring = new ArrayList<>();
@@ -96,11 +100,16 @@ final class Hearth {
     private final Set<Long> pushing = new HashSet<>();
     private final java.util.LinkedHashSet<String> strange = new java.util.LinkedHashSet<>(); // recordings without a message
     private Object[] offered; // a family key we did not take, {key, when}. News about who is an admin may change that
-    private long welcomed;  // when this phone was let in
+    long welcomed;  // when this phone was let in
 
     int me;                 // our number in the tribe, 0 until an admin has let us in
     String name;
     int animal;
+    /**
+     * For a trip or a party: whoever has the QR may ask to come in from afar, if an admin says yes. It is decided when the fire is lit,
+     * never later, so that nobody can open the door of a family.
+     */
+    boolean passing;
     volatile boolean forgotten; // this phone is being cleared: write nothing more
     boolean online, closed; // closed: this phone no longer speaks for anybody
     volatile boolean ears;     // this phone is listening
@@ -154,6 +163,7 @@ final class Hearth {
             server.arrived = server.done = true;
         }
         openRing(disk.load("keys"));
+        passing = disk.load("passing") != null;
         for (String n : voices.oldest()) strange.add(n);
         strange.removeIf(story::knows);
         waiting(disk.load("knocking"));
@@ -255,7 +265,7 @@ final class Hearth {
     /** What the QR shows: for somebody new (0), or to give a person their identity back. The door leads only to us. */
     synchronized Keys invite(int person) {
         Keys door = first.door(today(), peers.me, ticket(person), server.now);
-        door.until = world.now() + TICKET + 60_000;
+        door.until = world.now() + ticket() + 60_000;
         for (int i = ring.size() - 1, doors = 0; i > 0; i--) if (ring.get(i).epoch == 0 && ++doors > 4) ring.remove(i);
         ring.add(door);
         saveRing();
@@ -405,7 +415,7 @@ final class Hearth {
     private byte[] ticket(int person) {
         byte[] t = Keys.random(6);
         t[0] = (byte) (person == 0 ? t[0] & ~1 : t[0] | 1); // so that the new phone knows whether to ask for a name
-        tickets.put(hex(t), new long[]{person, world.now() + TICKET});
+        tickets.put(hex(t), new long[]{person, world.now() + ticket()});
         return t;
     }
 
@@ -456,6 +466,7 @@ final class Hearth {
             post(device, inside(TRIBE, Arrays.copyOfRange(all, at, Math.min(all.length, at + most))), 0, door);
         toldApproval.remove(device);
         tellApproval(device);
+        if (passing) post(device, inside(PASSING, new byte[0]), 0, false);
         tellServer(device);
     }
 
@@ -1095,6 +1106,7 @@ final class Hearth {
             }
         }
         for (Item i : story.since(world.now() - Mail.KEEP)) if (i.author == me && i.isFor(p.id)) deliver(i);
+        for (Part part : parts) part.met(p);
         if (sources.containsKey(device)) askHistory(device, 6);
     }
 
@@ -1278,6 +1290,10 @@ final class Hearth {
             Server s = Server.unpack(b, world.now());
             if (s != null && s.beats(server)) go(s.now.equals(server.now) ? s : new Server(s.number, s.now, server.now, world.now()));
         }
+        else if (kind == PASSING && boss) { // only whoever has just come in believes it
+            if (me == 0) return false;
+            if (!passing && world.now() - welcomed < TICKET) passing(true);
+        }
         else if (kind == SEAL) return sealed(from, b);
         else if (part(kind) != null) return part(kind).hear(kind, from, b);
         else if (kind == RUNS && from != null) {
@@ -1372,7 +1388,18 @@ final class Hearth {
 
     /** A voice, a face or a photo of a QR can be forged from far away. So whoever wants to come in has to be next to us. */
     synchronized boolean sure(long device) {
-        return world.near(device);
+        return world.near(device) || passing && newcomers.contains(device); // somebody new. Nobody takes the place of another from afar
+    }
+
+    /** How long a QR is good for. One that travels as a photo needs longer to arrive. */
+    private long ticket() {
+        return passing ? 6 * TICKET : TICKET;
+    }
+
+    private void passing(boolean yes) {
+        passing = yes;
+        disk.save("passing", new byte[]{1});
+        world.changed();
     }
 
     private Tribe.Person forgetKnock(long device) {

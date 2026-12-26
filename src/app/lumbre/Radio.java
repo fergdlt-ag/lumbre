@@ -372,6 +372,11 @@ public final class Radio extends Service {
                 | (android.text.format.DateUtils.isToday(time) ? 0 : android.text.format.DateUtils.FORMAT_SHOW_DATE | android.text.format.DateUtils.FORMAT_ABBREV_ALL));
     }
 
+    /** Something to do, for us. */
+    void asked(Camp c, Tribe.Person by, Task t) {
+        if (!screen) tell(6, "notes", c.title(getString(R.string.for_us, by.name)), t.text(), "plans " + t.circle() + "@" + c.id);
+    }
+
     void back(Camp c, Item i) {
         getSystemService(NotificationManager.class).cancel(String.valueOf(i.id), 9);
         if (!screen) tell(5, "notes", c.title(getString(R.string.app_name)), getString(R.string.is_back, c.called(i.author)), "notes " + i.circle() + "@" + c.id);
