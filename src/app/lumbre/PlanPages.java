@@ -431,7 +431,7 @@ final class PlanPages {
                 LinearLayout row = new LinearLayout(a);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.addView(line(name(p.from) + " \u2192 " + name(p.to), Costs.show(p.cents), false, null), new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
-                Button b = a.button(R.string.is_paid, false, v -> new AlertDialog.Builder(a).setMessage(a.getString(R.string.paid_sure, name(p.from), Costs.show(p.cents), name(p.to)))
+                Button b = a.button(R.string.is_paid, false, v -> new AlertDialog.Builder(a).setMessage(a.getString(R.string.paid_sure, name(p.from), name(p.to), Costs.show(p.cents)))
                         .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.is_paid, (d, w) -> {
                             Task t = new Task(Keys.RANDOM.nextLong(), one.family, one.list);
                             if (hearth() == h) h.tasks.write(t, Task.PAID, Task.paid(p.from, p.to, p.cents));
