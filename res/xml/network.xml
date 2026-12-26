@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything as Android does it. Only the names of places need an authority that Android 13 and older may not know: it is
+     "HARICA TLS RSA Root CA 2021", from Mozilla's list, SHA-256 D95D0E8EDA79525BF9BEB11B14D2100D3294985F0C62D9FABD9CD999ECCB7B1D. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">cartociudad.es</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/harica" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

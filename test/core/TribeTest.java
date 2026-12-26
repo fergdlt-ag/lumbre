@@ -469,12 +469,17 @@ final class TribeTest {
         ben.h.approve(new Approval(9, "ab".repeat(32)));
         pass(300_000);
         check(ana2.h.approved().version == 9 && luna2.h.approved().hash.equals("ab".repeat(32)), "an approved version is announced to everybody");
+        luna2.h.version = 7;
+        luna2.h.hello();
+        pass(300_000);
+        check(ben.h.version(number) == 7 && ana2.h.version(number) == 7 && eva.h.version(number) == 0 && ben.h.version(eva.number()) == 0, "only the admins see who needs an update");
 
         List<String> before = ben.texts(0);
         for (Phone p : Arrays.asList(ben, luna2, ana2)) p.restart();
         long heard = ben.h.tribe.get(number).heard;
         check(now - heard < 20 * 60_000 && ben.h.talked(), "a phone remembers when it last heard the others");
         check(ben.texts(0).equals(before) && ben.h.admin() && whole(ben, voice) && luna2.h.me == number, "everything survives a restart");
+        check(ben.h.version(number) == 7, "also who has which version");
         ben.h.write("sigo aquí", to());
         pass(300_000);
         check(ana2.texts(0).contains("sigo aquí"), "and goes on working");

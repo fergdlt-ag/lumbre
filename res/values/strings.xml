@@ -79,13 +79,13 @@
     <string name="ch_on">Lumbre is on</string>
     <string name="ch_air">Someone is speaking</string>
     <string name="up_now">Update to 1.%1$d</string>
-    <string name="up_news">A new version is approved. Open More to update</string>
+    <string name="up_news">There is a new version. Tap to update</string>
     <string name="up_wait">One moment…</string>
     <string name="up_failed">It could not be done. Nothing has changed</string>
     <string name="up_allow">Allow Lumbre to install its own updates, then come back</string>
     <string name="up_wrong">Stop: the file on GitHub is not the approved one. Nothing was installed. Tell an admin.</string>
     <string name="ch_guard">Changes in the code</string>
-    <string name="guard">Guard updates</string>
+    <string name="guard">Update the tribe</string>
     <string name="guard_change">Lumbre\'s code has changed</string>
     <string name="guard_strange">Careful: an unknown change</string>
     <string name="guard_ask">Did you ask for this? If not, install nothing.</string>
@@ -95,10 +95,10 @@
     <string name="guard_latest">On GitHub: 1.%1$d</string>
     <string name="guard_close">Close</string>
     <string name="guard_ours">It is ours</string>
-    <string name="guard_try">Try it here</string>
-    <string name="guard_approve">Approve for the family</string>
-    <string name="guard_done">Approved. Each phone will get the news</string>
-    <string name="guard_code">Compare this code with the one you were given outside GitHub. If it differs, cancel. Your phone tries it first; the family waits for your approval.</string>
+    <string name="guard_try">First, on this phone</string>
+    <string name="guard_approve">Send it to the tribe</string>
+    <string name="guard_done">Done. Each phone will offer it to its person</string>
+    <string name="guard_code">This is the code of the new version. If you were given one outside GitHub, compare them, and cancel if they differ. Your phone tries it first. When you open Lumbre again, you can send it to the tribe.</string>
     <string name="hello">Your people, within reach</string>
     <string name="hello_more">Voice, messages and photos. Private, with or without internet.</string>
     <string name="who">Who are you?</string>
@@ -252,4 +252,13 @@
     <string name="climb_left">%1$s of %2$s km, %3$d m left to climb</string>
     <string name="strip_off">Hide the profile</string>
     <string name="strip_on">Show the profile over the conversation</string>
+    <string name="up_ready">An admin of your tribe has tried it already. It takes a moment, and nothing is lost.</string>
+    <string name="up_yes">Update</string>
+    <string name="guard_unknown">an older one</string>
+    <string name="share_on">They see where you are: %1$s</string>
+    <string name="share_off">Stop sharing</string>
+    <string name="share_yes">Stop and delete</string>
+    <string name="share_sure">Nobody will see where you are any more. The outing and its way are deleted from this phone and from theirs; a phone without coverage does it when it connects.\n\nNobody will be warned if you are late. If you have come back, choose \"I\'m back\".</string>
+    <string name="names_off">The names of places need coverage. You can tap the map</string>
+    <string name="names_none">No place has that name. You can tap the map</string>
 </resources>

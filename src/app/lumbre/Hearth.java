@@ -67,7 +67,7 @@ final class Hearth {
     static final int JOINED = 1, MOVED = 2, REPLACED = 3, EXPELLED = 4, WELCOME = 5, APPROVED = 6, KNOCK = 7; // news
 
     // What an envelope can hold, besides a message (Item.TEXT, Item.VOICE)
-    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, TRACK = 19, PLAN = 20; // 15 and 17 were the four words of versions 1.26 to 1.29
+    private static final int CLAIM = 3, TRIBE = 4, OFFER = 5, ASK = 6, END = 7, UPDATE = 8, FAMILY = 11, SERVER = 13, SEAL = 14, FAR = 16, TRACK = 19, PLAN = 20, RUNS = 21; // 15 and 17 were the four words of versions 1.26 to 1.29
     static final long TICKET = 10 * 60_000;
     private static final int BATCH = 20, KNOCKS = 24, STRANGE = 100;
     private static final long LATE = 5 * 60_000;
@@ -115,6 +115,9 @@ final class Hearth {
     private final Map<Long, byte[]> got = new HashMap<>();
     private final Map<Long, Long> toldTribe = new HashMap<>();
     private final Set<Long> toldApproval = new HashSet<>();
+    int version;                                                  // of Lumbre on this phone
+    private final Set<Long> toldVersion = new HashSet<>();        // the admins' phones that know it
+    private final Map<Integer, Integer> versions = new HashMap<>(); // what the others have, as far as an admin knows
     private boolean answering, saving, dirtyMail, dirtyTribe, gotDoor;
     private byte[] fetching, puzzle;
     private int knocks;
@@ -150,6 +153,8 @@ final class Hearth {
         strange.removeIf(story::knows);
         waiting(disk.load("knocking"));
         disk.file("words").delete(); // of versions 1.26 to 1.29
+        byte[] had = disk.load("versions");
+        for (ByteBuffer b = ByteBuffer.wrap(had == null ? new byte[0] : had); b.remaining() >= 8; ) versions.put(b.getInt(), b.getInt());
         byte[] saved = disk.load("tribe");
         if (saved != null) recall(saved);
         else if (inviter == peers.me) { // we light the fire
@@ -621,6 +626,16 @@ final class Hearth {
         }
     }
 
+    /** The admins see who still needs an update. */
+    private void tellVersion(Tribe.Person p) {
+        if (version > 0 && p.admin && peers.ready(p.device) && toldVersion.add(p.device)) post(p.device, inside(RUNS, ByteBuffer.allocate(4).putInt(version).array()), 0, false);
+    }
+
+    /** The version somebody has, or 0: then it is one that did not say so yet, up to 1.34. */
+    synchronized int version(int person) {
+        return versions.getOrDefault(person, 0);
+    }
+
     synchronized void approve(Approval a) {
         if (!admin()) return;
         a.by = me;
@@ -1054,6 +1069,7 @@ final class Hearth {
         Tribe.Person p = tribe.byDevice(device);
         if (p == null || closed) return;
         tellApproval(device);
+        tellVersion(p);
         // A withdrawal can outlive both the original and the envelope carrying it.
         if (!story.markers.isEmpty()) {
             Set<Long> pending = new HashSet<>();
@@ -1256,6 +1272,13 @@ final class Hearth {
         }
         else if (kind == SEAL) return sealed(from, b);
         else if (kind == TRACK || kind == PLAN) return walks(from, b, kind == PLAN);
+        else if (kind == RUNS && from != null) {
+            versions.put(from.id, Math.max(0, b.getInt()));
+            ByteBuffer all = ByteBuffer.allocate(8 * versions.size());
+            for (Map.Entry<Integer, Integer> e : versions.entrySet()) all.putInt(e.getKey()).putInt(e.getValue());
+            disk.save("versions", all.array());
+            world.changed();
+        }
         else if (kind == UPDATE && from != null && from.admin) {
             byte[] hash = new byte[32];
             Approval a = new Approval(b.getInt(), hex(read(b, hash)));

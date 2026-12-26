@@ -538,6 +538,72 @@ public final class DeviceTest extends Instrumentation {
             back();
             lm.removeTestProvider("gps");
         });
+        test("stop-sharing", () -> {
+            home();
+            Item trip = radio().hearth.go("a wrong person", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+            radio().hearth.here(System.currentTimeMillis() + 1000, 40.85, -3.95);
+            Radio.walk(app);
+            String seen = app.getString(R.string.share_on, "Luna");
+            sees(seen);
+            until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.walk(luna.latest(Item.OUTING)).points.size() > 0);
+            until("the notification says it too", () -> {
+                for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
+                    if (n.getId() == 1) return seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3;
+                return false;
+            });
+            chat();
+            sees(seen);
+            click(R.string.share_off);
+            click(R.string.share_yes);
+            until("it is gone from her phone", () -> luna.latest(Item.OUTING) == null || luna.latest(Item.OUTING).id != trip.id);
+            check(radio().hearth.outing() == null, "nobody follows us any more");
+            until("and nothing says so", () -> find(root(), seen, 1) == null);
+            home();
+        });
+        test("installer", () -> {
+            home();
+            Update.install(screen, Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath()));
+            until("Android asks whether to install it", () -> root() != null && String.valueOf(root().getPackageName()).contains("packageinstaller"));
+            ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            until("and it goes no further", () -> root() != null && "app.lumbre".contentEquals(root().getPackageName()));
+        });
+        test("update-tribe", () -> {
+            byte[] apk = Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath());
+            int here = Update.version(app);
+            boolean[] other = {true};
+            Update.web = url -> url.contains("/commits") ? "[]".getBytes("UTF-8") : url.contains("/releases?") ? ("[{\"tag_name\":\"v1." + here + "\"}]").getBytes("UTF-8")
+                    : other[0] ? new byte[]{1} : apk;
+            home();
+            click(R.string.more);
+            click(R.string.guard);
+            sees("Luna: " + app.getString(R.string.guard_unknown));
+            click(R.string.guard_approve);
+            sees(R.string.up_wrong);
+            click(android.R.string.ok);
+            check(luna.h.approved() == null, "another file is not sent to anybody");
+            other[0] = false;
+            click(R.string.more);
+            click(R.string.guard);
+            click(R.string.guard_approve);
+            until("the tribe hears of it", () -> luna.h.approved() != null && luna.h.approved().hash.equals(Update.hash(apk)));
+
+            radio().hearth.appoint(luna.h.me, true);
+            until("Luna is an admin", () -> luna.h.admin());
+            until("she sees our version", () -> luna.h.version(radio().hearth.me) == here);
+            Vault.prefs(app).edit().remove("offered").commit();
+            luna.h.approve(new Approval(here + 1, "ab".repeat(32)));
+            sees(R.string.up_ready);
+            click(R.string.later);
+            if (app.getPackageManager().canRequestPackageInstalls()) {
+                away();
+                Vault.prefs(app).edit().putBoolean("resume", true).commit(); // as when Android closed us in the middle
+                open();
+                until("it goes on by itself, and another file is not installed", () -> find(root(), app.getString(R.string.up_wrong), 1) != null);
+                click(android.R.string.ok);
+            }
+            radio().hearth.appoint(luna.h.me, false);
+            until("and all is as before", () -> !luna.h.admin() && radio().hearth.approved().version == here);
+        });
         test("late", () -> {
             Item trip = ben.h.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
             until("we know that Ben is out", () -> mine(trip.id) != null);

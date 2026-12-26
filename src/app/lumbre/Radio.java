@@ -109,6 +109,7 @@ public final class Radio extends Service implements Hearth.World {
         on = this;
         Loud.restore(this);
         hearth = new Hearth(this, Vault.disk(this), keys, p.getString("name", ""), p.getInt("animal", 0));
+        hearth.version = Update.version(this);
         if (!keys.isBlank() && hearth.holdsKeys()) Vault.save(this, keys = keys.blank()); // the secret lives on in the sealed files, and moves forward there
         if (getSystemService(ConnectivityManager.class).getActiveNetwork() == null) covered = false;
         tune();
@@ -150,6 +151,7 @@ public final class Radio extends Service implements Hearth.World {
         else if ("listen".equals(a) && on == this) listen(true);
         else if ("rest".equals(a) && on == this) listen(false);
         else if ("walk".equals(a) && on == this) walk(true);
+        else if ("unshare".equals(a) && on == this) unshare();
         else if (("back".equals(a) || "longer".equals(a)) && on == this) {
             Item o = hearth.outing();
             if (o != null) back(o, "back".equals(a));
@@ -250,6 +252,25 @@ public final class Radio extends Service implements Hearth.World {
         changed();
     }
 
+    /** Perhaps it went to the wrong person. So what they already have goes away too. */
+    void unshare() {
+        Item i = hearth.outing();
+        if (i != null) hearth.delete(i);
+        getSystemService(NotificationManager.class).cancel(9);
+        walk(false);
+        foreground();
+        changed();
+    }
+
+    /** Who sees where we are now, or null if nobody does. */
+    String watchers() {
+        Item i = hearth == null ? null : hearth.outing();
+        if (i == null) return null;
+        StringBuilder s = new StringBuilder();
+        for (int id : i.list) if (id != hearth.me) s.append(s.length() > 0 ? ", " : "").append(called(id));
+        return s.toString();
+    }
+
     /** The one who is out may have no coverage, or no battery. So it is our phone that looks at the clock. */
     private void worry() {
         for (Item i : hearth.late()) {
@@ -293,9 +314,12 @@ public final class Radio extends Service implements Hearth.World {
 
     /** The small permanent notice that lets Android keep us alive. False if Android refuses. */
     private boolean foreground() {
-        Notification n = new Notification.Builder(this, "on").setSmallIcon(R.drawable.fire).setOngoing(true)
-                .setContentTitle(getString(listening ? R.string.listening : R.string.resting))
-                .setContentIntent(screen(0, "open"))
+        String seen = watchers();
+        Notification.Builder b = new Notification.Builder(this, "on").setSmallIcon(R.drawable.fire).setOngoing(true)
+                .setContentTitle(seen == null ? getString(listening ? R.string.listening : R.string.resting) : getString(R.string.share_on, seen))
+                .setContentIntent(screen(0, "open"));
+        if (seen != null) b.addAction(action(getString(R.string.share_off), service(8, "unshare")));
+        Notification n = b
                 .addAction(listening ? action(getString(R.string.rest), service(5, "rest")) : action(getString(R.string.listen), service(4, "listen")))
                 .addAction(action(getString(R.string.stop), service(1, "stop"))).build();
         try {
@@ -830,7 +854,7 @@ public final class Radio extends Service implements Hearth.World {
         if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply();
         int text = what == Hearth.JOINED ? R.string.joined : what == Hearth.MOVED ? R.string.moved
                 : what == Hearth.KNOCK ? R.string.knock : what == Hearth.APPROVED ? R.string.up_news : what == Hearth.REPLACED ? R.string.replaced : what == Hearth.EXPELLED ? R.string.expelled : 0;
-        if (text != 0 && !screen) tell(what == Hearth.APPROVED ? 5 : 8, "notes", getString(R.string.app_name), getString(text, p.name), "open");
+        if (text != 0 && !screen) tell(what == Hearth.APPROVED ? 5 : 8, "notes", getString(R.string.app_name), getString(text, p.name), what == Hearth.APPROVED ? "update" : "open");
         changed();
     }
 

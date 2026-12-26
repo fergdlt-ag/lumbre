@@ -24,7 +24,8 @@ The place where they were taken, which phones like to write inside, is removed.
 **Outings.** In a conversation, **+ > Outing**: where you are going, and when you will be back. A bubble shows the others the way you walk,
 a point every five minutes, and when you were last seen. GPS needs no coverage: without it your phone remembers the way, and sends it at the next chance.
 If you are half an hour late, *their* phones warn them, so it also works when yours has no battery. It ends when you say that you are back,
-or twelve hours after the time you gave. Only the people of that conversation see it, and deleting the message deletes the way too.
+or twelve hours after the time you gave. Only the people of that conversation see it. Meanwhile a red bar on every screen, and the notification, say who sees you, with a **Stop sharing** button
+that also deletes the way from their phones, in case it went to the wrong person.
 Mark where you go, and where you end if it is another place, by tapping the map or writing its name. The topographic map of Spain and its names come from the
 [Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0), and the area of your outing is kept on the phone for when there is no coverage.
 Their server sees which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Outside Spain the way is drawn without a map.
@@ -115,6 +116,9 @@ Two older kinds of cryptography remain around the app, not in it: ordinary TLS t
 and the RSA-4096 signature with which Android checks updates.
 
 ## Updates that survive a break-in
+
+For an admin it is one button, **More > Update the tribe**: first on this phone, and when Lumbre opens again, for everybody. It also shows who still has
+an older version. The others are offered it when they open Lumbre, or by a notification.
 
 GitHub stores the files, but it decides nothing. The admins do.
 

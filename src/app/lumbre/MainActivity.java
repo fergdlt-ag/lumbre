@@ -129,7 +129,10 @@ public final class MainActivity extends Activity {
             refresh();
         }
         else if (a.equals("review") && Radio.on != null && Radio.on.hearth.admin()) review();
-        else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
+        else if (a.equals("update")) {
+            Approval ready = pending();
+            if (ready != null) update(ready);
+        } else if (a.equals("listen") && Radio.on != null) Radio.on.listen(true);
         else if (a.equals("reach") && Radio.on != null) {
             if (Radio.on.mode() == Reach.ASK) offer();
             else reach(Radio.on.mode());
@@ -498,7 +501,7 @@ public final class MainActivity extends Activity {
     /** A small picture says it faster than words. */
     private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
-            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🛡", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
+            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
             R.string.later, "⏰"};
 
@@ -560,6 +563,7 @@ public final class MainActivity extends Activity {
             over(r);
             return;
         }
+        drawSharing();
         if (h != null && (pendingChat != null || restoreChat)) {
             Long target = pendingChat;
             pendingChat = null;
@@ -609,8 +613,10 @@ public final class MainActivity extends Activity {
             note.setText((chosen.isEmpty() ? "" : !unproven(chosen).isEmpty() ? getString(R.string.held_note, names(unproven(chosen)))
                     : getString(apart ? R.string.back_note : R.string.only_you, names(chosen))) + (apart ? "\n" + getString(R.string.together_now) : "") + (cut ? (chosen.isEmpty() ? "" : "\n") + (r.blueCount() > 0 ? getString(R.string.blue_only, r.blueCount()) : getString(r.blocked() ? R.string.blue_enable : r.blueOn() ? R.string.blue_looking : R.string.unlinked)) : ""));
             note.setOnClickListener(apart ? v -> meet(h, alone) : cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
-            if (h.doubts().isEmpty()) asked.clear(); // a later phone change needs its own question
-            else ask(h);
+            if (h.doubts().isEmpty()) {
+                asked.clear(); // a later phone change needs its own question
+                updates(h);
+            } else ask(h);
         }
         if (h != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer();
         if (fire == null) return;
@@ -776,6 +782,31 @@ public final class MainActivity extends Activity {
         return s;
     }
 
+    /** What is waiting about a new version. True if it has the screen now. */
+    private boolean updates(Hearth h) {
+        if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
+            prefs.edit().remove("resume").apply();
+            Approval next = pending();
+            if (next != null) update(next);
+            else if (h.admin()) review();
+            return true;
+        }
+        if (h.admin() && prefs.getInt("trying", 0) == Update.version(this)) { // it has just been installed, and it works
+            prefs.edit().remove("trying").apply();
+            review();
+            return true;
+        }
+        Approval ready = pending();
+        long now = System.currentTimeMillis();
+        if (ready != null && Math.abs(now - prefs.getLong("offered", 0)) > Keys.DAY) {
+            prefs.edit().putLong("offered", now).apply();
+            new AlertDialog.Builder(this).setTitle(getString(R.string.up_now, ready.version)).setMessage(R.string.up_ready)
+                    .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_yes, (x, y) -> update(ready)).show();
+            return true;
+        }
+        return false;
+    }
+
     /** The few questions that need a person. One at a time, and never twice in a row. */
     private void ask(Hearth h) {
         boolean talked = h.talked(); // first the family hears each other, and then there is time for the rest
@@ -784,6 +815,7 @@ public final class MainActivity extends Activity {
             tell(R.string.memory_help);
             return;
         }
+        if (updates(h)) return;
         Set<Integer> open = new TreeSet<>();
         for (Tribe.Person p : h.doubts()) open.add(p.id);
         asked.retainAll(open); // whoever changes phones once more is a new question
@@ -996,6 +1028,7 @@ public final class MainActivity extends Activity {
         Map<String, Runnable> items = new LinkedHashMap<>();
         Approval ready = pending();
         if (ready != null) items.put(getString(R.string.up_now, ready.version), () -> update(ready));
+        if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
         if (r != null && r.last != null && r.speaking == null && !r.recording) items.put(getString(R.string.replay), () -> {
             audible();
             if (Radio.on != null) Radio.on.replay();
@@ -1008,7 +1041,6 @@ public final class MainActivity extends Activity {
         if (h != null) items.put(getString(R.string.sound), this::sound);
         if (h != null) items.put(getString(R.string.signs), this::signs);
         items.put(getString(R.string.sleep_ok), () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
-        if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
         items.put(getString(R.string.stop), () -> {
             if (Radio.on != null) Radio.on.stop();
             finish();
@@ -1020,19 +1052,10 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- updates
 
-    @SuppressWarnings("deprecation")
-    private int version() {
-        try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
-        } catch (PackageManager.NameNotFoundException e) {
-            return 0;
-        }
-    }
-
     /** The approved version, if it is newer than ours. */
     private Approval pending() {
         Approval a = Radio.on == null ? null : Radio.on.hearth.approved();
-        return a != null && a.version > version() ? a : null;
+        return a != null && a.version > Update.version(this) ? a : null;
     }
 
     private interface Slow {
@@ -1059,6 +1082,7 @@ public final class MainActivity extends Activity {
 
     private boolean mayInstall() {
         if (getPackageManager().canRequestPackageInstalls()) return true;
+        prefs.edit().putBoolean("resume", true).commit(); // Android closes Lumbre when this is allowed: see ask
         toast(R.string.up_allow);
         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
         return false;
@@ -1091,6 +1115,10 @@ public final class MainActivity extends Activity {
         String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id;
         StringBuilder s = new StringBuilder(getString(R.string.guard_here, mine.version, Approval.code(mine.hash)));
         if (u.latest > mine.version) s.append('\n').append(getString(R.string.guard_latest, u.latest));
+        if (Radio.on != null) for (Tribe.Person p : Radio.on.hearth.others()) {
+            int has = Radio.on.hearth.version(p.id);
+            s.append('\n').append(has >= mine.version ? "\u2713 " : "\u25cb ").append(p.name).append(": ").append(has == 0 ? getString(R.string.guard_unknown) : "1." + has);
+        }
         s.append("\n\n");
         boolean strange = !trusted.isEmpty() && !u.knows(trusted), any = false;
         if (strange) s.append(getString(R.string.guard_gap)).append("\n\n");
@@ -1131,6 +1159,7 @@ public final class MainActivity extends Activity {
             return () -> new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.guard_code)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.guard_try, (x, y) -> away(() -> {
+                        prefs.edit().putInt("trying", version).commit(); // then it asks about the others by itself
                         Update.install(this, apk);
                         return null;
                     })).show();
@@ -1983,16 +2012,21 @@ public final class MainActivity extends Activity {
             found.removeAllViews();
             if (taken[0] || words.trim().length() < 3) return;
             place.postDelayed(look[0] = () -> new Thread(() -> {
-                java.util.List<Tiles.Place> places;
+                java.util.List<Tiles.Place> places = null;
                 try {
                     places = Tiles.find(words.trim(), near);
                 } catch (java.io.IOException | RuntimeException e) {
-                    return; // without coverage there is still the map
+                    android.util.Log.w("lumbre", "places", e); // without coverage there is still the map
                 }
+                java.util.List<Tiles.Place> came = places;
                 runOnUiThread(() -> {
                     if (!place.getText().toString().equals(words)) return;
                     found.removeAllViews();
-                    for (Tiles.Place p : places) {
+                    if (came == null || came.isEmpty()) {
+                        found.addView(words(came == null ? R.string.names_off : R.string.names_none, 14, false));
+                        return;
+                    }
+                    for (Tiles.Place p : came) {
                         TextView row = words(R.string.where_to, 16, false);
                         row.setGravity(Gravity.LEFT);
                         row.setSingleLine();
@@ -2271,11 +2305,58 @@ public final class MainActivity extends Activity {
         int l = inner.getPaddingLeft(), t = inner.getPaddingTop(), r = inner.getPaddingRight(), b = inner.getPaddingBottom();
         boolean bottomOnly = root != inner && !(root instanceof ScrollView) && backdrop == null;
         root.setOnApplyWindowInsetsListener((v, i) -> {
-            inner.setPadding(l, t + (bottomOnly ? 0 : i.getSystemWindowInsetTop()), r, b + i.getSystemWindowInsetBottom());
-            return i;
+            int top = i.getSystemWindowInsetTop() + (sharing != null && sharing.getVisibility() == View.VISIBLE ? dp(BAR) : 0); // room for the red bar
+            inner.setPadding(l, t + (bottomOnly ? 0 : top), r, b + i.getSystemWindowInsetBottom());
+            return i.replaceSystemWindowInsets(i.getSystemWindowInsetLeft(), top, i.getSystemWindowInsetRight(), i.getSystemWindowInsetBottom());
         });
         setContentView(root);
+        sharing = null;
+        drawSharing();
         root.requestApplyInsets();
+    }
+
+    private static final int BAR = 52;
+    private LinearLayout sharing; // over every screen, while somebody sees where we are
+
+    private void drawSharing() {
+        String who = Radio.on == null || Radio.on.hearth.me == 0 ? null : Radio.on.watchers();
+        if (sharing == null && who == null) return;
+        if (sharing == null) {
+            LinearLayout bar = sharing = new LinearLayout(this);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setBackgroundColor(0xFFB3261E);
+            bar.setVisibility(View.GONE);
+            bar.setOnApplyWindowInsetsListener((v, i) -> {
+                bar.setPadding(dp(14), i.getSystemWindowInsetTop(), dp(8), 0);
+                return i;
+            });
+            addContentView(bar, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.TOP));
+        }
+        boolean was = sharing.getVisibility() == View.VISIBLE;
+        if (who == null) sharing.setVisibility(View.GONE);
+        else if (!who.equals(sharing.getTag()) || !was) {
+            sharing.removeAllViews();
+            sharing.setTag(who);
+            sharing.setVisibility(View.VISIBLE);
+            TextView text = words(R.string.share_on, 15, true);
+            text.setText("📍  " + getString(R.string.share_on, who));
+            text.setGravity(Gravity.START);
+            text.setGravity(Gravity.CENTER_VERTICAL);
+            text.setMaxLines(2);
+            sharing.addView(text, new LinearLayout.LayoutParams(0, dp(BAR), 1));
+            Button stop = button(R.string.share_off, true, v -> new AlertDialog.Builder(this).setTitle(R.string.share_off).setMessage(R.string.share_sure)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNeutralButton(R.string.im_back, (d, w) -> {
+                        Item i = Radio.on == null ? null : Radio.on.hearth.outing();
+                        if (i != null) Radio.on.back(i, true);
+                    })
+                    .setPositiveButton(R.string.share_yes, (d, w) -> {
+                        if (Radio.on != null) Radio.on.unshare();
+                    }).show());
+            stop.setTextSize(14);
+            sharing.addView(stop, new LinearLayout.LayoutParams(WRAP, dp(BAR - 8)));
+        }
+        if (was != (who != null)) getWindow().getDecorView().requestApplyInsets();
     }
 
     private LinearLayout page() {

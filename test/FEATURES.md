@@ -26,6 +26,9 @@ A new feature starts with a new line here.
 | `video-send` | Hold for a video, send it; no open copy stays behind |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
 | `outing` | Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. The profile stays over the conversation until it is put away; "I'm back" ends it |
+| `update-tribe` | An admin sends the version they run to the tribe, only if it is the published file; a member is offered it when Lumbre opens |
+| `stop-sharing` | While somebody sees where we are, every screen and the notification say who, with a button to stop; the way is deleted from their phone |
+| `installer` | An update reaches Android's own question whether to install it |
 | `late` | Somebody is not back in time: our own phone says so, until they are |
 | `delete-everywhere` | Search, then withdraw your own message on both phones |
 | `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |
@@ -71,6 +74,6 @@ A new feature starts with a new line here.
 
 A whole day out with real GPS and a sleeping phone, voice and pictures between two real phones over **Bluetooth**, how loud and clear the sound is, a real camera reading a QR
 from another screen, the battery over a day, and what each maker does to apps in the background. Try these by hand before giving a version to the family.
-Installing an approved update from GitHub (`Guard updates`) and what happens when a permission is refused are not covered yet.
+The last tap in Android's own installer and what happens when a permission is refused are not covered yet.
 
 In a pull request that adds or changes something people can do, name the line of the table that proves it, or say how it was tried by hand.
