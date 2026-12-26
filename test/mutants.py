@@ -49,7 +49,7 @@ M = [
 ('spoilt photos stay','Hearth.java','if (media.spoilt(i.voice)) {','if (false) {'),
 ('never unsure','Hearth.java','i.unsure = history && i.author != me;',''),
 ('anybody confirms','Hearth.java','previous.unsure && !history && previous','previous.unsure && previous'),
-('approval untold','Hearth.java','        tellApproval(device);\n        // A withdrawal','        // A withdrawal'),
+('approval untold','Hearth.java','        tellApproval(device);\n        tellVersion(p);','        tellVersion(p);'),
 ('history from outsiders','Hearth.java','if (history && (!i.isFor(from.id) || i.time > welcomed + Keys.SKEW)) return;','if (history && i.time > welcomed + Keys.SKEW) return;'),
 ('history from later','Hearth.java','if (history && (!i.isFor(from.id) || i.time > welcomed + Keys.SKEW)) return;','if (history && !i.isFor(from.id)) return;'),
 ('approvals forever','Hearth.java','            if (a.by != 0 && (p == null || !p.admin || p.gone)) continue;',''),

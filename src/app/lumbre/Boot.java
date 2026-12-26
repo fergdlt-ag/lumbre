@@ -16,7 +16,7 @@ public final class Boot extends BroadcastReceiver {
             Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
             if (s == PackageInstaller.STATUS_PENDING_USER_ACTION && ask != null) c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             else if (s != PackageInstaller.STATUS_SUCCESS && s != PackageInstaller.STATUS_FAILURE_ABORTED)
-                Toast.makeText(c, R.string.up_failed, Toast.LENGTH_LONG).show();
+                Toast.makeText(c, c.getString(R.string.up_failed) + "\n" + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), Toast.LENGTH_LONG).show();
             return;
         }
         // Goes back to waiting quietly, unless the person had switched Lumbre off.

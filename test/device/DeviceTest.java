@@ -538,6 +538,36 @@ public final class DeviceTest extends Instrumentation {
             back();
             lm.removeTestProvider("gps");
         });
+        test("stop-sharing", () -> {
+            home();
+            Item trip = radio().hearth.go("a wrong person", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+            radio().hearth.here(System.currentTimeMillis() + 1000, 40.85, -3.95);
+            Radio.walk(app);
+            String seen = app.getString(R.string.share_on, "Luna");
+            sees(seen);
+            until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.walk(luna.latest(Item.OUTING)).points.size() > 0);
+            until("the notification says it too", () -> {
+                for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
+                    if (n.getId() == 1) return seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3;
+                return false;
+            });
+            chat();
+            sees(seen);
+            click(R.string.share_off);
+            click(R.string.share_yes);
+            until("it is gone from her phone", () -> luna.latest(Item.OUTING) == null || luna.latest(Item.OUTING).id != trip.id);
+            check(radio().hearth.outing() == null, "nobody follows us any more");
+            until("and nothing says so", () -> find(root(), seen, 1) == null);
+            home();
+        });
+        test("installer", () -> {
+            shell("appops set app.lumbre REQUEST_INSTALL_PACKAGES allow");
+            home();
+            Update.install(screen, Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath()));
+            until("Android asks whether to install it", () -> root() != null && String.valueOf(root().getPackageName()).contains("packageinstaller"));
+            ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            until("and it goes no further", () -> root() != null && "app.lumbre".contentEquals(root().getPackageName()));
+        });
         test("update-tribe", () -> {
             byte[] apk = Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath());
             int here = Update.version(app);

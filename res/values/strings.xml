@@ -255,4 +255,8 @@
     <string name="up_ready">An admin of your tribe has tried it already. It takes a moment, and nothing is lost.</string>
     <string name="up_yes">Update</string>
     <string name="guard_unknown">an older one</string>
+    <string name="share_on">They see where you are: %1$s</string>
+    <string name="share_off">Stop sharing</string>
+    <string name="share_yes">Stop and delete</string>
+    <string name="share_sure">Nobody will see where you are any more. The outing and its way are deleted from this phone and from theirs; a phone without coverage does it when it connects.\n\nNobody will be warned if you are late. If you have come back, choose \"I\'m back\".</string>
 </resources>

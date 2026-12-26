@@ -254,4 +254,8 @@
     <string name="up_ready">Un admin de tu tribu ya la ha probado. Tarda un momento y no se pierde nada.</string>
     <string name="up_yes">Actualizar</string>
     <string name="guard_unknown">una anterior</string>
+    <string name="share_on">Ven dónde estás: %1$s</string>
+    <string name="share_off">Dejar de compartir</string>
+    <string name="share_yes">Parar y borrar</string>
+    <string name="share_sure">Nadie verá ya dónde estás. La salida y su camino se borran de este móvil y de los suyos; un móvil sin cobertura lo hará cuando se conecte.\n\nNadie será avisado si te retrasas. Si ya has vuelto, elige «Ya he vuelto».</string>
 </resources>
