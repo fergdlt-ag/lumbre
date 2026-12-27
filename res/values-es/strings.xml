@@ -28,7 +28,7 @@
     <string name="more">Más</string>
     <string name="rename">Mi nombre y mi animal</string>
     <string name="sleep_ok">Escuchar con el móvil dormido</string>
-    <string name="battery_help">Android puede silenciar la radio cuando el móvil duerme. ¿Permitir que Lumbre siga escuchando?</string>
+    <string name="battery_help">Al apagarse la pantalla, Android corta las apps para ahorrar batería. Si se lo permites a Lumbre:\n\n•  Los mensajes te llegan cuando los mandan, no más tarde.\n•  Cuando eliges escuchar, sigues oyendo a los tuyos con la pantalla apagada.\n\nEl micrófono no tiene nada que ver: Lumbre solo graba mientras mantienes pulsado el botón de hablar.</string>
     <string name="later">Ahora no</string>
     <string name="sound">Comprobar el sonido</string>
     <string name="sound_wait">Escucha: ahora deberían sonar dos notas.</string>
@@ -382,4 +382,11 @@
         <item>9|papel higiénico, pasta de dientes, cepillos de dientes, champú, gel de ducha, jabón, desodorante, pañales, toallitas, pañuelos, tiritas, crema solar, cuchillas</item>
     </string-array>
     <string name="to_list">A la lista de la compra</string>
+    <string name="ch_quiet">Mensajes con Lumbre abierta</string>
+    <string name="voice_note">🎙 Mensaje de voz</string>
+    <string name="private_voice">🎙 Mensaje de voz, solo para ti</string>
+    <string name="sleep_title">Con la pantalla apagada</string>
+    <string name="allow">Permitir</string>
+    <string name="sleep_done">Ya está permitido: los mensajes llegan y puedes escuchar con la pantalla apagada.</string>
+    <string name="notices_off">Android no deja que Lumbre muestre avisos, así que no te enteras cuando te escriben. ¿Permitirlos?</string>
 </resources>

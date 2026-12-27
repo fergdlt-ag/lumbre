@@ -117,7 +117,7 @@ final class Camp implements Hearth.World {
 
     @Override
     public void removed(Item i) {
-        radio.removed(i);
+        radio.removed(this, i);
     }
 
     @Override
@@ -147,7 +147,7 @@ final class Camp implements Hearth.World {
 
     @Override
     public void over(Item i) {
-        radio.over(i);
+        radio.over(this, i);
     }
 
     @Override
