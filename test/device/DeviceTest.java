@@ -322,6 +322,19 @@ public final class DeviceTest extends Instrumentation {
             until("and not among the tasks", () -> find(root(), "milk", 0) == null);
             back();
         });
+        test("bring", () -> {
+            chat();
+            type(R.string.write, "bring: eggs, 2 juice");
+            click(R.string.to_list);
+            until("on Luna's list", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.shop() && t.text().equals("juice") && t.amount().equals("2")));
+            until("and said in the conversation", () -> luna.texts().contains(Shop.CART + "eggs, 2 juice"));
+            click(Shop.CART + "eggs, 2 juice");
+            sees("juice  \u00b7  2");
+            back();
+            type(R.string.write, "I bring: nothing");
+            click(R.string.send);
+            until("any other message is only a message", () -> luna.texts().contains("I bring: nothing"));
+        });
         test("shared-costs", () -> {
             home();
             clickStart(app.getString(R.string.plans));

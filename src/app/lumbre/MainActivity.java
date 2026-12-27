@@ -1413,7 +1413,11 @@ public final class MainActivity extends Activity {
             voice.setVisibility(empty ? View.VISIBLE : View.INVISIBLE);
             send.setVisibility(empty ? View.INVISIBLE : View.VISIBLE);
         };
-        line.addTextChangedListener(watch(words -> swap.run()));
+        line.addTextChangedListener(watch(words -> {
+            light(line.getText(), Shop.asks(words));
+            send.show(false, getString(Shop.asks(words) > 0 ? R.string.to_list : R.string.send));
+            swap.run();
+        }));
         line.setText(drafts.getOrDefault(place(), ""));
         swap.run();
         LinearLayout bar = new LinearLayout(this);
@@ -1439,6 +1443,25 @@ public final class MainActivity extends Activity {
         });
         show(layers, root);
         refresh();
+    }
+
+    /** The word that sends it to the shopping list lights up, so that it is clear where it goes. */
+    private static void light(android.text.Editable words, int end) {
+        for (Object o : words.getSpans(0, words.length(), Lit.class)) words.removeSpan(o);
+        if (end > 0) words.setSpan(new Lit(), 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    static final class Lit extends android.text.style.BackgroundColorSpan {
+        Lit() {
+            super(FLAME);
+        }
+
+        @Override
+        public void updateDrawState(android.text.TextPaint p) {
+            super.updateDrawState(p);
+            p.setColor(INK);
+            p.setFakeBoldText(true);
+        }
     }
 
     private EditText find;
@@ -1814,6 +1837,15 @@ public final class MainActivity extends Activity {
     private final java.util.concurrent.ExecutorService painter = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private boolean post(String text) {
+        if (Radio.on != null && Shop.asks(text) > 0) {
+            String list = Shop.asked(text);
+            if (Shop.read(list).isEmpty()) { // only the word: let us see the list
+                plans.shopping();
+                return true;
+            }
+            Radio.on.hearth.tasks.need(new TreeSet<>(chosen), list);
+            text = Shop.CART + list;
+        }
         boolean ok = Radio.on != null && Radio.on.hearth.write(text, new TreeSet<>(chosen));
         if (ok) sent();
         return ok;
@@ -1895,6 +1927,7 @@ public final class MainActivity extends Activity {
         bubble.addView(text);
         bubble.addView(small);
         if (i.media()) picture(bubble, text, h, i);
+        if (i.kind == Item.TEXT && i.text.startsWith(Shop.CART)) bubble.setOnClickListener(v -> plans.shopping());
         if (i.kind == Item.OUTING) outings.route(bubble, text, h, i);
         if (i.kind == Item.VOICE) bubble.setOnClickListener(v -> {
             if (h.missing(i)) missing();

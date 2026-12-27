@@ -60,7 +60,8 @@ to each one. A family is never like that: this is decided when the tribe begins,
 **Plans and shared costs.** Every conversation has a drawer, half hidden at the right edge: pull it to the middle, or tap it. In it are tasks,
 each with a person, a day and a price if you like; a calendar of those that have a day; and who pays whom, with as few payments as possible and exact to the cent.
 The shopping list takes several things at once (`2 milk, bread, 1 kg tomatoes`), puts them in the order of the shop, and remembers: it suggests what you buy and,
-once it has seen something bought three times, tells when it must be running out. That memory is shared by the people of the conversation and never leaves their phones.
+once it has seen something bought three times, tells when it must be running out. Also from the conversation: `bring: milk, bread` or `/bring [milk, bread]` (or `buy`, `compra`); the word lights up, and the message goes to the list.
+That memory is shared by the people of the conversation and never leaves their phones.
 Say who each cost is for. Some can pay together, like a parent with three children among friends, as one or each counting. Only the people of that conversation see it,
 everybody can change it, also without coverage, and in the end it is the same on every phone. Whoever joins later sees neither the earlier tasks nor the earlier costs.
 

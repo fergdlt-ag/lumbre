@@ -49,6 +49,10 @@ final class ShopTest {
         check(read("1,5 kg patatas,pan\n12 huevos").equals("patatas=1,5 kg|pan=|huevos=12|"), "a comma may be a number");
         check(read("500g  arroz; 3x agua").equals("arroz=500g|agua=3|"), "as people write");
         check(read("7up").equals("7up=|") && read("2").equals("2=|") && read(" , ;").isEmpty(), "and what is no amount stays");
+        for (String s : new String[]{"bring: leche, pan", "/bring [leche, pan]", "  Compra: leche, pan", "/compra leche, pan ", "/BRING: leche, pan", "/bring[leche, pan]"})
+            check(Shop.asks(s) > 0 && read(Shop.asked(s)).equals("leche=|pan=|"), "goes to the list: " + s);
+        for (String s : new String[]{"bring leche", "bringing: x", "no compra: x", "/bringer x", "", "/", ":", "compra", "http://bring: x"}) check(Shop.asks(s) == 0, "is only a message: " + s);
+        check(Shop.asks("/bring") == 6 && Shop.asked("/bring").isEmpty() && Shop.asked("bring: []").isEmpty(), "only the word");
         for (int n = 0; n < 3000; n++) {
             StringBuilder s = new StringBuilder();
             for (int k = TribeTest.luck.nextInt(12); k > 0; k--) s.append(" ,.xk2gé".charAt(TribeTest.luck.nextInt(8)));

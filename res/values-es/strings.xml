@@ -360,7 +360,7 @@
     <string name="forget_product">Olvidarlo</string>
     <string-array name="sections">
         <item>Fruta y verdura</item>
-        <item>Pan</item>
+        <item>Panadería</item>
         <item>Leche, queso y huevos</item>
         <item>Carne y pescado</item>
         <item>Despensa</item>
@@ -381,4 +381,5 @@
         <item>8|detergente, suavizante, lavavajillas, pastillas del lavavajillas, bolsas de basura, papel de cocina, estropajos, lejía, film transparente, papel de aluminio, papel de horno, bombillas, pilas</item>
         <item>9|papel higiénico, pasta de dientes, cepillos de dientes, champú, gel de ducha, jabón, desodorante, pañales, toallitas, pañuelos, tiritas, crema solar, cuchillas</item>
     </string-array>
+    <string name="to_list">A la lista de la compra</string>
 </resources>
