@@ -325,6 +325,7 @@ public final class DeviceTest extends Instrumentation {
         test("bring", () -> {
             chat();
             type(R.string.write, "bring: eggs, 2 juice");
+            shot("bring");
             click(R.string.to_list);
             until("on Luna's list", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.shop() && t.text().equals("juice") && t.amount().equals("2")));
             until("and said in the conversation", () -> luna.texts().contains(Shop.CART + "eggs, 2 juice"));
