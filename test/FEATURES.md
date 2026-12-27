@@ -16,6 +16,7 @@ A new feature starts with a new line here.
 | `invite-qr` | Invite with a QR read from the screen; nobody comes in from far away, nor until the admin says yes; everybody meets everybody |
 | `text-everybody` | Write to the whole family, quick answers, "everybody has it" |
 | `text-receive` | Receive words, and a notification when Lumbre is not on the screen |
+| `notifications` | Each conversation has one notification with all that waits, also a voice that comes late or that nobody heard; it goes when it is read. The icon counts messages, and not Lumbre being on |
 | `private-message` | Write to one person only; nobody else, and no notification, shows the words |
 | `talk` | Hold to talk; the others hear live and end up with the whole recording |
 | `sound` | A note goes through the codecs and comes out the same; "Check the sound" tries loudspeaker, microphone and codec |
@@ -55,6 +56,7 @@ A new feature starts with a new line here.
 | `plans` | The drawer at the edge of a conversation: tasks that all see, tick and give to somebody, a day in the calendar, and a notice for whoever has something to do |
 | `shopping` | Several things in one line with how much of each, in the order of the shop; it completes what we write, everybody sees what is bought, and what must be running out comes back with one tap |
 | `bring` | `bring: eggs, 2 juice` in a message lights up, goes to the shopping list, and is seen in the conversation |
+| `plugins` | Off until somebody turns one on; what a thing at home says is seen by all, too much radon gives a notice, and it goes when its phone takes it away. Reading a real sensor is tried by hand |
 | `shared-costs` | A cost is shared, each phone shows the same few payments, a payment is noted down, and some pay together |
 | `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was. The map shows them all; counting where we talk more is off until we ask for it, and leaves nothing behind |
 | `trip` | A tribe for a trip: somebody far away comes in with a photo of the QR and a yes; the family stays closed |

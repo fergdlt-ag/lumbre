@@ -65,6 +65,11 @@ That memory is shared by the people of the conversation and never leaves their p
 Say who each cost is for. Some can pay together, like a parent with three children among friends, as one or each counting. Only the people of that conversation see it,
 everybody can change it, also without coverage, and in the end it is the same on every phone. Whoever joins later sees neither the earlier tasks nor the earlier costs.
 
+**Plugins.** In the menu of a tribe. Things at home that say how they are: off until somebody turns them on, for one tribe and on one phone, the one that stays near the thing.
+It reads it and tells the others, sealed like everything else; there is no account, no cloud and no history. A plugin is given neither messages, nor keys, nor who is in the tribe.
+The first one reads the air sensors of Airthings over Bluetooth and says when there is too much radon. Plugins that need no library are part of Lumbre;
+one that needs a library would be an app of its own, so that Lumbre never depends on it.
+
 ### Without internet
 
 - **Bluetooth.** When there is no coverage, Lumbre asks whether to look for the family over Bluetooth: always, or only this time.
@@ -178,7 +183,7 @@ After changing the code on purpose, refresh the list:
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
+`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal` screens · `Update`, `Approval` updates · `Boot` start
 
 ## Licence
 

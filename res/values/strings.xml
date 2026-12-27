@@ -29,7 +29,7 @@
     <string name="more">More</string>
     <string name="rename">My name and animal</string>
     <string name="sleep_ok">Listen while the phone sleeps</string>
-    <string name="battery_help">Android may silence the radio when the phone sleeps. Allow Lumbre to keep listening?</string>
+    <string name="battery_help">When the screen goes off, Android cuts off apps to save battery. If you allow it for Lumbre:\n\n•  Messages reach you when they are sent, not later.\n•  When you choose to listen, you go on hearing your people with the screen off.\n\nThe microphone has nothing to do with this: Lumbre records only while you hold the button to talk.</string>
     <string name="later">Not now</string>
     <string name="sound">Check the sound</string>
     <string name="sound_wait">Listen: two notes should sound now.</string>
@@ -383,6 +383,7 @@
         <item>9|toilet paper, toothpaste, toothbrushes, shampoo, shower gel, soap, deodorant, nappies, wipes, tissues, plasters, sun cream, razors</item>
     </string-array>
     <string name="to_list">Send to the shopping list</string>
+<<<<<<< HEAD
     <string name="plugins">Plugins</string>
     <string name="plugins_help">Things at home that say how they are. All of this is off until somebody turns it on. One phone of the tribe has to stay near the thing, better plugged in: it reads it and tells the others.</string>
     <string name="plugin_add">Add from this phone</string>
@@ -407,4 +408,13 @@
     <string name="radon_help">More than 300 is too much for a home. Air it now. What counts is the long term: if it stays high, ask a specialist.</string>
     <string name="airthings">Airthings</string>
     <string name="airthings_about">Radon and air, over Bluetooth, once an hour. No account and no cloud. Wave Plus, Wave Radon and Wave Mini.</string>
+=======
+    <string name="ch_quiet">Messages while Lumbre is open</string>
+    <string name="voice_note">🎙 Voice message</string>
+    <string name="private_voice">🎙 Voice message, only for you</string>
+    <string name="sleep_title">With the screen off</string>
+    <string name="allow">Allow</string>
+    <string name="sleep_done">It is already allowed: messages arrive and you can listen with the screen off.</string>
+    <string name="notices_off">Android does not let Lumbre show notices, so you do not notice when somebody writes to you. Allow them?</string>
+>>>>>>> notices
 </resources>

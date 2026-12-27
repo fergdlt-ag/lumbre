@@ -196,6 +196,39 @@ public final class DeviceTest extends Instrumentation {
             chat();
             sees("¿cenamos?");
         });
+        test("notifications", () -> {
+            until("what is read has no notification", () -> notified(2).isEmpty());
+            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            check(nm.getNotificationChannel("on") == null && !nm.getNotificationChannel("still").canShowBadge(), "the one that is always there does not count on the icon");
+            away();
+            ben.h.write("uno", Hearth.nobody());
+            luna.h.write("dos", Hearth.nobody());
+            until("one notification that counts both", () -> notified(2).contains("#2") && notified(2).split("\n").length == 1);
+            luna.h.write("solo tú", Collections.singleton(radio().hearth.me));
+            until("and another one for what is private", () -> notified(2).split("\n").length == 2 && notified(2).contains("#1"));
+            luna.off = -5 * 60_000; // what she says takes five minutes to arrive
+            Item late = luna.h.speak(Hearth.nobody());
+            luna.off = 0;
+            byte[] stream = Keys.random(16);
+            for (int n = 0; n < 25; n++) luna.h.piece(late, n, speech.get(n % speech.size()), stream);
+            luna.h.over(late, 25, stream);
+            until("a voice that comes late is not lost", () -> notified(2).contains(app.getString(R.string.voice_note)) && notified(2).contains("#3"));
+            open();
+            chat();
+            sees("dos");
+            until("read here, gone there", () -> !notified(2).contains("#3") && notified(2).contains("#1"));
+            home();
+            ben.h.write("tres", Hearth.nobody());
+            until("with Lumbre open it is noted too", () -> notified(2).contains("tres"));
+            pick(luna);
+            click(R.string.messages);
+            sees("solo tú");
+            until("only what is left", () -> notified(2).split("\n").length == 1 && notified(2).contains("tres"));
+            home();
+            chat();
+            until("nothing is left", () -> notified(2).isEmpty());
+            home();
+        });
         test("private-message", () -> {
             home();
             pick(luna);
@@ -332,6 +365,34 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.send);
             until("any other message is only a message", () -> luna.texts().contains("I bring: nothing"));
         });
+        test("plugins", () -> {
+            home();
+            click(R.string.more);
+            click(R.string.plugins);
+            sees(R.string.plugins_help);
+            sees(R.string.airthings_about);
+            check(Plugin.ALL.stream().allMatch(p -> p.mine(radio().here).isEmpty()), "nothing is on by itself");
+            java.util.Map<Integer, Integer> air = new java.util.TreeMap<>();
+            air.put(Thing.RADON, 80_00);
+            air.put(Thing.TEMPERATURE, 21_50);
+            luna.h.things.say(5, "Dormitorio", air);
+            sees("Dormitorio");
+            sees(app.getString(R.string.says_radon, "80"));
+            sees(app.getString(R.string.says_temperature, String.format("%.1f", 21.5)));
+            away();
+            air.put(Thing.RADON, 410_00);
+            luna.h.things.say(5, "Dormitorio", air);
+            until("too much radon is said at once", () -> notified(7).contains("Dormitorio") && notified(7).contains("410"));
+            open();
+            home();
+            click(R.string.more);
+            click(R.string.plugins);
+            sees(R.string.radon_help);
+            luna.h.things.remove(5);
+            until("and gone when Luna takes it away", () -> find("Dormitorio") == null);
+            back();
+            sees(R.string.more);
+        });
         test("shared-costs", () -> {
             home();
             clickStart(app.getString(R.string.plans));
@@ -429,6 +490,7 @@ public final class DeviceTest extends Instrumentation {
             say(luna, 25);
             until("it rings", () -> notified(3).contains("Luna"));
             check(radio().speaking == null, "but stays silent");
+            until("and waits like any message", () -> notified(2).contains(app.getString(R.string.voice_note)));
             open();
             home();
             click(R.string.listen);
@@ -1757,9 +1819,10 @@ public final class DeviceTest extends Instrumentation {
     }
 
     private String notified(int id) {
+        StringBuilder all = new StringBuilder();
         for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
-            if (n.getId() == id) return n.getNotification().extras.getCharSequence("android.title") + ": " + n.getNotification().extras.getCharSequence("android.text");
-        return "";
+            if (n.getId() == id) all.append(n.getNotification().extras.getCharSequence("android.title")).append(": ").append(n.getNotification().extras.getCharSequence("android.text")).append(" #").append(n.getNotification().number).append('\n');
+        return all.toString();
     }
 
     private void network(String what) throws Exception {

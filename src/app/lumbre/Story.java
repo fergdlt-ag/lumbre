@@ -91,6 +91,21 @@ final class Story {
         touch(i);
     }
 
+    /** What nobody has looked at yet in one conversation, the oldest first. A button touched by mistake is no message. */
+    List<Item> unread(long circle) {
+        List<Item> out = new ArrayList<>();
+        for (Item i : news) if (i.circle() == circle && !(i.kind == Item.VOICE && i.length > 0 && i.length < 5)) out.add(i);
+        out.sort((a, b) -> a.time != b.time ? Long.compare(a.time, b.time) : Long.compare(a.id, b.id));
+        return out;
+    }
+
+    /** The conversations where something waits. */
+    Set<Long> waiting() {
+        Set<Long> out = new HashSet<>();
+        for (Item i : news) out.add(i.circle());
+        return out;
+    }
+
     Item get(long id) {
         return byId.get(id);
     }

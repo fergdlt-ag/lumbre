@@ -83,7 +83,16 @@ public final class Radio extends Service {
     @Override
     public void onCreate() {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("on", getString(R.string.ch_on), NotificationManager.IMPORTANCE_LOW));
+        try {
+            nm.deleteNotificationChannel("on"); // up to 1.39 the one that is always there was counted on the icon
+        } catch (SecurityException e) {
+            android.util.Log.w("lumbre", "channel", e);
+        }
+        NotificationChannel still = new NotificationChannel("still", getString(R.string.ch_on), NotificationManager.IMPORTANCE_LOW);
+        still.setShowBadge(false);
+        nm.createNotificationChannel(still);
+        NotificationChannel quiet = new NotificationChannel("quiet", getString(R.string.ch_quiet), NotificationManager.IMPORTANCE_LOW);
+        nm.createNotificationChannel(quiet);
         nm.createNotificationChannel(new NotificationChannel("air", getString(R.string.ch_air), NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel("guard", getString(R.string.ch_guard), NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel("notes", getString(R.string.messages), NotificationManager.IMPORTANCE_HIGH));
@@ -134,6 +143,7 @@ public final class Radio extends Service {
             }
         };
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks, main);
+        for (Camp c : camps) for (long circle : c.hearth.waiting()) notice(c, circle, false); // after a restart they would be gone
         main.postDelayed(this::look, Reach.CALM + 500);
         if (screen) visible(true);
         else beat();
@@ -244,6 +254,8 @@ public final class Radio extends Service {
         camps.remove(c);
         if (here == c) go(camps.get(0));
         Vault.forget(this, c.id);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (n.getTag() != null && n.getTag().startsWith(c.id + " ")) nm.cancel(n.getTag(), n.getId());
         tune();
         keys();
         return true;
@@ -402,7 +414,7 @@ public final class Radio extends Service {
     /** The small permanent notice that lets Android keep us alive. False if Android refuses. */
     private boolean foreground() {
         String seen = watchers();
-        Notification.Builder b = new Notification.Builder(this, "on").setSmallIcon(R.drawable.fire).setOngoing(true)
+        Notification.Builder b = new Notification.Builder(this, "still").setSmallIcon(R.drawable.fire).setOngoing(true)
                 .setContentTitle(seen == null ? getString(listening ? R.string.listening : R.string.resting) : getString(R.string.share_on, seen))
                 .setContentIntent(screen(0, "open"));
         if (seen != null) b.addAction(action(getString(R.string.share_off), service(8, "unshare")));
@@ -924,9 +936,8 @@ public final class Radio extends Service {
 
     void arrived(Camp c, Item i) {
         if (!i.fresh) return;
-        if (i.kind != Item.VOICE) {
-            if (!screen) announce(c, i);
-        } else if (now() - i.time < FRESH) ear(c, i);
+        if (i.kind == Item.VOICE && now() - i.time < FRESH) ear(c, i);
+        else announce(c, i, true); // also a voice that comes late
     }
 
     void piece(Camp c, Item i, int n, byte[] audio) {
@@ -940,11 +951,14 @@ public final class Radio extends Service {
         e.offer(n, audio);
     }
 
-    void over(Item i) {
+    void over(Camp c, Item i) {
+        Ear e;
         synchronized (ears) {
-            Ear e = ears.get(i.id);
-            if (e != null) e.over(i.length);
+            e = ears.get(i.id);
         }
+        if (e == null) return;
+        e.over(i.length);
+        if (!e.queued) announce(c, i, false); // it rang when it began. Now it waits like any other message
     }
 
     /** Somebody opens the channel to us. */
@@ -962,7 +976,12 @@ public final class Radio extends Service {
         lastIn = c;
         active = SystemClock.elapsedRealtime();
         if (listening && c.audible()) play(e);
-        else if (!screen) ring(c, i);
+        else {
+            if (!screen) ring(c, i);
+            main.postDelayed(() -> { // if the end of it never comes
+                if (!e.queued) notice(c, i.circle(), false);
+            }, FRESH);
+        }
         changed();
     }
 
@@ -994,24 +1013,62 @@ public final class Radio extends Service {
         return e.item.author == c.hearth.me;
     }
 
-    private long announced, ringing; // what the notifications on the screen are about
+    private long ringing; // what the notifications on the screen are about
 
-    void removed(Item i) {
+    void removed(Camp c, Item i) {
         synchronized (ears) { ears.remove(i.id); }
         if (last == i) last = null;
         if (air != null && air.item == i) air = null;
         Pictures.SMALL.remove(i.id);
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (i.kind == Item.OUTING) nm.cancel(String.valueOf(i.id), 9);
-        if (announced == i.id) nm.cancel(2);
+        announce(c, i, false); // what is left
         if (ringing == i.id) nm.cancel(3);
     }
 
     /** Words meant only for some never show outside the app. */
-    private void announce(Camp c, Item i) {
-        announced = i.id;
-        tell(2, "notes", c.title(c.called(i.author)), !i.family ? getString(R.string.private_note) : i.kind == Item.PHOTO ? getString(R.string.photo) : i.kind == Item.VIDEO ? getString(R.string.video)
-                : i.kind == Item.OUTING ? getString(R.string.outing_to, i.text) : i.text, "notes " + i.circle() + "@" + c.id);
+    static volatile String reading = ""; // the conversation that somebody has before their eyes
+
+    static String place(Camp c, long circle) {
+        return c.id + " " + circle;
+    }
+
+    /** Each conversation has one notification, with all that waits in it. It goes when it has been read, wherever that was. */
+    private void announce(Camp c, Item i, boolean aloud) {
+        main.post(() -> notice(c, i.circle(), aloud));
+    }
+
+    void notice(Camp c, long circle, boolean aloud) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        String place = place(c, circle);
+        List<Item> all = c.hearth.unread(circle);
+        if (all.isEmpty() || !camps.contains(c) || screen && reading.equals(place)) {
+            nm.cancel(place, 2);
+            return;
+        }
+        if (!aloud && screen) return; // it is already seen inside
+        Notification.InboxStyle lines = new Notification.InboxStyle();
+        for (Item i : all.subList(Math.max(0, all.size() - 6), all.size())) lines.addLine(i.family ? c.called(i.author) + ": " + words(i) : words(i));
+        Item last = all.get(all.size() - 1);
+        nm.notify(place, 2, new Notification.Builder(this, screen ? "quiet" : "notes").setSmallIcon(R.drawable.fire).setContentTitle(c.title(c.called(last.author)))
+                .setContentText(words(last)).setStyle(lines).setNumber(all.size()).setWhen(last.time).setShowWhen(true).setCategory(Notification.CATEGORY_MESSAGE)
+                .setAutoCancel(true).setOnlyAlertOnce(!aloud).setContentIntent(screen(1000 + (place.hashCode() & 0xFFFF), "notes " + circle + "@" + c.id)).build());
+        if (screen && aloud && !recording && speaking == null) chime();
+    }
+
+    /** With Lumbre open nothing should jump over what one is doing. A short sound is enough. */
+    private void chime() {
+        android.media.Ringtone r = android.media.RingtoneManager.getRingtone(this, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION));
+        if (r == null) return;
+        r.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());
+        r.play();
+    }
+
+    /** What may be said on a locked screen. */
+    private String words(Item i) {
+        String what = i.kind == Item.VOICE ? getString(R.string.voice_note) : i.kind == Item.PHOTO ? getString(R.string.photo) : i.kind == Item.VIDEO ? getString(R.string.video)
+                : i.kind == Item.OUTING ? getString(R.string.outing_to, i.text) : i.text;
+        return i.family ? what : getString(i.kind == Item.VOICE ? R.string.private_voice : R.string.private_note);
     }
 
     private void tell(int id, String channel, String title, String text, String action) {
@@ -1025,7 +1082,7 @@ public final class Radio extends Service {
         ringing = i.id;
         getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "air")
                 .setSmallIcon(R.drawable.fire).setContentTitle(c.title(getString(i.family ? R.string.speaks : R.string.speaks_private, c.called(i.author))))
-                .setContentText(getString(R.string.tap_listen)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(FRESH)
+                .setContentText(getString(R.string.tap_listen)).setAutoCancel(true).setTimeoutAfter(FRESH)
                 .setContentIntent(screen(6, "listen@" + c.id)).addAction(action(getString(R.string.listen), service(4, "listen@" + c.id))).build());
     }
 
@@ -1079,6 +1136,10 @@ public final class Radio extends Service {
                 Loud.begin(this);
                 try {
                     Voice.play(ear, () -> recording, () -> hush || ear.item.withdrawn);
+                    if (!hush && ear.camp != null) {
+                        ((Camp) ear.camp).hearth.listened(ear.item);
+                        announce((Camp) ear.camp, ear.item, false);
+                    }
                 } finally {
                     Loud.end(this);
                 }

@@ -1998,6 +1998,22 @@ final class Hearth {
         return story.fresh(circle);
     }
 
+    synchronized List<Item> unread(long circle) {
+        return story.unread(circle);
+    }
+
+    synchronized Set<Long> waiting() {
+        return story.waiting();
+    }
+
+    /** Somebody has listened to it to the end. */
+    synchronized void listened(Item i) {
+        if (!i.fresh || story.get(i.id) != i) return;
+        i.fresh = false;
+        story.touch(i);
+        keep();
+    }
+
     synchronized void read(long circle) {
         boolean any = false;
         for (Item i : story.circle(circle, "")) if (i.fresh) {
