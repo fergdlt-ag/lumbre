@@ -51,6 +51,9 @@ final class Hearth {
         /** Somebody has given us something to do. */
         default void asked(Tribe.Person by, Task t) { }
 
+        /** A thing at home says something that cannot wait. */
+        default void alarm(Thing t) { }
+
         /** The family meets somewhere else, or has finished moving: see "places". */
         default void places() { }
 
@@ -87,7 +90,8 @@ final class Hearth {
     final Disk disk;
     final Outings outings = new Outings(this);
     final Tasks tasks = new Tasks(this);
-    private final Part[] parts = {outings, tasks};                 // the subjects that have a file of their own
+    final Things things = new Things(this);
+    private final Part[] parts = {outings, tasks, things};          // the subjects that have a file of their own
     private final long inviter;
     final Keys first;
 

@@ -383,4 +383,28 @@
         <item>9|toilet paper, toothpaste, toothbrushes, shampoo, shower gel, soap, deodorant, nappies, wipes, tissues, plasters, sun cream, razors</item>
     </string-array>
     <string name="to_list">Send to the shopping list</string>
+    <string name="plugins">Plugins</string>
+    <string name="plugins_help">Things at home that say how they are. All of this is off until somebody turns it on. One phone of the tribe has to stay near the thing, better plugged in: it reads it and tells the others.</string>
+    <string name="plugin_add">Add from this phone</string>
+    <string name="plugin_looking">Looking around for a few seconds…</string>
+    <string name="plugin_none">Nothing found. Come closer to it, and close its own app: it speaks with only one at a time.</string>
+    <string name="plugin_which">Which one is yours? The number is on the back</string>
+    <string name="plugin_busy">Speaks only with its hub</string>
+    <string name="plugin_busy_help">This one sends what it measures to another Airthings device, and does not answer us. It can be changed in the Airthings app: reset its connectivity and choose Bluetooth.</string>
+    <string name="thing_name">Name</string>
+    <string name="thing_now">Ask it now</string>
+    <string name="thing_waits">It has not said anything yet</string>
+    <string name="thing_from">From the phone of: %1$s  ·  %2$s</string>
+    <string name="thing_old">No news since %2$s. It is read by the phone of: %1$s</string>
+    <string name="says_temperature">%1$s °C</string>
+    <string name="says_humidity">Humidity: %1$s %%</string>
+    <string name="says_radon">Radon, last day: %1$s Bq/m³</string>
+    <string name="says_radon_long">Radon, long term: %1$s Bq/m³</string>
+    <string name="says_co2">CO₂: %1$s ppm</string>
+    <string name="says_voc">Vapours (VOC): %1$s ppb</string>
+    <string name="says_pressure">Pressure: %1$s hPa</string>
+    <string name="radon_high">Radon: %1$d Bq/m³. Open the windows</string>
+    <string name="radon_help">More than 300 is too much for a home. Air it now. What counts is the long term: if it stays high, ask a specialist.</string>
+    <string name="airthings">Airthings</string>
+    <string name="airthings_about">Radon and air, over Bluetooth, once an hour. No account and no cloud. Wave Plus, Wave Radon and Wave Mini.</string>
 </resources>

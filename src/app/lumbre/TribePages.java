@@ -255,6 +255,11 @@ final class TribePages {
             c.pin(!c.pinned());
             a.home();
         });
+        items.put(a.getString(R.string.plugins), () -> {
+            if (Radio.on == null) return;
+            Radio.on.go(c);
+            if (Radio.on.here == c) a.plugins.page();
+        });
         items.put(a.getString(R.string.tribe_name), () -> rename(c));
         items.put(a.getString(R.string.leave), () -> new AlertDialog.Builder(a).setMessage(a.getString(R.string.leave_one, c.name()))
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave, (x, y) -> drop(c)).show());

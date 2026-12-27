@@ -372,6 +372,11 @@ public final class Radio extends Service {
                 | (android.text.format.DateUtils.isToday(time) ? 0 : android.text.format.DateUtils.FORMAT_SHOW_DATE | android.text.format.DateUtils.FORMAT_ABBREV_ALL));
     }
 
+    /** Too much radon, for example. Also with the screen on. */
+    void alarm(Camp c, Thing t) {
+        tell(7, "notes", c.title(t.name), getString(R.string.radon_high, Math.round(t.says.get(Thing.RADON) / 100.0)), "things@" + c.id);
+    }
+
     /** Something to do, for us. */
     void asked(Camp c, Tribe.Person by, Task t) {
         if (!screen) tell(6, "notes", c.title(getString(R.string.for_us, by.name)), t.text(), "plans " + t.circle() + "@" + c.id);
@@ -439,6 +444,7 @@ public final class Radio extends Service {
         rest();
         walk(false);
         worry();
+        Plugin.beat(this);
         // Without coverage or Bluetooth there is no reason to wake the phone: Android calls us when the network is back.
         boolean reachable = network != null || blue != null || lost && near();
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(reachable ? AlarmManager.ELAPSED_REALTIME_WAKEUP : AlarmManager.ELAPSED_REALTIME,
