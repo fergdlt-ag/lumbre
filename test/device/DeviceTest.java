@@ -808,6 +808,37 @@ public final class DeviceTest extends Instrumentation {
             radio().hearth.appoint(luna.h.me, false);
             until("and all is as before", () -> !luna.h.admin() && radio().hearth.approved().version == here);
         });
+        test("update-states", () -> {
+            byte[] apk = Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath());
+            int here = Update.version(app);
+            String[] change = new String[3];
+            for (int n = 0; n < 3; n++) change[n] = "{\"sha\":\"c" + n + "\",\"author\":{\"login\":\"claude\"},\"commit\":{\"author\":{\"name\":\"x\"},\"message\":\"change number " + n + "\",\"verification\":{\"verified\":true}}}";
+            int[] latest = {here};
+            Update.web = url -> url.contains("/commits") ? ("[" + change[2] + "," + change[1] + "," + change[0] + "]").getBytes("UTF-8")
+                    : url.contains("/releases?") ? ("[{\"tag_name\":\"v1." + latest[0] + "\",\"target_commitish\":\"c" + (latest[0] - here) + "\"}]").getBytes("UTF-8") : apk;
+            Vault.prefs(app).edit().putString("trusted", "c0").commit();
+            check(radio().hearth.approved().version == here, "this version has been approved before");
+            home();
+            click(R.string.more);
+            click(R.string.guard);
+            until("written and not published: it says so", () -> find(root(), app.getString(R.string.guard_soon), 1) != null && find(root(), "change number 2", 1) != null);
+            check(find(app.getString(R.string.guard_github)) != null && find(root(), app.getString(R.string.guard_ask), 1) == null, "and where to go, instead of nothing to tap");
+            click(R.string.guard_close);
+            latest[0] = here + 1;
+            click(R.string.more);
+            click(R.string.guard);
+            until("published: there is a button to try it", () -> find(app.getString(R.string.guard_try)) != null);
+            check(find(root(), "change number 1", 1) != null && find(root(), app.getString(R.string.guard_soon), 1) != null, "with what is in it, and what is still to come");
+            click(R.string.guard_try);
+            until("and it goes on to the installing", () -> find(app.getString(R.string.guard_close)) == null);
+            Thread.sleep(3000);
+            say("   after the button: " + words(root(), new StringBuilder()));
+            if (find(app.getString(android.R.string.cancel)) != null) click(android.R.string.cancel);
+            Vault.prefs(app).edit().remove("resume").commit(); // Android may have asked whether we may install
+            open();
+            Vault.prefs(app).edit().putString("trusted", "c2").commit();
+            latest[0] = here;
+        });
         test("late", () -> {
             Item trip = ben.h.outings.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
             until("we know that Ben is out", () -> mine(trip.id) != null);

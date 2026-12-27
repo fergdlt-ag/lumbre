@@ -95,7 +95,7 @@
     <string name="guard_latest">On GitHub: 1.%1$d</string>
     <string name="guard_close">Close</string>
     <string name="guard_ours">It is ours</string>
-    <string name="guard_try">First, on this phone</string>
+    <string name="guard_try">Install it here first</string>
     <string name="guard_approve">Send it to the tribe</string>
     <string name="guard_done">Done. Each phone will offer it to its person</string>
     <string name="guard_code">This is the code of the new version. If you were given one outside GitHub, compare them, and cancel if they differ. Your phone tries it first. When you open Lumbre again, you can send it to the tribe.</string>
@@ -416,4 +416,6 @@
     <string name="notices_off">Android does not let Lumbre show notices, so you do not notice when somebody writes to you. Allow them?</string>
     <string name="keys_listen">To talk with the keys, listen first: tap the ear.</string>
     <string name="keys_help">While you are listening, hold both volume keys to talk.</string>
+    <string name="guard_soon">Written, but not published yet. There is nothing to install: whoever owns the project still has to approve it on GitHub.</string>
+    <string name="guard_github">Open GitHub</string>
 </resources>

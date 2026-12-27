@@ -43,6 +43,7 @@ final class Update {
     }
 
     int latest;                                      // newest published version, 0 if none
+    String commit = "";                              // the change it was built from
     final List<Change> changes = new ArrayList<>();  // newest first
 
     /** What does GitHub have? Called by the guardian's phone only. */
@@ -65,7 +66,9 @@ final class Update {
             for (int i = 0; i < releases.length(); i++) {
                 JSONObject r = releases.getJSONObject(i);
                 Matcher m = Pattern.compile("v1\\.([1-9][0-9]{0,8})").matcher(r.getString("tag_name"));
-                if (!r.optBoolean("prerelease") && m.matches()) u.latest = Math.max(u.latest, Integer.parseInt(m.group(1)));
+                if (r.optBoolean("prerelease") || !m.matches() || Integer.parseInt(m.group(1)) <= u.latest) continue;
+                u.latest = Integer.parseInt(m.group(1));
+                u.commit = r.optString("target_commitish");
             }
         } catch (JSONException e) {
             throw new IOException(e);

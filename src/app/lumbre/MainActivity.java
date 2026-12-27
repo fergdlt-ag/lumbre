@@ -1261,7 +1261,7 @@ public final class MainActivity extends Activity {
     }
 
     private void review(Update u, Approval mine) {
-        String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id;
+        String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id, published = u.knows(u.commit) ? u.commit : newest;
         StringBuilder s = new StringBuilder(getString(R.string.guard_here, mine.version, Approval.code(mine.hash)));
         if (u.latest > mine.version) s.append('\n').append(getString(R.string.guard_latest, u.latest));
         if (Radio.on != null) for (Tribe.Person p : Radio.on.hearth.others()) {
@@ -1271,13 +1271,18 @@ public final class MainActivity extends Activity {
         s.append("\n\n");
         boolean strange = !trusted.isEmpty() && !u.knows(trusted), any = false;
         if (strange) s.append(getString(R.string.guard_gap)).append("\n\n");
+        boolean out = !u.knows(u.commit); // GitHub tells first what is written and not published yet
+        StringBuilder soon = new StringBuilder();
         for (Update.Change c : u.changes) {
             if (c.id.equals(trusted)) break;
-            any = true;
+            out |= c.id.equals(u.commit);
+            any |= out;
             strange |= c.strange;
-            s.append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
+            (out ? s : soon).append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
         }
-        s.append(getString(any ? R.string.guard_ask : R.string.guard_none));
+        if (any) s.append(getString(R.string.guard_ask));
+        else if (soon.length() == 0) s.append(getString(R.string.guard_none));
+        if (soon.length() > 0) s.append(any ? "\n\n" : "").append(getString(R.string.guard_soon)).append("\n\n").append(soon);
         boolean approved = Radio.on != null && mine.same(Radio.on.hearth.approved());
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(strange ? R.string.guard_strange : R.string.guard)
                 .setMessage(s).setNegativeButton(R.string.guard_close, null);
@@ -1291,12 +1296,13 @@ public final class MainActivity extends Activity {
             return () -> {
                 if (!same) tell(R.string.up_wrong);
                 else if (Radio.on != null) {
-                    prefs.edit().putString("trusted", newest).apply();
+                    prefs.edit().putString("trusted", published).apply(); // what comes later is to be looked at later
                     for (Camp c : Radio.on.camps) if (c.hearth.admin()) c.hearth.approve(mine);
                     toast(R.string.guard_done);
                 }
             };
         }));
+        else if (soon.length() > 0) d.setPositiveButton(R.string.guard_github, (x, y) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Update.REPO + "/actions/workflows/build.yml"))));
         d.show();
     }
 
