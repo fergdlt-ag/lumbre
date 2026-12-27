@@ -136,6 +136,11 @@ final class Camp implements Hearth.World {
     }
 
     @Override
+    public void alarm(Thing t) {
+        radio.alarm(this, t);
+    }
+
+    @Override
     public void places() {
         radio.tune();
     }

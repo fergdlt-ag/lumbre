@@ -382,6 +382,30 @@
         <item>9|papel higiénico, pasta de dientes, cepillos de dientes, champú, gel de ducha, jabón, desodorante, pañales, toallitas, pañuelos, tiritas, crema solar, cuchillas</item>
     </string-array>
     <string name="to_list">A la lista de la compra</string>
+    <string name="plugins">Plugins</string>
+    <string name="plugins_help">Cosas de casa que dicen cómo están. Todo esto está apagado hasta que alguien lo enciende. Un móvil de la tribu tiene que quedarse cerca del aparato, mejor enchufado: lo lee y se lo cuenta a los demás.</string>
+    <string name="plugin_add">Añadir desde este móvil</string>
+    <string name="plugin_looking">Buscando alrededor unos segundos…</string>
+    <string name="plugin_none">No encuentro ninguno. Acércate más y cierra su propia app: solo habla con uno a la vez.</string>
+    <string name="plugin_which">¿Cuál es el tuyo? El número está detrás</string>
+    <string name="plugin_busy">Solo habla con su central</string>
+    <string name="plugin_busy_help">Este manda lo que mide a otro aparato de Airthings y a nosotros no nos contesta. Se cambia en la app de Airthings: restablece su conectividad y elige Bluetooth.</string>
+    <string name="thing_name">Nombre</string>
+    <string name="thing_now">Preguntarle ahora</string>
+    <string name="thing_waits">Todavía no ha dicho nada</string>
+    <string name="thing_from">Desde el móvil de: %1$s  ·  %2$s</string>
+    <string name="thing_old">Sin noticias desde %2$s. Lo lee el móvil de: %1$s</string>
+    <string name="says_temperature">%1$s °C</string>
+    <string name="says_humidity">Humedad: %1$s %%</string>
+    <string name="says_radon">Radón, último día: %1$s Bq/m³</string>
+    <string name="says_radon_long">Radón, a la larga: %1$s Bq/m³</string>
+    <string name="says_co2">CO₂: %1$s ppm</string>
+    <string name="says_voc">Vapores (COV): %1$s ppb</string>
+    <string name="says_pressure">Presión: %1$s hPa</string>
+    <string name="radon_high">Radón: %1$d Bq/m³. Abre las ventanas</string>
+    <string name="radon_help">Más de 300 es demasiado para una casa. Ventila ahora. Lo que cuenta es a la larga: si sigue alto, consulta a un especialista.</string>
+    <string name="airthings">Airthings</string>
+    <string name="airthings_about">Radón y aire, por Bluetooth, una vez cada hora. Sin cuenta y sin nube. Wave Plus, Wave Radon y Wave Mini.</string>
     <string name="ch_quiet">Mensajes con Lumbre abierta</string>
     <string name="voice_note">🎙 Mensaje de voz</string>
     <string name="private_voice">🎙 Mensaje de voz, solo para ti</string>

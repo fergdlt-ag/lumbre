@@ -66,6 +66,8 @@ public final class MainActivity extends Activity {
     private int pendingCamp = -1;
     final TribePages tribes = new TribePages(this);
     private final PlanPages plans = new PlanPages(this);
+    final PluginPages plugins = new PluginPages(this);
+    private boolean pendingThings; // and the page of the things at home
     private boolean pendingPlans; // the drawer, once the conversation is there
     private final Map<String, String> drafts = new java.util.HashMap<>(); // begun and not sent, one for each conversation
     private LinearLayout chat;
@@ -132,7 +134,10 @@ public final class MainActivity extends Activity {
         int at = a.indexOf('@');
         pendingCamp = at < 0 ? -1 : Integer.parseInt(a.substring(at + 1));
         if (at >= 0) a = a.substring(0, at);
-        if (a.equals("open")) refresh();
+        if (a.equals("things")) {
+            pendingThings = true;
+            refresh();
+        } else if (a.equals("open")) refresh();
         else if (a.startsWith("notes ") || a.startsWith("plans ")) {
             pendingPlans = a.startsWith("plans ");
             pendingChat = Long.parseLong(a.substring(6));
@@ -186,7 +191,7 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (plans.isOpen()) plans.close();
-        else if (scan != null || naming || tribes.mapped()) begin();
+        else if (scan != null || naming || tribes.mapped() || plugins.isOpen()) begin();
         else if (viewing) {
             film().delete();
             returnFromMedia();
@@ -242,6 +247,7 @@ public final class MainActivity extends Activity {
         outings.leave();
         tribes.leave();
         plans.leave();
+        plugins.leave();
         ended = null;
         around = "";
         closeScan();
@@ -528,7 +534,7 @@ public final class MainActivity extends Activity {
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
             R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
-            R.string.later, "⏰", R.string.add_tribe, "🔥", R.string.this_tribe, "⛺", R.string.ears_when, "👂", R.string.pin, "📌", R.string.unpin, "📌", R.string.tribe_name, "✏\uFE0F",
+            R.string.later, "⏰", R.string.add_tribe, "🔥", R.string.this_tribe, "⛺", R.string.plugins, "🔌", R.string.thing_name, "✏\uFE0F", R.string.thing_now, "🔄", R.string.ears_when, "👂", R.string.pin, "📌", R.string.unpin, "📌", R.string.tribe_name, "✏\uFE0F",
             R.string.join, "🔳", R.string.light, "🔥", R.string.light_passing, "🎒"};
 
     private String icon(String name) {
@@ -604,6 +610,11 @@ public final class MainActivity extends Activity {
                 return;
             }
         }
+        if (r != null && pendingThings && r.hearth.me != 0) {
+            pendingThings = false;
+            plugins.page();
+            return;
+        }
         if (r != null && TribePages.many() && fire != null && !tribes.shown()) { // the second one has come
             home();
             return;
@@ -616,6 +627,7 @@ public final class MainActivity extends Activity {
         outings.refresh();
         tribes.refresh();
         plans.refresh();
+        plugins.refresh();
         if (h != null && (pendingChat != null || restoreChat)) {
             Long target = pendingChat;
             pendingChat = null;
@@ -1123,6 +1135,7 @@ public final class MainActivity extends Activity {
         if (h != null && h.admin()) items.put(getString(R.string.invite), () -> invite(0));
         if (h != null && !h.others().isEmpty()) items.put(getString(R.string.family), this::family);
         if (h != null && TribePages.many()) items.put(getString(R.string.this_tribe), () -> tribes.settings(r.here));
+        else if (h != null) items.put(getString(R.string.plugins), plugins::page);
         if (h != null) items.put(getString(R.string.add_tribe), tribes::add);
         items.put(getString(R.string.reach), this::reachMenu);
         if (h != null) items.put(getString(R.string.rename), this::rename);
@@ -2066,6 +2079,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] granted) {
         if (code == 2 && allowed(Manifest.permission.CAMERA)) scanner();
+        else if (code == 11) plugins.allowed();
         else if (code == 7) {
             if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) outings.outing();
             else toast(R.string.need_place);
@@ -2086,7 +2100,7 @@ public final class MainActivity extends Activity {
         return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void toast(int text) {
+    void toast(int text) {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
@@ -2111,7 +2125,7 @@ public final class MainActivity extends Activity {
         root.requestApplyInsets();
     }
 
-    private LinearLayout page() {
+    LinearLayout page() {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(28), dp(32), dp(28), dp(28));
