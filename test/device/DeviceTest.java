@@ -300,8 +300,10 @@ public final class DeviceTest extends Instrumentation {
             sees("milk  \u00b7  2");
             sees(app.getResources().getStringArray(R.array.sections)[2]);
             type(R.string.new_product, "3 tomat");
+            shot("typing");
             click("tomatoes");
             sees("tomatoes  \u00b7  3");
+            shot("list");
             click("bread");
             until("in the basket for everybody", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("bread") && t.done() && t.bought().length == 1));
             sees(R.string.in_basket);
@@ -313,6 +315,7 @@ public final class DeviceTest extends Instrumentation {
                 luna.h.tasks.bought(milk, true, today - ago);
                 milk.days = Shop.bought(milk.days, today - ago);
             }
+            shot("due");
             click(app.getString(R.string.due, "milk", 7));
             until("one tap, and it is on the list again", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("milk") && !t.done()));
             click(R.string.tasks);
@@ -1642,6 +1645,16 @@ public final class DeviceTest extends Instrumentation {
     private static boolean press(AccessibilityNodeInfo n, int action) {
         for (; n != null; n = n.getParent()) if (action == AccessibilityNodeInfo.ACTION_CLICK ? n.isClickable() : n.isLongClickable()) return n.performAction(action);
         return false;
+    }
+
+    private void shot(String name) throws Exception {
+        Thread.sleep(1200);
+        Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        b = Bitmap.createScaledBitmap(b, 360, 360 * b.getHeight() / b.getWidth(), true);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 70, o);
+        String t = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+        for (int i = 0; i < t.length(); i += 900) say("SHOT " + name + " " + t.substring(i, Math.min(t.length(), i + 900)));
     }
 
     private void click(int text) throws Exception {
