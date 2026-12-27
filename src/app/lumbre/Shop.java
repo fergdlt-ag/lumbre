@@ -81,6 +81,29 @@ final class Shop {
         return out;
     }
 
+    static final String CART = "\uD83D\uDED2 "; // how a message begins that went to the list
+    private static final List<String> ASK = Arrays.asList("bring", "buy", "compra", "comprar");
+
+    /** "bring: milk, bread" or "/bring milk" in a message goes to the list. How long the word is that says so, or 0. */
+    static int asks(String typed) {
+        int from = 0;
+        while (from < typed.length() && typed.charAt(from) == ' ') from++;
+        boolean slash = from < typed.length() && typed.charAt(from) == '/';
+        int end = slash ? from + 1 : from;
+        while (end < typed.length() && Character.isLetter(typed.charAt(end))) end++;
+        if (!ASK.contains(typed.substring(slash ? from + 1 : from, end).toLowerCase(Locale.ROOT))) return 0;
+        if (end < typed.length() && typed.charAt(end) == ':') return end + 1;
+        return slash && (end == typed.length() || " [\n".indexOf(typed.charAt(end)) >= 0) ? end : 0;
+    }
+
+    /** What stands after that word, also between brackets. */
+    static String asked(String typed) {
+        String s = typed.substring(asks(typed)).trim();
+        if (s.startsWith("[")) s = s.substring(1);
+        if (s.endsWith("]")) s = s.substring(0, s.length() - 1);
+        return s.trim();
+    }
+
     private static boolean digit(char c) {
         return c >= '0' && c <= '9';
     }

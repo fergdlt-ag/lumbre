@@ -361,7 +361,7 @@
     <string name="forget_product">Forget it</string>
     <string-array name="sections">
         <item>Fruit and vegetables</item>
-        <item>Bread</item>
+        <item>Bakery</item>
         <item>Milk, cheese and eggs</item>
         <item>Meat and fish</item>
         <item>Pantry</item>
@@ -382,4 +382,5 @@
         <item>8|washing powder, fabric softener, washing-up liquid, dishwasher tablets, bin bags, kitchen paper, sponges, bleach, cling film, foil, baking paper, light bulbs, batteries</item>
         <item>9|toilet paper, toothpaste, toothbrushes, shampoo, shower gel, soap, deodorant, nappies, wipes, tissues, plasters, sun cream, razors</item>
     </string-array>
+    <string name="to_list">Send to the shopping list</string>
 </resources>

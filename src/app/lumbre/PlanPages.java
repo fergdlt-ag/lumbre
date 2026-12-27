@@ -114,6 +114,12 @@ final class PlanPages {
         refresh();
     }
 
+    /** Straight to the list. */
+    void shopping() {
+        tab = SHOP;
+        open();
+    }
+
     void open() {
         if (panel != null) return;
         build();
