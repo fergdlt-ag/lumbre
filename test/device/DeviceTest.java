@@ -289,6 +289,49 @@ public final class DeviceTest extends Instrumentation {
             until("a notification says what is ours", () -> notified(6).contains("regar"));
             open();
         });
+        test("shopping", () -> {
+            home();
+            clickStart(app.getString(R.string.plans));
+            click(R.string.shopping);
+            sees(R.string.no_shopping);
+            type(R.string.new_product, "2 milk, bread");
+            click(R.string.add);
+            until("Luna has both", () -> luna.h.tasks.of(0).stream().filter(t -> t.shop() && !t.done()).count() == 2);
+            sees("milk  \u00b7  2");
+            sees(app.getResources().getStringArray(R.array.sections)[2]);
+            type(R.string.new_product, "3 tomat");
+            click("tomatoes");
+            sees("tomatoes  \u00b7  3");
+            click("bread");
+            until("in the basket for everybody", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("bread") && t.done() && t.bought().length == 1));
+            sees(R.string.in_basket);
+            sees(R.string.shop_cost);
+            Shop.Product milk = null;
+            for (Shop.Product p : Shop.products(luna.h.tasks.of(0), new java.util.TreeMap<>())) if (p.name.equals("milk")) milk = p;
+            int today = (int) java.time.LocalDate.now().toEpochDay();
+            for (int ago : new int[]{21, 14, 7}) {
+                luna.h.tasks.bought(milk, true, today - ago);
+                milk.days = Shop.bought(milk.days, today - ago);
+            }
+            click(app.getString(R.string.due, "milk", 7));
+            until("one tap, and it is on the list again", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("milk") && !t.done()));
+            click(R.string.tasks);
+            until("and not among the tasks", () -> find(root(), "milk", 0) == null);
+            back();
+        });
+        test("bring", () -> {
+            chat();
+            type(R.string.write, "bring: eggs, 2 juice");
+            click(R.string.to_list);
+            until("on Luna's list", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.shop() && t.text().equals("juice") && t.amount().equals("2")));
+            until("and said in the conversation", () -> luna.texts().contains(Shop.CART + "eggs, 2 juice"));
+            click(Shop.CART + "eggs, 2 juice");
+            sees("juice  \u00b7  2");
+            back();
+            type(R.string.write, "I bring: nothing");
+            click(R.string.send);
+            until("any other message is only a message", () -> luna.texts().contains("I bring: nothing"));
+        });
         test("shared-costs", () -> {
             home();
             clickStart(app.getString(R.string.plans));

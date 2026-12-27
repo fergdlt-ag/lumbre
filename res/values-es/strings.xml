@@ -346,4 +346,40 @@
     <string name="is_passing">De paso: se puede entrar desde lejos</string>
     <string name="knock_passing">%1$s no está a tu lado. Esta tribu es para un viaje o una fiesta, así que se puede. Llámale y comparad los números.</string>
     <string name="passing_help">También puede entrar alguien que está lejos: haz una captura de este QR y mándasela. Vale para una persona y durante una hora, y tú dices que sí a cada uno. A tus otras tribus esto no las toca.</string>
+    <string name="shopping">Compra</string>
+    <string name="new_product">¿Qué hace falta?</string>
+    <string name="no_shopping">Nada que comprar. Escribe abajo lo que hace falta, también varias cosas: 2 leche, pan, 1 kg de tomates. Lumbre recuerda lo que compráis y lo sugiere cuando debe de estar acabándose.</string>
+    <string name="all_bought">Ya lo tenéis todo</string>
+    <string name="in_basket">Comprado hoy</string>
+    <string name="shop_cost">¿Cuánto ha costado?</string>
+    <string name="due">%1$s, lo compráis más o menos cada %2$d días</string>
+    <string name="product">Producto</string>
+    <string name="how_much">Cuánto</string>
+    <string name="section">En qué sección está</string>
+    <string name="bought_every">Lo compráis más o menos cada %1$d días</string>
+    <string name="forget_product">Olvidarlo</string>
+    <string-array name="sections">
+        <item>Fruta y verdura</item>
+        <item>Panadería</item>
+        <item>Leche, queso y huevos</item>
+        <item>Carne y pescado</item>
+        <item>Despensa</item>
+        <item>Congelados</item>
+        <item>Bebidas</item>
+        <item>Limpieza</item>
+        <item>Baño y farmacia</item>
+        <item>Otras cosas</item>
+    </string-array>
+    <string-array name="products">
+        <item>1|plátanos, manzanas, naranjas, limones, peras, uvas, fresas, aguacates, tomates, patatas, cebollas, ajos, zanahorias, lechuga, pepinos, pimientos, calabacines, brócoli, espinacas, champiñones, ensalada, fruta, verdura, perejil, jengibre</item>
+        <item>2|pan, pan de molde, panecillos, cruasanes, barra de pan</item>
+        <item>3|leche, huevos, mantequilla, queso, yogures, nata, mozzarella, parmesano</item>
+        <item>4|pollo, carne picada, jamón, salchichas, beicon, salmón, pescado, gambas, pavo, ternera, cerdo, chorizo</item>
+        <item>5|arroz, pasta, espaguetis, harina, azúcar, sal, pimienta, aceite de oliva, aceite, vinagre, café, té, cereales, avena, miel, mermelada, chocolate, galletas, frutos secos, lentejas, garbanzos, alubias, atún, tomate frito, caldo, especias, mostaza, kétchup, mayonesa, patatas fritas, comida del gato, comida del perro</item>
+        <item>6|helado, pizza, guisantes congelados, verdura congelada, hielo</item>
+        <item>7|agua, agua con gas, cerveza, vino, zumo, zumo de naranja, limonada</item>
+        <item>8|detergente, suavizante, lavavajillas, pastillas del lavavajillas, bolsas de basura, papel de cocina, estropajos, lejía, film transparente, papel de aluminio, papel de horno, bombillas, pilas</item>
+        <item>9|papel higiénico, pasta de dientes, cepillos de dientes, champú, gel de ducha, jabón, desodorante, pañales, toallitas, pañuelos, tiritas, crema solar, cuchillas</item>
+    </string-array>
+    <string name="to_list">A la lista de la compra</string>
 </resources>
