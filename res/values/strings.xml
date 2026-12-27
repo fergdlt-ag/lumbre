@@ -414,4 +414,6 @@
     <string name="allow">Allow</string>
     <string name="sleep_done">It is already allowed: messages arrive and you can listen with the screen off.</string>
     <string name="notices_off">Android does not let Lumbre show notices, so you do not notice when somebody writes to you. Allow them?</string>
+    <string name="keys_listen">To talk with the keys, listen first: tap the ear.</string>
+    <string name="keys_help">While you are listening, hold both volume keys to talk.</string>
 </resources>

@@ -413,4 +413,6 @@
     <string name="allow">Permitir</string>
     <string name="sleep_done">Ya está permitido: los mensajes llegan y puedes escuchar con la pantalla apagada.</string>
     <string name="notices_off">Android no deja que Lumbre muestre avisos, así que no te enteras cuando te escriben. ¿Permitirlos?</string>
+    <string name="keys_listen">Para hablar con las teclas, ponte antes a escuchar: toca la oreja.</string>
+    <string name="keys_help">Mientras escuchas, mantén pulsadas las dos teclas de volumen para hablar.</string>
 </resources>

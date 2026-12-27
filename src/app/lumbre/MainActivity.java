@@ -175,6 +175,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        keys.forget();
+        byKeys = false;
         Radio.screen = false;
         Radio.reading = "";
         Radio.watcher = null;
@@ -456,15 +458,7 @@ public final class MainActivity extends Activity {
 
     private RoundButton microphone() {
         RoundButton m = new RoundButton(this, RoundButton.TALK);
-        m.onChange = hold -> {
-            if (Radio.on == null) return;
-            if (hold && !allowed(Manifest.permission.RECORD_AUDIO)) {
-                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
-                return;
-            }
-            Radio.on.talk(hold, new TreeSet<>(chosen));
-            if (!hold) sent();
-        };
+        m.onChange = this::hold;
         return m;
     }
 
@@ -1024,7 +1018,7 @@ public final class MainActivity extends Activity {
                 if (Radio.on != null) Radio.on.taste();
             }
         });
-        knob = new AlertDialog.Builder(this).setTitle(Loud.outside(this) ? R.string.loud_ears : R.string.loud).setView(level).create();
+        knob = new AlertDialog.Builder(this).setTitle(Loud.outside(this) ? R.string.loud_ears : R.string.loud).setMessage(R.string.keys_help).setView(level).create();
         knob.setOnKeyListener((d, code, e) -> turn(code, e));
         knob.setOnDismissListener(d -> knob = null);
         knob.show();
@@ -1040,16 +1034,65 @@ public final class MainActivity extends Activity {
         level.postDelayed(gone, ms);
     }
 
-    /** While Lumbre is on the screen, the volume keys move its own volume. */
+    private final Chord keys = new Chord();
+    private int loudBefore;
+    private final Runnable alone = () -> does(keys.late());
+
+    /** While Lumbre is on the screen, the volume keys move its own volume. Both held together talk, if we are listening. */
     private boolean turn(int code, android.view.KeyEvent e) {
-        int step = code == android.view.KeyEvent.KEYCODE_VOLUME_UP ? 1 : code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ? -1 : 0;
-        if (step == 0 || fire == null && chat == null && player == null) return false;
+        boolean up = code == android.view.KeyEvent.KEYCODE_VOLUME_UP;
+        if (!up && code != android.view.KeyEvent.KEYCODE_VOLUME_DOWN || fire == null && chat == null && player == null) return false;
+        android.view.View here = getWindow().getDecorView();
         if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
-            Loud.set(this, Loud.get(this) + step);
+            if (e.getRepeatCount() == 0) {
+                here.removeCallbacks(alone);
+                here.postDelayed(alone, Chord.WAIT);
+            }
+            int what = keys.press(up, e.getRepeatCount() > 0);
+            if (what == Chord.NOTHING && e.getRepeatCount() == 0) loudBefore = Loud.get(this);
+            does(what);
+        } else if (e.getAction() == android.view.KeyEvent.ACTION_UP) does(keys.release(up));
+        return true;
+    }
+
+    private void does(int what) {
+        if (what == Chord.LOUDER || what == Chord.SOFTER) {
+            Loud.set(this, Loud.get(this) + (what == Chord.LOUDER ? 1 : -1));
             loud();
             level.setProgress(Loud.get(this));
+        } else if (what == Chord.TALK) {
+            Loud.set(this, loudBefore); // the first finger may have moved it
+            if (knob != null) {
+                level.setProgress(loudBefore);
+                level.removeCallbacks(gone); // it stays while we talk: the keys belong to its window
+            }
+            Radio r = Radio.on;
+            if (r == null || r.hearth.me == 0 || player != null) return;
+            if (!r.listening) {
+                toast(R.string.keys_listen);
+                return;
+            }
+            byKeys = true;
+            getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            hold(true);
+        } else if (what == Chord.STOP && byKeys) {
+            byKeys = false;
+            hold(false);
+            if (knob != null) hide(1000);
         }
-        return true;
+    }
+
+    private boolean byKeys;
+
+    /** The button to talk, or the keys. */
+    private void hold(boolean yes) {
+        if (Radio.on == null) return;
+        if (yes && !allowed(Manifest.permission.RECORD_AUDIO)) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
+            return;
+        }
+        Radio.on.talk(yes, new TreeSet<>(chosen));
+        if (!yes) sent();
     }
 
     @Override
