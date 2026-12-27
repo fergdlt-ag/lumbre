@@ -16,6 +16,7 @@ A new feature starts with a new line here.
 | `invite-qr` | Invite with a QR read from the screen; nobody comes in from far away, nor until the admin says yes; everybody meets everybody |
 | `text-everybody` | Write to the whole family, quick answers, "everybody has it" |
 | `text-receive` | Receive words, and a notification when Lumbre is not on the screen |
+| `notifications` | Each conversation has one notification with all that waits, also a voice that comes late or that nobody heard; it goes when it is read. The icon counts messages, and not Lumbre being on |
 | `private-message` | Write to one person only; nobody else, and no notification, shows the words |
 | `talk` | Hold to talk; the others hear live and end up with the whole recording |
 | `sound` | A note goes through the codecs and comes out the same; "Check the sound" tries loudspeaker, microphone and codec |

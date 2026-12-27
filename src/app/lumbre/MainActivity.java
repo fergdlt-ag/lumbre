@@ -171,6 +171,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         Radio.screen = false;
+        Radio.reading = "";
         Radio.watcher = null;
         if (Radio.on != null) {
             Radio.on.talk(false, chosen);
@@ -237,6 +238,7 @@ public final class MainActivity extends Activity {
         swap = () -> { };
         hears = says = note = null;
         faces = null;
+        Radio.reading = "";
         outings.leave();
         tribes.leave();
         plans.leave();
@@ -436,6 +438,7 @@ public final class MainActivity extends Activity {
         plans.handle(root, 0, Hearth.nobody());
         show(root, foot);
         refresh();
+        arrive();
     }
 
     /** Several people at once: whoever is chosen here hears us, and nobody else. */
@@ -1126,7 +1129,7 @@ public final class MainActivity extends Activity {
         items.put(getString(R.string.loud), this::loud);
         if (h != null) items.put(getString(R.string.sound), this::sound);
         if (h != null) items.put(getString(R.string.signs), this::signs);
-        items.put(getString(R.string.sleep_ok), () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+        items.put(getString(R.string.sleep_ok), this::asleep);
         items.put(getString(R.string.stop), () -> {
             if (Radio.on != null) Radio.on.stop();
             finish();
@@ -1862,7 +1865,8 @@ public final class MainActivity extends Activity {
         Hearth h = r.hearth;
         if (Radio.screen && hasWindowFocus() && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) {
             h.read(circle);
-            if (h.fresh() == 0) getSystemService(android.app.NotificationManager.class).cancel(2);
+            Radio.reading = Radio.place(r.here, circle);
+            getSystemService(android.app.NotificationManager.class).cancel(Radio.reading, 2);
         }
         outings.drawStrip(h);
         List<Item> all = h.circle(circle, search);
@@ -2035,6 +2039,30 @@ public final class MainActivity extends Activity {
         scan = null;
     }
 
+    /** Something in Android keeps messages from arriving. We say it once a week, until it is right or they say no more. */
+    private void arrive() {
+        Radio r = Radio.on;
+        long asked = prefs.getLong("asked.sleep", 0), now = System.currentTimeMillis();
+        if (asked == 0) prefs.edit().putLong("asked.sleep", now - 6 * 24 * 60 * 60_000L).apply(); // tomorrow, not on the first day
+        if (r == null || r.hearth.me == 0 || r.recording || asked == 0 || now - asked < 7 * 24 * 60 * 60_000L) return;
+        if (!getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
+            prefs.edit().putLong("asked.sleep", now).apply();
+            new AlertDialog.Builder(this).setMessage(R.string.notices_off).setNegativeButton(R.string.later, null).setPositiveButton(R.string.allow, (d, w) ->
+                    startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))).show();
+        } else if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) asleep();
+    }
+
+    /** Android's own question does not say what it is for. So we say it before. */
+    private void asleep() {
+        if (getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
+            tell(R.string.sleep_done);
+            return;
+        }
+        prefs.edit().putLong("asked.sleep", System.currentTimeMillis()).apply();
+        new AlertDialog.Builder(this).setTitle(R.string.sleep_title).setMessage(R.string.battery_help).setNegativeButton(R.string.later, null)
+                .setPositiveButton(R.string.allow, (d, w) -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))).show();
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] granted) {
         if (code == 2 && allowed(Manifest.permission.CAMERA)) scanner();
@@ -2049,10 +2077,7 @@ public final class MainActivity extends Activity {
             else toast(R.string.blue_denied);
         } else if (code == 3 && !allowed(Manifest.permission.RECORD_AUDIO)) toast(R.string.need_mic);
         else if (code == 1 && !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))
-            new AlertDialog.Builder(this).setMessage(R.string.battery_help)
-                    .setNegativeButton(R.string.later, null)
-                    .setPositiveButton(R.string.sleep_ok, (d, w) -> startActivity(new Intent(
-                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))).show();
+            asleep();
     }
 
     // ---------------------------------------------------------------- small helpers
