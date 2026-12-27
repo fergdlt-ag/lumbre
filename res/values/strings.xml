@@ -347,4 +347,39 @@
     <string name="is_passing">For a trip: people can come in from afar</string>
     <string name="knock_passing">%1$s is not next to you. This tribe is for a trip or a party, so that is allowed. Call them and compare the numbers.</string>
     <string name="passing_help">Somebody who is far away can come in too: take a screenshot of this QR and send it. It is good for one person and for an hour, and you say yes to each one. Your other tribes are not touched by this.</string>
+    <string name="shopping">Shopping</string>
+    <string name="new_product">What do we need?</string>
+    <string name="no_shopping">Nothing to buy. Write what you need below, also several things: 2 milk, bread, 1 kg tomatoes. Lumbre remembers what you buy and suggests it when it must be running out.</string>
+    <string name="all_bought">You have everything</string>
+    <string name="in_basket">Bought today</string>
+    <string name="shop_cost">What did it cost?</string>
+    <string name="due">%1$s, you buy it about every %2$d days</string>
+    <string name="product">Product</string>
+    <string name="how_much">How much</string>
+    <string name="section">Where it is in the shop</string>
+    <string name="bought_every">You buy it about every %1$d days</string>
+    <string name="forget_product">Forget it</string>
+    <string-array name="sections">
+        <item>Fruit and vegetables</item>
+        <item>Bread</item>
+        <item>Milk, cheese and eggs</item>
+        <item>Meat and fish</item>
+        <item>Pantry</item>
+        <item>Frozen</item>
+        <item>Drinks</item>
+        <item>Cleaning</item>
+        <item>Bathroom and chemist</item>
+        <item>Other things</item>
+    </string-array>
+    <string-array name="products">
+        <item>1|bananas, apples, oranges, lemons, pears, grapes, strawberries, avocados, tomatoes, potatoes, onions, garlic, carrots, lettuce, cucumber, peppers, courgettes, broccoli, spinach, mushrooms, salad, fruit, vegetables, parsley, ginger</item>
+        <item>2|bread, toast, rolls, croissants, baguette</item>
+        <item>3|milk, eggs, butter, cheese, yoghurt, cream, mozzarella, parmesan</item>
+        <item>4|chicken, minced meat, ham, sausages, bacon, salmon, fish, prawns, turkey, beef, pork</item>
+        <item>5|rice, pasta, spaghetti, flour, sugar, salt, pepper, olive oil, oil, vinegar, coffee, tea, cereal, oats, honey, jam, chocolate, biscuits, nuts, lentils, chickpeas, beans, tuna, tomato sauce, stock, spices, mustard, ketchup, mayonnaise, crisps, cat food, dog food</item>
+        <item>6|ice cream, pizza, frozen peas, frozen vegetables, chips, ice</item>
+        <item>7|water, sparkling water, beer, wine, juice, orange juice, lemonade</item>
+        <item>8|washing powder, fabric softener, washing-up liquid, dishwasher tablets, bin bags, kitchen paper, sponges, bleach, cling film, foil, baking paper, light bulbs, batteries</item>
+        <item>9|toilet paper, toothpaste, toothbrushes, shampoo, shower gel, soap, deodorant, nappies, wipes, tissues, plasters, sun cream, razors</item>
+    </string-array>
 </resources>

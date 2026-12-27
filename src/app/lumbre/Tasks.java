@@ -87,6 +87,51 @@ final class Tasks extends Part {
         }
     }
 
+    /** We need these. What was bought before comes back to the list, with its memory. */
+    void need(Set<Integer> people, String typed) {
+        synchronized (h) {
+            for (String[] one : Shop.read(typed)) need(people, one[0], one[1]);
+        }
+    }
+
+    private void need(Set<Integer> people, String name, String amount) {
+        Task now = add(people);
+        if (now == null) return;
+        int[] days = {};
+        int section = 0;
+        for (Task t : of(now.circle())) {
+            if (!t.shop() || !Shop.key(t.text()).equals(Shop.key(name))) continue;
+            if (sees(t, now.list)) {
+                if (t.done()) write(t, Task.AMOUNT, amount(amount)); // the one of last time no longer counts
+                else if (!amount.isEmpty()) write(t, Task.AMOUNT, amount(amount));
+                write(t, Task.DONE, Task.flag(false));
+                return;
+            }
+            days = t.bought(); // somebody has come since then, and does not know it
+            section = t.section();
+            write(t, Task.DROP, Task.flag(true));
+        }
+        write(now, Task.TEXT, text(name));
+        write(now, Task.SHOP, new byte[]{(byte) section});
+        write(now, Task.AMOUNT, amount(amount));
+        write(now, Task.BOUGHT, Shop.days(days));
+    }
+
+    /** It is in the basket, or not after all. */
+    void bought(Shop.Product p, boolean yes, int today) {
+        synchronized (h) {
+            for (Task t : p.all) {
+                write(t, Task.DONE, Task.flag(yes));
+                write(t, Task.BOUGHT, Shop.days(yes ? Shop.bought(p.days, today) : Shop.notToday(p.days, today)));
+            }
+        }
+    }
+
+    static byte[] amount(String s) {
+        List<String> all = Note.split(Note.clean(s.trim().getBytes(UTF_8)), Task.MUCH);
+        return all.isEmpty() ? new byte[0] : all.get(0).getBytes(UTF_8);
+    }
+
     static byte[] text(String s) {
         List<String> all = Note.split(Note.clean(s.getBytes(UTF_8)), Task.LONGEST);
         return all.isEmpty() ? new byte[0] : all.get(0).getBytes(UTF_8);

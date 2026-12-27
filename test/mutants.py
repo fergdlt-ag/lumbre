@@ -7,6 +7,8 @@ import glob, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
+('a list that never guesses','Shop.java','since >= Math.max(1, every - every / 5)','since >= every * 9'),
+('milk twice','Tasks.java','!Shop.key(t.text()).equals(Shop.key(name))','!t.text().equals(name)'),
 ('tasks in the name of others','Tasks.java','by != from.id && !back || ',''),
 ('tasks from tomorrow','Tasks.java','time > h.world.now() + Keys.SKEW || ',''),
 ('thrown away comes back','Task.java','if (dropped() || !f.beats(fields[field])) return false;','if (!f.beats(fields[field])) return false;'),

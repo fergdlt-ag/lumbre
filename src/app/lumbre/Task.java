@@ -12,8 +12,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * coverage. So each field remembers when it was last written and by whom, and the later one counts, on every phone the same.
  */
 final class Task {
-    static final int TEXT = 1, WHO = 2, DAY = 3, DONE = 4, COST = 5, DROP = 6, PURSE = 7, PAID = 8, FIELDS = 9; // never used twice
+    static final int TEXT = 1, WHO = 2, DAY = 3, DONE = 4, COST = 5, DROP = 6, PURSE = 7, PAID = 8, SHOP = 9, AMOUNT = 10, BOUGHT = 11, FIELDS = 12; // never used twice
     static final int LONGEST = 100; // bytes of text
+    static final int MUCH = 24;     // and of how much of it
 
     static final class Field {
         final byte[] value;
@@ -97,6 +98,28 @@ final class Task {
         return read(DONE) != null && read(DONE).get() == 1;
     }
 
+    /** Something to buy. Done: there is enough at home. */
+    boolean shop() {
+        return read(SHOP) != null;
+    }
+
+    /** Where it is in the shop. 0: nobody has said it. */
+    int section() {
+        return read(SHOP) == null ? 0 : read(SHOP).get();
+    }
+
+    String amount() {
+        return fields[AMOUNT] == null ? "" : new String(fields[AMOUNT].value, UTF_8);
+    }
+
+    /** The days on which it was bought, the oldest first. */
+    int[] bought() {
+        ByteBuffer b = read(BOUGHT);
+        int[] days = new int[b == null ? 0 : b.remaining() / 4];
+        for (int i = 0; i < days.length; i++) days[i] = b.getInt();
+        return days;
+    }
+
     /** Who paid how much, and for whom. Null if it costs nothing. */
     Costs.Cost cost() {
         ByteBuffer b = read(COST);
@@ -151,13 +174,23 @@ final class Task {
 
     /** What comes from another phone may be anything. Empty means that somebody has taken it away. */
     boolean sane(int field, byte[] v) {
-        if (field == TEXT) {
+        if (field == TEXT || field == AMOUNT) {
             String s = Note.clean(v);
-            return v.length <= LONGEST && Arrays.equals(s.getBytes(UTF_8), v);
+            return v.length <= (field == TEXT ? LONGEST : MUCH) && Arrays.equals(s.getBytes(UTF_8), v);
         }
         if (field == DONE || field == DROP) return v.length == 1 && (v[0] == 1 || v[0] == 0 && field == DONE);
         if (v.length == 0) return field > 0 && field < FIELDS;
         ByteBuffer b = ByteBuffer.wrap(v);
+        if (field == SHOP) return v.length == 1 && v[0] >= 0 && v[0] <= Shop.OTHER;
+        if (field == BOUGHT) {
+            if (v.length % 4 != 0 || v.length > 4 * Shop.KEEP) return false;
+            for (int last = 0; b.hasRemaining(); ) {
+                int d = b.getInt();
+                if (d <= last || d > 100_000) return false;
+                last = d;
+            }
+            return true;
+        }
         if (field == WHO) return v.length == 4 && isFor(b.getInt());
         if (field == DAY) return v.length == 4 && day(b.getInt());
         if (field == PAID) return v.length == 16 && isFor(b.getInt()) && isFor(b.getInt()) && b.getInt(0) != b.getInt(4) && money(b.getLong());

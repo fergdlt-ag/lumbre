@@ -12,11 +12,17 @@ cp lumbre.jks lumbre.pass $D/ # the same signature, as in real life
 (cd $D && sh build.sh > build.log 2>&1) || { cat $D/build.log; exit 1; }
 test/device/build.sh $D; test/device/build.sh .
 run() { adb shell am instrument -w -r -e phase "$1" app.lumbre.test/app.lumbre.DeviceTest | sed -n 's/^INSTRUMENTATION_STATUS: stream=//p'; }
-adb uninstall app.lumbre > /dev/null 2>&1 || true
-adb uninstall app.lumbre.test > /dev/null 2>&1 || true
-adb install -r $D/Lumbre.apk; adb install -r $D/build/device/LumbreTests.apk
-for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
-echo "== a family with $LAST"; run light | grep -c '^ok'
+before() {
+  adb uninstall app.lumbre > /dev/null 2>&1 || true
+  adb uninstall app.lumbre.test > /dev/null 2>&1 || true
+  adb install -r $D/Lumbre.apk; adb install -r $D/build/device/LumbreTests.apk
+  for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
+  adb logcat -c || true
+  echo "== a family with $LAST"; run light > build/before.txt; grep -c '^ok' build/before.txt || true
+  grep -q '^ok remove' build/before.txt
+}
+# If the old version does not get that far, that says nothing about this one: we say why, and try once more.
+before || { grep '^FAILED' build/before.txt || true; tail -5 build/before.txt; adb logcat -d -b crash | tail -40; before; }
 adb install -r Lumbre.apk; adb install -r build/device/LumbreTests.apk
 echo "== this version takes over"; run again | tee build/upgrade.txt
 grep -q '^ok survives-update' build/upgrade.txt && ! grep -q '^FAILED' build/upgrade.txt
