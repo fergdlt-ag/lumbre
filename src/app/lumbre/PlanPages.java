@@ -173,7 +173,6 @@ final class PlanPages {
                 tab = which;
                 drawn = "";
                 refresh();
-                chips();
             });
             b.setSingleLine();
             b.setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -219,7 +218,6 @@ final class PlanPages {
         panel.requestApplyInsets();
         drawn = "";
         refresh();
-        chips();
     }
 
     /** Whoever hears the screen instead of seeing it should not wander into what the drawer covers. */
@@ -259,6 +257,7 @@ final class PlanPages {
         else if (tab == SHOP) shop(all);
         else if (tab == DAYS) days(all);
         else money(h, all);
+        chips();
     }
 
     private void add() {
