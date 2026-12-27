@@ -875,16 +875,40 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> then.run()).show();
     }
 
+    /** Android has not put the new version in place. It often says nothing, so we do. */
+    private void notInstalled(Hearth h, int version) {
+        String why = prefs.getString("why", "");
+        prefs.edit().remove("trying").remove("why").apply();
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(getString(R.string.up_not, version)).setMessage(getString(R.string.up_not_help, Update.version(this))
+                + ("samsung".equalsIgnoreCase(Build.MANUFACTURER) ? "\n\n" + getString(R.string.up_samsung) : "") + (why.isEmpty() || why.equals("null") ? "" : "\n\n" + why))
+                .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_again, (x, y) -> {
+                    Approval next = pending();
+                    if (next != null) update(next);
+                    else if (h.admin()) tryFirst(version);
+                });
+        if (h.admin()) d.setNeutralButton(R.string.up_browser, (x, y) -> // Android compares the signature there too
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Update.REPO + "/releases/download/v1." + version + "/Lumbre.apk"))));
+        d.show();
+    }
+
     /** What is waiting about a new version. True if it has the screen now. */
     private boolean updates(Hearth h) {
         if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
             prefs.edit().remove("resume").apply();
             Approval next = pending();
+            int version = prefs.getInt("resume.version", 0);
             if (next != null) update(next);
+            else if (h.admin() && version > Update.version(this)) tryFirst(version); // where we were
             else if (h.admin()) review();
             return true;
         }
-        if (h.admin() && prefs.getInt("trying", 0) == Update.version(this)) { // it has just been installed, and it works
+        int trying = prefs.getInt("trying", 0);
+        if (trying > Update.version(this) && !Update.asking) {
+            notInstalled(h, trying);
+            return true;
+        }
+        if (!h.admin() && trying == Update.version(this)) prefs.edit().remove("trying").apply();
+        if (h.admin() && trying == Update.version(this)) { // it has just been installed, and it works
             prefs.edit().remove("trying").apply();
             review();
             return true;
@@ -1229,9 +1253,9 @@ public final class MainActivity extends Activity {
         }, "update").start();
     }
 
-    private boolean mayInstall() {
+    private boolean mayInstall(int version) {
         if (getPackageManager().canRequestPackageInstalls()) return true;
-        prefs.edit().putBoolean("resume", true).commit(); // Android closes Lumbre when this is allowed: see ask
+        prefs.edit().putBoolean("resume", true).putInt("resume.version", version).commit(); // Android closes Lumbre when this is allowed: see ask
         toast(R.string.up_allow);
         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
         return false;
@@ -1239,9 +1263,10 @@ public final class MainActivity extends Activity {
 
     /** A member's update: the exact file an admin approved, or nothing. */
     private void update(Approval a) {
-        if (mayInstall()) away(() -> {
+        if (mayInstall(a.version)) away(() -> {
             byte[] apk = Update.download(a.version);
             if (!Update.hash(apk).equals(a.hash)) return () -> tell(R.string.up_wrong);
+            prefs.edit().putInt("trying", a.version).remove("why").commit();
             Update.install(this, apk);
             return null;
         });
@@ -1308,13 +1333,13 @@ public final class MainActivity extends Activity {
 
     /** The admin compares the code with the one given outside GitHub, before anything is installed. */
     private void tryFirst(int version) {
-        if (mayInstall()) away(() -> {
+        if (mayInstall(version)) away(() -> {
             byte[] apk = Update.download(version);
             String code = Approval.code(Update.hash(apk));
             return () -> new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.guard_code)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.guard_try, (x, y) -> away(() -> {
-                        prefs.edit().putInt("trying", version).commit(); // then it asks about the others by itself
+                        prefs.edit().putInt("trying", version).remove("why").commit(); // then it asks about the others by itself
                         Update.install(this, apk);
                         return null;
                     })).show();

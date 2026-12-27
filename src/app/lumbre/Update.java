@@ -36,6 +36,7 @@ final class Update {
     private static final String API = "https://api.github.com/repos/" + REPO;
     private static final int MOST = 8 << 20;
     static Tiles.Web web = Update::get; // the tests have their own
+    static volatile boolean asking;     // Android has the file, and has not said yet what became of it
 
     static final class Change {
         String id, who, what;
@@ -134,6 +135,7 @@ final class Update {
 
     /** Hands the file to Android, which checks the signature and asks the person. The answer goes to Boot. */
     static void install(Context c, byte[] apk) throws IOException {
+        asking = true;
         PackageInstaller all = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(c.getPackageName()); // it can only ever replace Lumbre itself
