@@ -383,7 +383,6 @@
         <item>9|toilet paper, toothpaste, toothbrushes, shampoo, shower gel, soap, deodorant, nappies, wipes, tissues, plasters, sun cream, razors</item>
     </string-array>
     <string name="to_list">Send to the shopping list</string>
-<<<<<<< HEAD
     <string name="plugins">Plugins</string>
     <string name="plugins_help">Things at home that say how they are. All of this is off until somebody turns it on. One phone of the tribe has to stay near the thing, better plugged in: it reads it and tells the others.</string>
     <string name="plugin_add">Add from this phone</string>
@@ -408,7 +407,6 @@
     <string name="radon_help">More than 300 is too much for a home. Air it now. What counts is the long term: if it stays high, ask a specialist.</string>
     <string name="airthings">Airthings</string>
     <string name="airthings_about">Radon and air, over Bluetooth, once an hour. No account and no cloud. Wave Plus, Wave Radon and Wave Mini.</string>
-=======
     <string name="ch_quiet">Messages while Lumbre is open</string>
     <string name="voice_note">🎙 Voice message</string>
     <string name="private_voice">🎙 Voice message, only for you</string>
@@ -416,5 +414,4 @@
     <string name="allow">Allow</string>
     <string name="sleep_done">It is already allowed: messages arrive and you can listen with the screen off.</string>
     <string name="notices_off">Android does not let Lumbre show notices, so you do not notice when somebody writes to you. Allow them?</string>
->>>>>>> notices
 </resources>

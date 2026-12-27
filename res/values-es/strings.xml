@@ -382,7 +382,6 @@
         <item>9|papel higiénico, pasta de dientes, cepillos de dientes, champú, gel de ducha, jabón, desodorante, pañales, toallitas, pañuelos, tiritas, crema solar, cuchillas</item>
     </string-array>
     <string name="to_list">A la lista de la compra</string>
-<<<<<<< HEAD
     <string name="plugins">Plugins</string>
     <string name="plugins_help">Cosas de casa que dicen cómo están. Todo esto está apagado hasta que alguien lo enciende. Un móvil de la tribu tiene que quedarse cerca del aparato, mejor enchufado: lo lee y se lo cuenta a los demás.</string>
     <string name="plugin_add">Añadir desde este móvil</string>
@@ -407,7 +406,6 @@
     <string name="radon_help">Más de 300 es demasiado para una casa. Ventila ahora. Lo que cuenta es a la larga: si sigue alto, consulta a un especialista.</string>
     <string name="airthings">Airthings</string>
     <string name="airthings_about">Radón y aire, por Bluetooth, una vez cada hora. Sin cuenta y sin nube. Wave Plus, Wave Radon y Wave Mini.</string>
-=======
     <string name="ch_quiet">Mensajes con Lumbre abierta</string>
     <string name="voice_note">🎙 Mensaje de voz</string>
     <string name="private_voice">🎙 Mensaje de voz, solo para ti</string>
@@ -415,5 +413,4 @@
     <string name="allow">Permitir</string>
     <string name="sleep_done">Ya está permitido: los mensajes llegan y puedes escuchar con la pantalla apagada.</string>
     <string name="notices_off">Android no deja que Lumbre muestre avisos, así que no te enteras cuando te escriben. ¿Permitirlos?</string>
->>>>>>> notices
 </resources>
