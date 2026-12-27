@@ -1312,6 +1312,7 @@ public final class DeviceTest extends Instrumentation {
             open();
             until("it is in the family", () -> radio() != null && radio().hearth.me != 0);
             check(!app.getPackageManager().canRequestPackageInstalls(), "not allowed yet");
+            home();
             click(R.string.more);
             click(R.string.guard);
             until("there is a next version", () -> find(app.getString(R.string.guard_ours)) != null || find(app.getString(R.string.guard_try)) != null);
