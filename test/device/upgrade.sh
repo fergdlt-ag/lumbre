@@ -18,10 +18,11 @@ before() {
   adb install -r $D/Lumbre.apk; adb install -r $D/build/device/LumbreTests.apk
   for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
   adb logcat -c || true
-  echo "== a family with $LAST"; run light > build/before.txt; grep -c '^ok' build/before.txt || true
-  grep -q '^ok remove' build/before.txt
+  echo "== a family with $LAST"; run seed | tee build/before.txt
+  grep -q '^ok invite-qr' build/before.txt && ! grep -q '^FAILED' build/before.txt
 }
-# If the old version does not get that far, that says nothing about this one: we say why, and try once more.
+# Only a family with its messages: everything else that the old version can do was tried when it was new.
+# If it does not get that far, that says nothing about this one: we say why, and try once more.
 before || { grep '^FAILED' build/before.txt || true; tail -5 build/before.txt; adb logcat -d -b crash | tail -40; before; }
 adb install -r Lumbre.apk; adb install -r build/device/LumbreTests.apk
 echo "== this version takes over"; run again | tee build/upgrade.txt
