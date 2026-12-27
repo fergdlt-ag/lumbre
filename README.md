@@ -9,7 +9,8 @@ No accounts, no phone numbers, no ads, no libraries, no cloud. About 10,000 line
 2. On the first phone: **Start a new family**, a name, an animal. Then **Invite**.
 3. On the next phone: **Scan my family's QR**, a name, an animal. Both phones have to be together, on the same
    Wi-Fi or with Bluetooth on both. The admin's phone shows numbers that the new phone shows too. The admin says yes, and that is all.
-4. Hold the red button to talk. Let go when you finish.
+4. Hold the red button to talk. Let go when you finish. While you are listening, with Lumbre open, both volume keys held together do the same.
+   If your phone uses those two keys for an accessibility shortcut (TalkBack, for example), that one comes first: it can be changed in Android's settings, under Accessibility.
 
 **At rest by default.** Lumbre stays silent and only tells you when somebody speaks or writes. Tap the small loudspeaker
 to listen: you also hear what was said in the last two minutes. After ten quiet minutes it goes back to rest.

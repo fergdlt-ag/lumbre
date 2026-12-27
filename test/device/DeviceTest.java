@@ -497,6 +497,28 @@ public final class DeviceTest extends Instrumentation {
             until("and again if asked", () -> radio().speaking != null);
             until("to the end", () -> radio().speaking == null);
         });
+        test("talk-with-keys", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            until("at rest", () -> !radio().listening);
+            int loud = Loud.get(app);
+            keys(true, android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            Thread.sleep(1500);
+            check(!radio().recording && !radio().listening, "at rest the keys do not open the microphone");
+            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP);
+            click(R.string.listen);
+            until("listening", () -> radio().listening && radio().speaking == null);
+            Item before = luna.latest(Item.VOICE);
+            keys(true, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP);
+            until("both keys talk", 5, () -> radio().recording);
+            Thread.sleep(2000);
+            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_UP);
+            until("until one is let go", 5, () -> !radio().recording);
+            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            until("Luna hears it", () -> luna.latest(Item.VOICE) != before && whole(luna));
+            Thread.sleep(500);
+            check(Loud.get(app) == loud, "and the volume is what it was");
+        });
         test("late-voice", () -> {
             home();
             if (radio().listening) click(R.string.rest);
@@ -1519,6 +1541,14 @@ public final class DeviceTest extends Instrumentation {
         byte[] all = new byte[i.size];
         check(p.h.read(i, 0, all, 0, all.length) == all.length, "all the bytes");
         return all;
+    }
+
+    /** One after the other, as two fingers do. */
+    private void keys(boolean down, int... codes) throws Exception {
+        for (int code : codes) {
+            sendKeySync(new android.view.KeyEvent(down ? android.view.KeyEvent.ACTION_DOWN : android.view.KeyEvent.ACTION_UP, code));
+            Thread.sleep(60);
+        }
     }
 
     private void say(Pal who, int tenths) throws Exception {
