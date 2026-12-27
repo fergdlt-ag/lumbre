@@ -5,7 +5,6 @@ import android.content.pm.PackageManager;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -49,9 +48,6 @@ final class PluginPages {
             page.addView(a.words(p.about, 16, false), a.wide(6));
             page.addView(a.button(R.string.plugin_add, false, v -> add(p)), a.wide(12));
         }
-        ScrollView scroll = new ScrollView(a);
-        scroll.addView(page);
-        a.show(scroll, scroll);
         refresh();
     }
 
