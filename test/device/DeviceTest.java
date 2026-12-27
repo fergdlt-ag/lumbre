@@ -206,17 +206,10 @@ public final class DeviceTest extends Instrumentation {
             until("one notification that counts both", () -> notified(2).contains("#2") && notified(2).split("\n").length == 1);
             luna.h.write("solo tú", Collections.singleton(radio().hearth.me));
             until("and another one for what is private", () -> notified(2).split("\n").length == 2 && notified(2).contains("#1"));
-            luna.off = -5 * 60_000; // what she says takes five minutes to arrive
-            Item late = luna.h.speak(Hearth.nobody());
-            luna.off = 0;
-            byte[] stream = Keys.random(16);
-            for (int n = 0; n < 25; n++) luna.h.piece(late, n, speech.get(n % speech.size()), stream);
-            luna.h.over(late, 25, stream);
-            until("a voice that comes late is not lost", () -> notified(2).contains(app.getString(R.string.voice_note)) && notified(2).contains("#3"));
             open();
             chat();
             sees("dos");
-            until("read here, gone there", () -> !notified(2).contains("#3") && notified(2).contains("#1"));
+            until("read here, gone there", () -> !notified(2).contains("#2") && notified(2).contains("#1"));
             home();
             ben.h.write("tres", Hearth.nobody());
             until("with Lumbre open it is noted too", () -> notified(2).contains("tres"));
@@ -503,6 +496,24 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.replay);
             until("and again if asked", () -> radio().speaking != null);
             until("to the end", () -> radio().speaking == null);
+        });
+        test("late-voice", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            chat();
+            home();
+            away();
+            Item late = luna.h.speak(Hearth.nobody());
+            java.lang.reflect.Field time = Item.class.getDeclaredField("time");
+            time.setAccessible(true);
+            time.setLong(late, late.time - 5 * 60_000); // what she says takes five minutes to arrive
+            byte[] stream = Keys.random(16);
+            for (int n = 0; n < 25; n++) luna.h.piece(late, n, speech.get(n % speech.size()), stream);
+            luna.h.over(late, 25, stream);
+            until("a voice that comes late is not lost", () -> notified(2).contains(app.getString(R.string.voice_note)));
+            open();
+            chat();
+            until("until somebody looks", () -> notified(2).isEmpty());
         });
         test("volume", () -> {
             home();

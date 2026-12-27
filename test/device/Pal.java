@@ -98,10 +98,8 @@ final class Pal implements Hearth.World {
 
     @Override
     public long now() {
-        return System.currentTimeMillis() + off;
+        return System.currentTimeMillis();
     }
-
-    volatile long off; // what it says seems to be from another moment
 
     @Override
     public void send(Packet p, byte[] stream, int seq, Keys k) {
