@@ -7,6 +7,8 @@ import glob, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
+('seeing each other feeds nothing','Bond.java','day[who] += MOUTHFUL;','day[who] += 0;'),
+('switched off, and still remembered','Days.java','if (off || h.closed','if (h.closed'),
 ('back, and still on the map','Outings.java','if (i.kind == Item.OUTING && route(i).on(h.world.now())) out.add(i);','if (i.kind == Item.OUTING) out.add(i);'),
 ('every house is a hut','Spot.java','if (!point && HUTS.contains(w) ||','if (!point ||'),
 ('one alone feeds it','Bond.java','Math.min(they + we, 4 * Math.min(they, we))','they + we'),

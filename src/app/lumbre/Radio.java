@@ -933,11 +933,11 @@ public final class Radio extends Service {
             if (b != null && b.prove(from)) changed();
             boolean far = from instanceof Relay;
             if (p.type == Packet.HERE) {
-                if (!far && gate.fresh(p.stream, p.seq, now()) && c.roads.here(p.member, now())) changed();
+                if (!far && gate.fresh(p.stream, p.seq, now())) here(c, p.member);
                 return;
             }
             // Versions up to 1.29 do not say it. But nobody else has the key of a door, so nobody has passed this on.
-            if (!far && key.epoch == 0 && c.roads.here(p.member, now())) changed();
+            if (!far && key.epoch == 0) here(c, p.member);
             int road = far ? Roads.NET : from == lan ? Roads.WIFI : Roads.BLUE; // counts even if another road was quicker
             if (!p.big() && p.type != Packet.BYE && c.roads.heard(p.member, road, now())) changed();
             if (!gate.fresh(p.stream, p.seq, now())) return;
@@ -946,6 +946,12 @@ public final class Radio extends Service {
         }
         if (p.day == Keys.today()) c.hearth.advance(p.day);
         c.hearth.hear(p, key);
+    }
+
+    /** This phone is next to us. */
+    private void here(Camp c, long device) {
+        work.post(() -> c.hearth.days.seen(device)); // not under the lock of the gate
+        if (c.roads.here(device, now())) changed();
     }
 
     /** Every phone is a bridge: from the internet to Bluetooth, from Bluetooth to more Bluetooth, and back. */

@@ -616,11 +616,19 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.grow);
             click(android.R.string.ok);
             until("switched off, all are the same", () -> seat(luna).size == Bond.MEDIUM);
+            synchronized (h) {
+                check(h.days.all().isEmpty(), "and the days are forgotten");
+            }
             click(R.string.more);
             click(R.string.signs);
             click(R.string.grow);
             click(android.R.string.ok);
             until("and on again", () -> seat(luna).size == Bond.LARGE);
+            until("the phones next to us count as seen", 150, () -> {
+                synchronized (h) {
+                    return h.days.all().containsKey(luna.h.me);
+                }
+            });
             synchronized (h) {
                 for (Item i : old) h.story.delete(i);
             }

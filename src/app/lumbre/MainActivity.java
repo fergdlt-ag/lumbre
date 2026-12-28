@@ -1131,6 +1131,14 @@ public final class MainActivity extends Activity {
         return turn(e.getKeyCode(), e) || super.dispatchKeyEvent(e);
     }
 
+    private TextView note(int text, int size) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(size);
+        t.setPadding(0, 0, 0, dp(10));
+        return t;
+    }
+
     /** What the small signs above the faces mean. */
     private void signs() {
         LinearLayout all = new LinearLayout(this);
@@ -1138,6 +1146,18 @@ public final class MainActivity extends Activity {
         all.setPadding(dp(24), dp(16), dp(24), 0);
         String[] says = getResources().getStringArray(R.array.signs);
         for (int k = 0; k < Symbol.ALL; k++) {
+            if (k == Symbol.HUNGRY) { // from here on it is no longer about the phones
+                View cut = new View(this);
+                cut.setBackgroundColor(0x33000000);
+                LinearLayout.LayoutParams thin = new LinearLayout.LayoutParams(FILL, dp(1));
+                thin.setMargins(0, dp(16), 0, dp(16));
+                all.addView(cut, thin);
+                TextView care = note(R.string.care, 20);
+                care.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                care.setTextColor(0xFF1F1B24);
+                all.addView(care);
+                all.addView(note(R.string.care_help, 16));
+            }
             Bitmap b = Bitmap.createBitmap(dp(34), dp(34), Bitmap.Config.ARGB_8888);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(0xFFFFF1D6);
@@ -1163,14 +1183,11 @@ public final class MainActivity extends Activity {
         grow.setChecked(prefs.getBoolean("grow", true));
         grow.setOnCheckedChangeListener((x, yes) -> {
             prefs.edit().putBoolean("grow", yes).apply();
+            if (Radio.on != null) for (Camp one : Radio.on.camps) one.hearth.days.on(yes);
             refresh();
         });
         all.addView(grow);
-        TextView how = new TextView(this);
-        how.setText(R.string.grow_help);
-        how.setTextSize(15);
-        how.setPadding(0, 0, 0, dp(12));
-        all.addView(how);
+        all.addView(note(R.string.grow_help, 14));
         ScrollView v = new ScrollView(this);
         v.addView(all);
         new AlertDialog.Builder(this).setTitle(R.string.signs).setView(v).setPositiveButton(android.R.string.ok, null).show();

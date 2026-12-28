@@ -172,11 +172,13 @@
         <item>Within reach over Bluetooth</item>
         <item>Within reach over the same Wi-Fi</item>
         <item>Within reach over the internet</item>
-        <item>Hungry: you have not talked for longer than usual</item>
-        <item>Very hungry: say something to each other</item>
+        <item>Hungry: it has been longer than usual</item>
+        <item>Very hungry: call, write or meet</item>
     </string-array>
-    <string name="grow">The animals grow</string>
-    <string name="grow_help">Each animal eats what the two of you say to each other: voice feeds most. It starts small, and grows on the days when you both talk. It never dies or shrinks for being hungry. Only you two see it, and it says that you talk, not that somebody can be trusted.</string>
+    <string name="care">Take care of your relationships</string>
+    <string name="care_help">Each pet shows how things are between the two of you. A message feeds it a little, a voice message more, and seeing each other most of all. The more you keep in touch, the bigger it grows.</string>
+    <string name="grow">Show the pets growing</string>
+    <string name="grow_help">This stays on your phone: nobody analyses it, and it is never sent. If you switch it off, the days when you met are erased.</string>
     <string-array name="sizes">
         <item>small animal</item>
         <item>medium animal</item>

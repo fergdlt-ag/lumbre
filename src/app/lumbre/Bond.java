@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Somebody's animal eats what we say to each other: it grows with the days that we talk, and is hungry when we stop.
- * Nothing is sent or written down for it. Both phones read it in the messages they have, and what is deleted no longer counts.
+ * Somebody's animal eats what we say to each other, and most of all that we see each other: it grows with those days, and is hungry when they stop.
+ * Nothing is sent for it. Each phone reads it in the messages it has, where what is deleted no longer counts, and in Days.
  * It says that we talk, and never that somebody can be trusted.
  */
 final class Bond {
@@ -25,8 +25,8 @@ final class Bond {
         return i.list.length > 2 ? n / 2 : n;
     }
 
-    /** For each person that we have ever talked to. */
-    static Map<Integer, Bond> of(int me, Iterable<Item> said, long now) {
+    /** For each person that we have ever talked to, or seen. */
+    static Map<Integer, Bond> of(int me, Iterable<Item> said, Map<Integer, ? extends Iterable<Integer>> met, long now) {
         Map<Integer, TreeMap<Long, int[]>> days = new HashMap<>(); // person -> day -> what they gave, what we gave
         Map<Integer, Long> last = new HashMap<>();
         for (Item i : said) {
@@ -38,6 +38,11 @@ final class Bond {
                 day[who] = Math.min(MOUTHFUL, day[who] + food);
                 last.merge(p, i.time, Math::max);
             }
+        }
+        for (Map.Entry<Integer, ? extends Iterable<Integer>> e : met.entrySet()) for (long d : e.getValue()) if (d * Keys.DAY <= now) {
+            int[] day = days.computeIfAbsent(e.getKey(), x -> new TreeMap<>()).computeIfAbsent(d, x -> new int[2]);
+            for (int who = 0; who < 2; who++) day[who] += MOUTHFUL; // on top of what we say: more than any voice alone
+            last.merge(e.getKey(), Math.min(now, (d + 1) * Keys.DAY), Math::max);
         }
         Map<Integer, Bond> out = new HashMap<>();
         for (Map.Entry<Integer, TreeMap<Long, int[]>> e : days.entrySet()) {

@@ -171,11 +171,13 @@
         <item>Se puede llegar por Bluetooth</item>
         <item>Se puede llegar por la misma Wi-Fi</item>
         <item>Se puede llegar por internet</item>
-        <item>Con hambre: lleváis sin hablar más de lo habitual</item>
-        <item>Con mucha hambre: decíos algo</item>
+        <item>Con hambre: ha pasado más tiempo de lo habitual</item>
+        <item>Con mucha hambre: llamaos, escribíos o quedad</item>
     </string-array>
-    <string name="grow">Los animales crecen</string>
-    <string name="grow_help">Cada animal come lo que os decís los dos: la voz es lo que más alimenta. Empieza pequeño y crece los días en que habláis los dos. No muere ni encoge por tener hambre. Solo lo veis vosotros dos, y dice que habláis, no que alguien sea de fiar.</string>
+    <string name="care">Cuida tus relaciones</string>
+    <string name="care_help">Cada mascota muestra cómo va la relación entre los dos. Un mensaje la alimenta un poco, uno de voz más, y veros en persona es lo que más. Cuanto más contacto tenéis, más crece.</string>
+    <string name="grow">Ver crecer a las mascotas</string>
+    <string name="grow_help">Esto se queda en tu móvil: nadie lo analiza y nunca se envía. Si lo apagas, se borran los días en que os visteis.</string>
     <string-array name="sizes">
         <item>animal pequeño</item>
         <item>animal mediano</item>

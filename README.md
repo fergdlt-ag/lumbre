@@ -18,9 +18,10 @@ to listen: you also hear what was said in the last two minutes. After ten quiet 
 **Everybody, or only some.** Tap one or more animals, and only they will hear or read you. Tap nobody, and it is for the whole family.
 Every message is born with its list of people, and that list never changes: whoever joins later does not see it.
 
-**The animals eat what you say.** Each animal starts small and grows with the days when you two talk; voice feeds most. When you have not talked for longer than
-is usual between you, a bowl appears above it. It never dies, shrinks or counts days in a row, and there is no notice. Nothing is sent or kept for it: each phone reads it in the
-messages of the two of you. Switch it off in **More > What the signs mean**.
+**The pets show how you are doing.** Each animal starts small and grows with the days when you two are in touch. A message feeds it a little, a voice message more, and seeing each other
+most. When it has been longer than is usual between you, a bowl appears above it. It never dies, shrinks or counts days in a row, and there is no notice. Each phone works it out by itself, from
+the messages of the two of you and from the days on which the other phone was next to it, over Bluetooth or the same Wi-Fi. Of that it keeps only the day; nothing of this is ever sent.
+Switch it off in **More > What the signs mean**, and those days are erased.
 
 **Photos and videos.** Tap the camera for a photo, hold it for a video of up to a minute, or choose one from the gallery
 (videos up to 30 MB). You see it, and whom it is for, before it goes. Photos arrive by themselves; videos only over Wi-Fi, or when you tap them.
@@ -192,7 +193,7 @@ After changing the code on purpose, refresh the list:
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond` screens · `Update`, `Approval` updates · `Boot` start
+`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond`, `Days` screens · `Update`, `Approval` updates · `Boot` start
 
 ## Licence
 
