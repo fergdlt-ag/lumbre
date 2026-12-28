@@ -84,9 +84,8 @@ final class Symbol {
                 } else {
                     p.setColor(0xFFB3261E);
                     c.drawPath(s, p);
-                    c.drawLine(0, -.44f, 0, -.32f, p); // how it rumbles
-                    c.drawLine(-.24f, -.38f, -.2f, -.28f, p);
-                    c.drawLine(.24f, -.38f, .2f, -.28f, p);
+                    c.drawLine(0, -.5f, 0, -.34f, p); // !
+                    c.drawPoint(0, -.19f, p);
                 }
                 break;
             default: // the world

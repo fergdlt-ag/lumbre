@@ -609,17 +609,6 @@ public final class DeviceTest extends Instrumentation {
             check(h.bond(luna.h.me).size == Bond.LARGE, "it has grown");
             runOnMainSync(() -> Radio.watcher.run());
             until("and is drawn so", () -> seat(luna).size == Bond.LARGE && seat(ben).size == Bond.SMALL);
-            java.lang.reflect.Field bs = Hearth.class.getDeclaredField("bonds");
-            bs.setAccessible(true);
-            runOnMainSync(() -> { try {
-                synchronized (h) { Bond x = new Bond(); x.hunger = Bond.STARVING; ((java.util.Map<Integer, Bond>) bs.get(h)).put(ben.h.me, x); }
-                Radio.watcher.run(); } catch (Exception e) { throw new AssertionError(e); } });
-            SystemClock.sleep(700);
-            shot("fire");
-            click(R.string.more);
-            click(R.string.signs);
-            shot("signs");
-            click(android.R.string.ok);
             int talked = h.bond(luna.h.me).hunger; // we have said things to Luna in this very test
             check(talked == Bond.FED && sign(luna, Symbol.HUNGRY) == 0, "and is not hungry");
             click(R.string.more);
@@ -1815,15 +1804,6 @@ public final class DeviceTest extends Instrumentation {
     }
 
     /** What the campfire shows above somebody. */
-    private void shot(String name) {
-        Bitmap b = ui.takeScreenshot();
-        b = Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), 420, 420 * b.getHeight() / b.getWidth(), true);
-        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-        b.compress(Bitmap.CompressFormat.JPEG, 70, o);
-        String s = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
-        for (int i = 0; i < s.length(); i += 900) say("SHOT " + name + " " + s.substring(i, Math.min(s.length(), i + 900)));
-    }
-
     private FireView.Seat seat(Pal p) throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
         f.setAccessible(true);
