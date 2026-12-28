@@ -1,0 +1,54 @@
+# The version of Google Play: Lumbre-play.aab, to upload by hand in the Play Console. Only when somebody asks for it.
+# It is made from a version that GitHub has already published, with the same number: our own families try each one before the others.
+name: Lumbre for Google Play
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Which published version, such as v1.50. Empty is the last one
+        required: false
+permissions:
+  contents: write
+concurrency: play
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: play # holds the upload key, which is not the key of GitHub. Give it a required reviewer
+    steps:
+      - name: Get exactly the published version
+        id: get
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WANTED: ${{ inputs.version }}
+        run: |
+          TAG="${WANTED:-$(gh release view --json tagName --jq .tagName)}"
+          echo "$TAG" | grep -qxE 'v1\.[1-9][0-9]{0,8}' || { echo "not a version: $TAG"; exit 1; }
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$TAG"
+          git checkout -q FETCH_HEAD
+          test -d play || { echo "$TAG is older than the version of Google Play. Choose a later one"; exit 1; }
+          echo "number=${TAG#v1.}" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Test, with a Java that can check our ML-KEM
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh
+      - name: Use the upload key, which no step before this one has seen
+        env:
+          KEY: ${{ secrets.PLAY_UPLOAD_KEY_BASE64 }}
+          PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          test -n "$KEY" && test -n "$PASSWORD" || { echo "The environment 'play' has no PLAY_UPLOAD_KEY_BASE64 and PLAY_UPLOAD_KEY_PASSWORD yet. See the README"; exit 1; }
+          printf %s "$KEY" | base64 -d > play.jks
+          printf %s "$PASSWORD" > play.pass
+      - name: Build it
+        env:
+          VERSION: ${{ steps.get.outputs.number }}
+        run: sh build.sh play
+      - run: rm -f play.jks play.pass lumbre.jks lumbre.pass
+      - name: Leave it where it can be fetched. It is no release for phones, and Lumbre does not look at it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          N: ${{ steps.get.outputs.number }}
+          COMMIT: ${{ steps.get.outputs.commit }}
+        run: gh release create "play-1.$N" Lumbre-play.aab --prerelease --latest=false --target "$COMMIT" --title "For Google Play 1.$N" --notes "Not for phones. To upload in the Play Console. SHA-256 $(sha256sum < Lumbre-play.aab)"

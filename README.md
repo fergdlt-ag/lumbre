@@ -96,13 +96,34 @@ Lumbre does not replace emergency services or a real radio.
 
 ## Build it
 
-On GitHub: every push to `main` builds the app. Download the APK from **Releases**.
+There are two versions of the same app. People with one can talk to people with the other, and both can be on one phone.
+
+| | GitHub | Google Play |
+|---|---|---|
+| For | Our own families | Everybody else |
+| Name on the phone | Lumbre GitHub | Lumbre |
+| Identity | `app.lumbre` | `app.lumbre.play` |
+| Signed by | Our own key | A key that Google makes and keeps |
+| Updates | An admin approves each one, and Lumbre installs it | Google Play. There is nothing in the app that can install |
+| Only its own | `github/` | `play/` |
+| Build | `./build.sh` | `./build.sh play` |
+| Workflow | **Lumbre for GitHub**, with each push to `main` | **Lumbre for Google Play**, by hand, from a version that GitHub has published |
+
+**More** says at the end which one it is. All the rest, `src/` and `res/`, is shared.
+
+On GitHub: every push to `main` builds the first one. Download the APK from **Releases**.
 On a computer with a JDK and the Android SDK: `ANDROID_HOME=/path/to/sdk ./build.sh`
 
 The first build creates your signing key: `lumbre.jks` and `lumbre.pass`. Keep both private and safe.
 Android only accepts an update signed with the same key. When the secrets `ANDROID_SIGNING_KEY_BASE64` (the file in base64)
 and `ANDROID_SIGNING_KEY_PASSWORD` hold that key, GitHub publishes a normal release, and updates install over the old version.
 Without them it publishes only a *test* version, signed with a throwaway key.
+
+The version of Google Play has another key, the *upload key*. It only tells Google who sends the file; if it is lost, Google accepts a new one.
+Make it once, on your own computer, and never use the key of GitHub for it:
+`keytool -genkeypair -keystore play.jks -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 20000 -dname CN=Lumbre`
+Then create the environment `play` in the settings of the repository, with yourself as required reviewer, and put there `PLAY_UPLOAD_KEY_BASE64`
+(the file in base64) and `PLAY_UPLOAD_KEY_PASSWORD`. The workflow leaves `Lumbre-play.aab` in a pre-release called `play-1.N`, to upload by hand.
 
 ## How it is protected
 
@@ -148,7 +169,7 @@ and the RSA-4096 signature with which Android checks updates.
 
 ## Updates that survive a break-in
 
-For an admin it is one button, **More > Update the tribe**: first on this phone, and when Lumbre opens again, for everybody. It also shows who still has
+This is about the version of GitHub; the other one is updated by Google Play. For an admin it is one button, **More > Update the tribe**: first on this phone, and when Lumbre opens again, for everybody. It also shows who still has
 an older version. The others are offered it when they open Lumbre, or by a notification.
 
 GitHub stores the files, but it decides nothing. The admins do.
@@ -158,6 +179,8 @@ GitHub stores the files, but it decides nothing. The admins do.
 2. **Try.** The admin installs the new version first, after comparing its code with the one given outside GitHub.
 3. **Approve.** Each member receives the SHA-256 of the exact file in a sealed envelope.
 4. **Update.** The others install it only if every byte matches. Android also checks the signature, and older versions are refused.
+
+Whoever has the version of Google Play trusts Google with this: no admin approves what it installs.
 
 So somebody who takes over the GitHub account, or even the signing key, still cannot reach the family's phones through an update.
 It does not help if an admin approves a bad version, or if somebody installs an APK received some other way.
@@ -183,17 +206,17 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
 - `build.sh` stops if a file differs from `SHA256SUMS`, if anything but Android and Java is imported,
   if the code could load other code, or if the APK asks for a permission that the manifest does not list.
 - Every pull request is tested: `test.sh` checks the encryption, compares ML-KEM with Java's own, and simulates a whole family;
-  then each feature is used on emulated phones with Android 8, 11 and 15. See [what is tested](test/FEATURES.md).
+  then each feature is used on emulated phones with Android 8, 11 and 16. See [what is tested](test/FEATURES.md).
 
 After changing the code on purpose, refresh the list:
-`find src res AndroidManifest.xml -type f | sort | xargs sha256sum > SHA256SUMS`
+`find src res github play AndroidManifest.xml -type f | sort | xargs sha256sum > SHA256SUMS`
 
 ## Where things are
 
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond`, `Days` screens · `Update`, `Approval` updates · `Boot` start
+`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond`, `Days` screens · `Download` the web · `Updates`, `Update` in `github/`, `Approval` updates · `Boot` start
 
 ## Licence
 

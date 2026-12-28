@@ -824,9 +824,9 @@ public final class DeviceTest extends Instrumentation {
             String seen = app.getString(R.string.share_on, "Luna");
             sees(seen);
             until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.outings.walk(luna.latest(Item.OUTING)).points.size() > 0);
-            until("the notification says it too", () -> {
+            until("the notification says it too", () -> { // Android 16 adds one of its own for the group, which may have the same number
                 for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
-                    if (n.getId() == 1) return seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3;
+                    if (seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3) return true;
                 return false;
             });
             chat();
@@ -847,7 +847,7 @@ public final class DeviceTest extends Instrumentation {
         });
         test("update-tribe", () -> {
             byte[] apk = Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath());
-            int here = Update.version(app);
+            int here = Vault.version(app);
             boolean[] other = {true};
             Update.web = url -> url.contains("/commits") ? "[]".getBytes("UTF-8") : url.contains("/releases?") ? ("[{\"tag_name\":\"v1." + here + "\"}]").getBytes("UTF-8")
                     : other[0] ? new byte[]{1} : apk;
@@ -884,7 +884,7 @@ public final class DeviceTest extends Instrumentation {
         });
         test("update-states", () -> {
             byte[] apk = Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath());
-            int here = Update.version(app);
+            int here = Vault.version(app);
             String[] change = new String[3];
             for (int n = 0; n < 3; n++) change[n] = "{\"sha\":\"c" + n + "\",\"author\":{\"login\":\"claude\"},\"commit\":{\"author\":{\"name\":\"x\"},\"message\":\"change number " + n + "\",\"verification\":{\"verified\":true}}}";
             int[] latest = {here};
@@ -1429,7 +1429,7 @@ public final class DeviceTest extends Instrumentation {
 
     private void installed() throws Exception {
         test("install-done", () -> {
-            check(Update.version(app) == 2, "the new version runs");
+            check(Vault.version(app) == 2, "the new version runs");
             newer();
             open();
             until("it offers to send it to the tribe", 60, () -> find(app.getString(R.string.guard_approve)) != null);

@@ -173,4 +173,14 @@ final class Vault {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
         return g.generateKey();
     }
+
+    /** Of this Lumbre. */
+    @SuppressWarnings("deprecation")
+    static int version(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return 0;
+        }
+    }
 }

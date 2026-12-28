@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts an emulated phone and runs one part of the tests on it: test/device/try.sh API KIND day|roads|life|scan|upgrade
+# Starts an emulated phone and runs one part of the tests on it: test/device/try.sh API KIND day|roads|life|scan|upgrade|play
 # Now and then the emulator itself falls. That says nothing about Lumbre, so it gets one more chance, and only then.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -9,6 +9,7 @@ once() {
     case $3 in
         scan) test/device/scan.sh;;
         upgrade) test/device/upgrade.sh;;
+        play) sh build.sh play; test/device/play.sh;;
         *) test/device/run.sh $3;;
     esac
 }

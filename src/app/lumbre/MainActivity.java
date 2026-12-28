@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
     static final int DEEP = 0xFF17405A, INK = 0xFF2B2230, FLAME = 0xFFF99A2E;
 
     final OutingPages outings = new OutingPages(this);
+    final Updates updates = new Updates(this);
     SharedPreferences prefs;
     private FireView fire;
     private ScanView scan;
@@ -145,11 +146,8 @@ public final class MainActivity extends Activity {
             restoreChat = false;
             refresh();
         }
-        else if (a.equals("review") && Radio.on != null && Radio.on.hearth.admin()) review();
-        else if (a.equals("update")) {
-            Approval ready = pending();
-            if (ready != null) update(ready);
-        } else if (a.equals("listen") && Radio.on != null) Radio.on.listen(pendingCamp < 0 ? Radio.on.here : Radio.on.camp(pendingCamp));
+        else if (updates.obey(a)) return;
+        else if (a.equals("listen") && Radio.on != null) Radio.on.listen(pendingCamp < 0 ? Radio.on.here : Radio.on.camp(pendingCamp));
         else if (a.equals("reach") && Radio.on != null) {
             if (Radio.on.mode() == Reach.ASK) offer();
             else reach(Radio.on.mode());
@@ -529,7 +527,7 @@ public final class MainActivity extends Activity {
     /** A small picture says it faster than words. */
     private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
-            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
+            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.channel, "ℹ\uFE0F", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
             R.string.later, "⏰", R.string.add_tribe, "🔥", R.string.this_tribe, "⛺", R.string.plugins, "🔌", R.string.thing_name, "✏\uFE0F", R.string.thing_now, "🔄", R.string.ears_when, "👂", R.string.pin, "📌", R.string.unpin, "📌", R.string.tribe_name, "✏\uFE0F",
             R.string.join, "🔳", R.string.light, "🔥", R.string.light_passing, "🎒"};
@@ -678,7 +676,7 @@ public final class MainActivity extends Activity {
             note.setOnClickListener(apart ? v -> meet(h, alone) : cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
             if (h.doubts().isEmpty()) {
                 asked.clear(); // a later phone change needs its own question
-                if (!guards(h)) updates(h);
+                if (!guards(h)) updates.ask(h);
             } else ask(h);
         }
         if (h != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer();
@@ -737,7 +735,7 @@ public final class MainActivity extends Activity {
         }
         fire.talking = r != null && r.recording;
         fire.listening = r != null && r.listening && r.here.audible();
-        more.show(pending() != null, getString(R.string.more));
+        more.show(updates.ready(), getString(R.string.more));
         int lost = h == null ? 0 : h.missing();
         warning.setVisibility(lost > 0 ? View.VISIBLE : View.GONE);
         warning.setText("\u26a0  " + getString(R.string.missing, lost));
@@ -880,55 +878,6 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> then.run()).show();
     }
 
-    /** Android has not put the new version in place. It often says nothing, so we do. */
-    private void notInstalled(Hearth h, int version) {
-        String why = prefs.getString("why", "");
-        prefs.edit().remove("trying").remove("why").apply();
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(getString(R.string.up_not, version)).setMessage(getString(R.string.up_not_help, Update.version(this))
-                + ("samsung".equalsIgnoreCase(Build.MANUFACTURER) ? "\n\n" + getString(R.string.up_samsung) : "") + (why.isEmpty() || why.equals("null") ? "" : "\n\n" + why))
-                .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_again, (x, y) -> {
-                    Approval next = pending();
-                    if (next != null) update(next);
-                    else if (h.admin()) tryFirst(version);
-                });
-        if (h.admin()) d.setNeutralButton(R.string.up_browser, (x, y) -> // Android compares the signature there too
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Update.REPO + "/releases/download/v1." + version + "/Lumbre.apk"))));
-        d.show();
-    }
-
-    /** What is waiting about a new version. True if it has the screen now. */
-    private boolean updates(Hearth h) {
-        if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
-            prefs.edit().remove("resume").apply();
-            Approval next = pending();
-            int version = prefs.getInt("resume.version", 0);
-            if (next != null) update(next);
-            else if (h.admin() && version > Update.version(this)) tryFirst(version); // where we were
-            else if (h.admin()) review();
-            return true;
-        }
-        int trying = prefs.getInt("trying", 0);
-        if (trying > Update.version(this) && !Update.asking) {
-            notInstalled(h, trying);
-            return true;
-        }
-        if (!h.admin() && trying == Update.version(this)) prefs.edit().remove("trying").apply();
-        if (h.admin() && trying == Update.version(this)) { // it has just been installed, and it works
-            prefs.edit().remove("trying").apply();
-            review();
-            return true;
-        }
-        Approval ready = pending();
-        long now = System.currentTimeMillis();
-        if (ready != null && Math.abs(now - prefs.getLong("offered", 0)) > Keys.DAY) {
-            prefs.edit().putLong("offered", now).apply();
-            new AlertDialog.Builder(this).setTitle(getString(R.string.up_now, ready.version)).setMessage(R.string.up_ready)
-                    .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_yes, (x, y) -> update(ready)).show();
-            return true;
-        }
-        return false;
-    }
-
     /** The few questions that need a person. One at a time, and never twice in a row. */
     private void ask(Hearth h) {
         boolean talked = h.talked(); // first the family hears each other, and then there is time for the rest
@@ -937,7 +886,7 @@ public final class MainActivity extends Activity {
             tell(R.string.memory_help);
             return;
         }
-        if (guards(h) || updates(h)) return;
+        if (guards(h) || updates.ask(h)) return;
         Set<Integer> open = new TreeSet<>();
         for (Tribe.Person p : h.doubts()) open.add(p.id);
         asked.retainAll(open); // whoever changes phones once more is a new question
@@ -1230,9 +1179,7 @@ public final class MainActivity extends Activity {
         Radio r = Radio.on;
         Hearth h = r == null || r.hearth.me == 0 ? null : r.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
-        Approval ready = pending();
-        if (ready != null) items.put(getString(R.string.up_now, ready.version), () -> update(ready));
-        if (h != null && h.admin()) items.put(getString(R.string.guard), this::review);
+        updates.menu(h, items);
         if (r != null && r.last != null && r.speaking == null && !r.recording) items.put(getString(R.string.replay), () -> {
             audible();
             if (Radio.on != null) Radio.on.replay();
@@ -1252,136 +1199,36 @@ public final class MainActivity extends Activity {
             if (Radio.on != null) Radio.on.stop();
             finish();
         });
+        items.put(getString(R.string.channel, Vault.version(this)), () -> tell(R.string.channel_help));
         if (!TribePages.many()) items.put(getString(R.string.leave), () -> new AlertDialog.Builder(this).setMessage(R.string.leave_sure)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave, (x, y) -> startOver()).show());
         menu(0, items);
-    }
-
-    // ---------------------------------------------------------------- updates
-
-    /** The approved version, if it is newer than ours. */
-    private Approval pending() {
-        Approval a = null; // from an admin of any of our tribes
-        if (Radio.on != null) for (Camp c : Radio.on.camps) {
-            Approval b = c.hearth.approved();
-            if (b != null && (a == null || b.version > a.version)) a = b;
-        }
-        return a != null && a.version > Update.version(this) ? a : null;
-    }
-
-    private interface Slow {
-        Runnable run() throws java.io.IOException;
-    }
-
-    /** Does something slow away from the screen, then shows the outcome if we are still here. */
-    private void away(Slow job) {
-        toast(R.string.up_wait);
-        new Thread(() -> {
-            Runnable then;
-            try {
-                then = job.run();
-            } catch (java.io.IOException | RuntimeException e) {
-                android.util.Log.w("lumbre", "update", e);
-                then = () -> toast(R.string.up_failed);
-            }
-            Runnable last = then;
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed() && last != null) last.run();
-            });
-        }, "update").start();
-    }
-
-    private boolean mayInstall(int version) {
-        if (getPackageManager().canRequestPackageInstalls()) return true;
-        prefs.edit().putBoolean("resume", true).putInt("resume.version", version).commit(); // Android closes Lumbre when this is allowed: see ask
-        toast(R.string.up_allow);
-        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
-        return false;
-    }
-
-    /** A member's update: the exact file an admin approved, or nothing. */
-    private void update(Approval a) {
-        if (mayInstall(a.version)) away(() -> {
-            byte[] apk = Update.download(a.version);
-            if (!Update.hash(apk).equals(a.hash)) return () -> tell(R.string.up_wrong);
-            prefs.edit().putInt("trying", a.version).remove("why").commit();
-            Update.install(this, apk);
-            return null;
-        });
     }
 
     void tell(int text) {
         new AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show();
     }
 
-    /** The admin's desk: what changed, try it here first, then approve it for the family. */
-    private void review() {
-        away(() -> {
-            Update u = Update.look();
-            Approval mine = Update.installed(this);
-            return () -> review(u, mine);
-        });
+    interface Slow {
+        Runnable run() throws java.io.IOException;
     }
 
-    private void review(Update u, Approval mine) {
-        String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id, published = u.knows(u.commit) ? u.commit : newest;
-        StringBuilder s = new StringBuilder(getString(R.string.guard_here, mine.version, Approval.code(mine.hash)));
-        if (u.latest > mine.version) s.append('\n').append(getString(R.string.guard_latest, u.latest));
-        if (Radio.on != null) for (Tribe.Person p : Radio.on.hearth.others()) {
-            int has = Radio.on.hearth.version(p.id);
-            s.append('\n').append(has >= mine.version ? "\u2713 " : "\u25cb ").append(p.name).append(": ").append(has == 0 ? getString(R.string.guard_unknown) : "1." + has);
-        }
-        s.append("\n\n");
-        boolean strange = !trusted.isEmpty() && !u.knows(trusted), any = false;
-        if (strange) s.append(getString(R.string.guard_gap)).append("\n\n");
-        boolean out = !u.knows(u.commit); // GitHub tells first what is written and not published yet
-        StringBuilder soon = new StringBuilder();
-        for (Update.Change c : u.changes) {
-            if (c.id.equals(trusted)) break;
-            out |= c.id.equals(u.commit);
-            any |= out;
-            strange |= c.strange;
-            (out ? s : soon).append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
-        }
-        if (any) s.append(getString(R.string.guard_ask));
-        else if (soon.length() == 0) s.append(getString(R.string.guard_none));
-        if (soon.length() > 0) s.append(any ? "\n\n" : "").append(getString(R.string.guard_soon)).append("\n\n").append(soon);
-        boolean approved = Radio.on != null && mine.same(Radio.on.hearth.approved());
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(strange ? R.string.guard_strange : R.string.guard)
-                .setMessage(s).setNegativeButton(R.string.guard_close, null);
-        if (strange) d.setNeutralButton(R.string.guard_ours, (x, y) -> { // only after an unknown change: no installing until it is explained
-            prefs.edit().putString("trusted", newest).apply();
-            review(u, mine);
-        });
-        else if (u.latest > mine.version) d.setPositiveButton(R.string.guard_try, (x, y) -> tryFirst(u.latest));
-        else if (!approved && u.latest == mine.version) d.setPositiveButton(R.string.guard_approve, (x, y) -> away(() -> {
-            boolean same = Update.hash(Update.download(mine.version)).equals(mine.hash);
-            return () -> {
-                if (!same) tell(R.string.up_wrong);
-                else if (Radio.on != null) {
-                    prefs.edit().putString("trusted", published).apply(); // what comes later is to be looked at later
-                    for (Camp c : Radio.on.camps) if (c.hearth.admin()) c.hearth.approve(mine);
-                    toast(R.string.guard_done);
-                }
-            };
-        }));
-        else if (soon.length() > 0) d.setPositiveButton(R.string.guard_github, (x, y) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Update.REPO + "/actions/workflows/build.yml"))));
-        d.show();
-    }
-
-    /** The admin compares the code with the one given outside GitHub, before anything is installed. */
-    private void tryFirst(int version) {
-        if (mayInstall(version)) away(() -> {
-            byte[] apk = Update.download(version);
-            String code = Approval.code(Update.hash(apk));
-            return () -> new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.guard_code)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.guard_try, (x, y) -> away(() -> {
-                        prefs.edit().putInt("trying", version).remove("why").commit(); // then it asks about the others by itself
-                        Update.install(this, apk);
-                        return null;
-                    })).show();
-        });
+    /** Does something slow away from the screen, then shows the outcome if we are still here. */
+    void away(Slow job) {
+        toast(R.string.up_wait);
+        new Thread(() -> {
+            Runnable then;
+            try {
+                then = job.run();
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("lumbre", "away", e);
+                then = () -> toast(R.string.up_failed);
+            }
+            Runnable last = then;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed() && last != null) last.run();
+            });
+        }, "away").start();
     }
 
     private static final int ONCE = -1, MEET = -2;

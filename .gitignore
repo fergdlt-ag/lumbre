@@ -2,3 +2,8 @@ build/
 Lumbre.apk
 lumbre.jks
 lumbre.pass
+*.aab
+Lumbre-play.apk
+play.jks
+play.pass
+*.b64

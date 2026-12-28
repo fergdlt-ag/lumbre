@@ -24,7 +24,7 @@ final class Camp implements Hearth.World {
         SharedPreferences p = Vault.prefs(radio);
         mute = android.os.SystemClock.elapsedRealtime();
         hearth = new Hearth(this, Vault.disk(radio, id), keys, p.getString("name", ""), p.getInt("animal", 0));
-        hearth.version = Update.version(radio);
+        hearth.version = Vault.version(radio);
         hearth.days.on(p.getBoolean("grow", true));
         if (!keys.isBlank() && hearth.holdsKeys()) Vault.save(radio, id, keys.blank()); // the secret lives on in the sealed files, and moves forward there
     }

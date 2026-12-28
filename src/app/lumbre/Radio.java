@@ -94,7 +94,7 @@ public final class Radio extends Service {
         NotificationChannel quiet = new NotificationChannel("quiet", getString(R.string.ch_quiet), NotificationManager.IMPORTANCE_LOW);
         nm.createNotificationChannel(quiet);
         nm.createNotificationChannel(new NotificationChannel("air", getString(R.string.ch_air), NotificationManager.IMPORTANCE_HIGH));
-        nm.createNotificationChannel(new NotificationChannel("guard", getString(R.string.ch_guard), NotificationManager.IMPORTANCE_HIGH));
+        Updates.channels(this, nm);
         NotificationChannel near = new NotificationChannel("near", getString(R.string.ch_near), NotificationManager.IMPORTANCE_DEFAULT);
         near.setShowBadge(false);
         nm.createNotificationChannel(near);
@@ -442,7 +442,7 @@ public final class Radio extends Service {
         return PendingIntent.getService(this, code, new Intent(this, Radio.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private PendingIntent screen(int code, String action) {
+    PendingIntent screen(int code, String action) {
         return PendingIntent.getActivity(this, code, new Intent(this, MainActivity.class).setAction(action).putExtra("pass", MainActivity.pass(this)), PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -487,7 +487,7 @@ public final class Radio extends Service {
             main.postDelayed(this::look, Reach.PEEK + 500);
         }
         openBlue();
-        watch();
+        Updates.watch(this);
         changed();
         boolean heard = linked || blueCount() > 0 || (screen || lost) && near(); // is there anybody to talk to?
         if (beats++ % 3 == 0 && heard) hello();
@@ -1037,7 +1037,7 @@ public final class Radio extends Service {
         }
         if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply();
         int text = what == Hearth.JOINED ? R.string.joined : what == Hearth.MOVED ? R.string.moved
-                : what == Hearth.KNOCK ? R.string.knock : what == Hearth.APPROVED ? R.string.up_news : what == Hearth.REPLACED ? R.string.replaced : what == Hearth.EXPELLED ? R.string.expelled : 0;
+                : what == Hearth.KNOCK ? R.string.knock : what == Hearth.APPROVED ? Updates.NEWS : what == Hearth.REPLACED ? R.string.replaced : what == Hearth.EXPELLED ? R.string.expelled : 0;
         if (text != 0 && !screen) tell(what == Hearth.APPROVED ? 5 : 8, "notes", c.title(getString(R.string.app_name)), getString(text, p.name), what == Hearth.APPROVED ? "update" : "open@" + c.id);
         changed();
     }
@@ -1245,45 +1245,6 @@ public final class Radio extends Service {
 
     void replay() {
         if (last != null && lastIn != null) play(lastIn, last);
-    }
-
-    // ---------------------------------------------------------------- guarding the updates
-
-    /** Once a day, the phone of an admin looks for changes in the code and reports every one of them. */
-    private void watch() {
-        SharedPreferences p = Vault.prefs(this);
-        long now = System.currentTimeMillis();
-        boolean admin = false;
-        for (Camp c : camps) admin |= c.hearth.admin();
-        if (!admin || !linked || Math.abs(now - p.getLong("looked", 0)) < Keys.DAY) return;
-        p.edit().putLong("looked", now).apply();
-        new Thread(() -> {
-            try {
-                report(Update.look());
-            } catch (IOException | RuntimeException e) {
-                p.edit().putLong("looked", now - Keys.DAY * 23 / 24).apply(); // try again in an hour
-            }
-        }, "watch").start();
-    }
-
-    private void report(Update u) {
-        SharedPreferences p = Vault.prefs(this);
-        String seen = p.getString("seen", "");
-        if (u.changes.isEmpty() || seen.equals(u.changes.get(0).id)) return;
-        p.edit().putString("seen", u.changes.get(0).id).apply();
-        if (seen.isEmpty()) return; // first look: nothing to compare with
-        StringBuilder s = new StringBuilder();
-        boolean strange = false;
-        if (!u.knows(seen)) strange = true; // too many to show, or somebody has rewritten the past
-        for (Update.Change c : u.changes) {
-            if (c.id.equals(seen)) break;
-            strange |= c.strange;
-            s.append(c.strange ? "\u26a0 " : "").append(c.who).append(": ").append(c.what).append('\n');
-        }
-        getSystemService(NotificationManager.class).notify(4, new Notification.Builder(this, "guard").setSmallIcon(R.drawable.fire)
-                .setContentTitle(getString(strange ? R.string.guard_strange : R.string.guard_change)).setContentText(getString(R.string.guard_ask))
-                .setStyle(new Notification.BigTextStyle().bigText(getString(R.string.guard_ask) + "\n" + s)).setAutoCancel(true)
-                .setContentIntent(screen(7, "review")).build());
     }
 
     /** One background thread that quietly ignores work after it has been shut down. */
