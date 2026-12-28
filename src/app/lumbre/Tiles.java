@@ -30,7 +30,7 @@ final class Tiles {
         byte[] get(String url) throws IOException;
     }
 
-    static Web web = Update::get; // the tests have their own
+    static Web web = Download::get; // the tests have their own
     static final int KEPT = 3000;
     private static Tiles only;
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label">Lumbre</string>
+    <string name="channel">Versión 1.%1$d · Google Play</string>
+    <string name="channel_help">Esta es la versión de Google Play, y la actualiza Google Play. Es independiente de la de GitHub: pueden estar en el mismo móvil, cada una con sus tribus, y quien tiene una puede hablar con quien tiene la otra.</string>
+</resources>

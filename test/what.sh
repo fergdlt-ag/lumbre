@@ -19,7 +19,7 @@ while read -r f; do
         src/app/lumbre/*.java)
             phone=true; n=${f##*/}
             case $CORE in *" ${n%.java} "*) core=true;; esac;;
-        res/*|AndroidManifest.xml|SHA256SUMS) phone=true;;
+        res/*|github/*|play/*|AndroidManifest.xml|SHA256SUMS) phone=true;;
         *.md) ;;
         *) core=true phone=true;;
     esac

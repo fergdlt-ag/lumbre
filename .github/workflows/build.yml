@@ -1,5 +1,6 @@
-# Builds the app on GitHub's computers with Google's SDK. Uses no third-party actions.
-name: Build Lumbre
+# The version of GitHub, for our own families: Lumbre.apk, which updates itself when an admin approves. Uses no third-party actions.
+# That of Google Play has its own workflow: play.yml
+name: Lumbre for GitHub
 on:
   push:
     branches: [main]
@@ -33,7 +34,7 @@ jobs:
           printf %s "$ANDROID_SIGNING_KEY_BASE64" | base64 -d > lumbre.jks
           printf %s "$ANDROID_SIGNING_KEY_PASSWORD" > lumbre.pass
           echo permanent=yes >> "$GITHUB_OUTPUT"
-      - run: sh build.sh
+      - run: sh build.sh github
       - run: rm -f lumbre.jks lumbre.pass
       - name: Without the permanent key, publish only a test version
         if: steps.key.outputs.permanent != 'yes'

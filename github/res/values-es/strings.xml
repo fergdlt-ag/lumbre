@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label">Lumbre GitHub</string>
+    <string name="channel">Versión 1.%1$d · GitHub</string>
+    <string name="channel_help">Esta es la versión de GitHub. Un administrador de tu tribu prueba cada versión nueva y la aprueba, y Lumbre la instala. Es independiente de la de Google Play: pueden estar en el mismo móvil, cada una con sus tribus, y quien tiene una puede hablar con quien tiene la otra.</string>
+    <string name="ch_guard">Cambios en el código</string>
+    <string name="guard_approve">Enviar a la tribu</string>
+    <string name="guard_ask">¿Lo pediste tú? Si no, no instales nada.</string>
+    <string name="guard_change">Ha cambiado el código de Lumbre</string>
+    <string name="guard_code">Este es el código de la versión nueva. Si te dieron uno fuera de GitHub, compáralos, y cancela si no coinciden. Tu móvil la prueba primero. Cuando vuelvas a abrir Lumbre, podrás enviarla a la tribu.</string>
+    <string name="guard_done">Hecho. Cada móvil se la ofrecerá a su dueño</string>
+    <string name="guard_gap">Hay más cambios de los que caben aquí, o alguien ha reescrito el historial. Míralos en GitHub antes de seguir.</string>
+    <string name="guard_github">Abrir GitHub</string>
+    <string name="guard_here">En este móvil: 1.%1$d\nCódigo: %2$s</string>
+    <string name="guard_latest">En GitHub: 1.%1$d</string>
+    <string name="guard_none">Sin cambios desde la última versión que aprobaste.</string>
+    <string name="guard_ours">Es nuestro</string>
+    <string name="guard_soon">Escrito, pero sin publicar todavía. No hay nada que instalar: falta que quien lleva el proyecto lo apruebe en GitHub.</string>
+    <string name="guard_strange">Cuidado: un cambio desconocido</string>
+    <string name="guard_try">Instalarla aquí primero</string>
+    <string name="guard_unknown">una anterior</string>
+    <string name="up_again">Probar otra vez</string>
+    <string name="up_allow">Permite que Lumbre instale sus actualizaciones y vuelve aquí</string>
+    <string name="up_browser">Con el navegador</string>
+    <string name="up_failed">No se ha podido hacer. No ha cambiado nada</string>
+    <string name="up_news">Hay una versión nueva. Toca para actualizar</string>
+    <string name="up_not">La 1.%1$d no se ha instalado</string>
+    <string name="up_not_help">Sigues con la 1.%1$d y no se ha perdido nada. Si Android pregunta si quieres actualizar Lumbre, di que sí.</string>
+    <string name="up_ready">Un admin de tu tribu ya la ha probado. Tarda un momento y no se pierde nada.</string>
+    <string name="up_samsung">En un Samsung puede estar parándolo el Bloqueador automático. Está en Ajustes, en Seguridad y privacidad: apágalo un momento y vuelve a encenderlo después.</string>
+    <string name="up_wrong">Alto: el archivo de GitHub no es el aprobado. No se ha instalado nada. Avisa a un admin.</string>
+    <string name="up_yes">Actualizar</string>
+</resources>

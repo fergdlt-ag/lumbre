@@ -53,10 +53,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { android: 35, kind: google_apis, part: day }
-          - { android: 35, kind: google_apis, part: roads }
-          - { android: 35, kind: google_apis, part: life }
-          - { android: 35, kind: google_apis, part: scan }
+          - { android: 36, kind: google_apis, part: day }
+          - { android: 36, kind: google_apis, part: roads }
+          - { android: 36, kind: google_apis, part: life }
+          - { android: 36, kind: google_apis, part: scan }
+          - { android: 36, kind: google_apis, part: play }
     steps:
       - *get
       - name: Build it, with a throwaway key

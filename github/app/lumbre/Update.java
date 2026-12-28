@@ -4,16 +4,12 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
-import android.content.pm.PackageManager;
 import android.os.Build;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.URL;
-import java.net.URLConnection;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -34,8 +30,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class Update {
     static final String REPO = "fergdlt-ag/lumbre";
     private static final String API = "https://api.github.com/repos/" + REPO;
-    private static final int MOST = 8 << 20;
-    static Tiles.Web web = Update::get; // the tests have their own
+    static Tiles.Web web = Download::get; // the tests have their own
     static volatile boolean asking;     // Android has the file, and has not said yet what became of it
 
     static final class Change {
@@ -87,26 +82,6 @@ final class Update {
         return web.get("https://github.com/" + REPO + "/releases/download/v1." + version + "/Lumbre.apk");
     }
 
-    static byte[] get(String url) throws IOException {
-        URLConnection c = new URL(url).openConnection();
-        c.setConnectTimeout(15_000);
-        c.setReadTimeout(20_000);
-        c.setRequestProperty("User-Agent", "Lumbre");
-        try (InputStream in = c.getInputStream()) {
-            return read(in);
-        }
-    }
-
-    private static byte[] read(InputStream in) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] b = new byte[16384];
-        for (int n; (n = in.read(b)) > 0; ) {
-            out.write(b, 0, n);
-            if (out.size() > MOST) throw new IOException("too big");
-        }
-        return out.toByteArray();
-    }
-
     static String hash(byte[] file) {
         try {
             StringBuilder s = new StringBuilder();
@@ -117,23 +92,14 @@ final class Update {
         }
     }
 
-    @SuppressWarnings("deprecation")
-    static int version(Context c) {
-        try {
-            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
-        } catch (PackageManager.NameNotFoundException e) {
-            return 0;
-        }
-    }
-
     /** The version running here, named by its exact bytes. */
     static Approval installed(Context c) throws IOException {
         try (InputStream in = new FileInputStream(new File(c.getApplicationInfo().sourceDir))) {
-            return new Approval(version(c), hash(read(in)));
+            return new Approval(Vault.version(c), hash(Download.read(in)));
         }
     }
 
-    /** Hands the file to Android, which checks the signature and asks the person. The answer goes to Boot. */
+    /** Hands the file to Android, which checks the signature and asks the person. The answer goes to Boot, and from there to Updates. */
     static void install(Context c, byte[] apk) throws IOException {
         asking = true;
         PackageInstaller all = c.getPackageManager().getPackageInstaller();
