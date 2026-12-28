@@ -591,6 +591,41 @@ public final class DeviceTest extends Instrumentation {
             sees(app.getResources().getStringArray(R.array.signs)[2]);
             click(android.R.string.ok);
         });
+        test("animals-grow", () -> {
+            home();
+            check(radio().hearth.bond(luna.h.me).size == Bond.SMALL, "it begins small");
+            Hearth h = radio().hearth;
+            java.util.List<Item> old = new java.util.ArrayList<>();
+            synchronized (h) { // as if we had talked for a month, until some weeks ago
+                for (int day = 21; day < 51; day++) for (int by : new int[]{h.me, luna.h.me}) for (int n = 0; n < 3; n++) {
+                    Item i = h.item(Item.TEXT, java.util.Collections.singleton(luna.h.me));
+                    i.author = by;
+                    i.text = "hola";
+                    i.time = System.currentTimeMillis() - day * Keys.DAY - n;
+                    h.story.add(i);
+                    old.add(i);
+                }
+            }
+            check(h.bond(luna.h.me).size == Bond.LARGE, "it has grown");
+            runOnMainSync(() -> Radio.watcher.run());
+            until("and is drawn so", () -> seat(luna).size == Bond.LARGE && seat(ben).size == Bond.SMALL);
+            int talked = h.bond(luna.h.me).hunger; // we have said things to Luna in this very test
+            check(talked == Bond.FED && sign(luna, Symbol.HUNGRY) == 0, "and is not hungry");
+            click(R.string.more);
+            click(R.string.signs);
+            click(R.string.grow);
+            click(android.R.string.ok);
+            until("switched off, all are the same", () -> seat(luna).size == Bond.MEDIUM);
+            click(R.string.more);
+            click(R.string.signs);
+            click(R.string.grow);
+            click(android.R.string.ok);
+            until("and on again", () -> seat(luna).size == Bond.LARGE);
+            synchronized (h) {
+                for (Item i : old) h.story.delete(i);
+            }
+            check(h.bond(luna.h.me).size == Bond.SMALL, "what is deleted no longer counts");
+        });
         test("photo-send", () -> {
             chat();
             click(R.string.plus);
@@ -1769,6 +1804,21 @@ public final class DeviceTest extends Instrumentation {
     }
 
     /** What the campfire shows above somebody. */
+    private FireView.Seat seat(Pal p) throws Exception {
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
+        f.setAccessible(true);
+        FireView.Seat[] out = {new FireView.Seat()};
+        runOnMainSync(() -> {
+            try {
+                FireView fire = (FireView) f.get(screen);
+                if (fire != null) for (FireView.Seat s : fire.seats) if (s.id == p.h.me) out[0] = s;
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        });
+        return out[0];
+    }
+
     private int sign(Pal p, int kind) throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
         f.setAccessible(true);

@@ -172,6 +172,15 @@
         <item>Within reach over Bluetooth</item>
         <item>Within reach over the same Wi-Fi</item>
         <item>Within reach over the internet</item>
+        <item>Hungry: you have not talked for longer than usual</item>
+        <item>Very hungry: say something to each other</item>
+    </string-array>
+    <string name="grow">The animals grow</string>
+    <string name="grow_help">Each animal eats what the two of you say to each other: voice feeds most. It starts small, and grows on the days when you both talk. It never dies or shrinks for being hungry. Only you two see it, and it says that you talk, not that somebody can be trusted.</string>
+    <string-array name="sizes">
+        <item>small animal</item>
+        <item>medium animal</item>
+        <item>large animal</item>
     </string-array>
     <string name="navigate_back">Back</string>
     <string name="unread_badge">Unread messages: %1$d</string>

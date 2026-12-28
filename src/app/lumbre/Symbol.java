@@ -6,7 +6,7 @@ import android.graphics.Path;
 
 /** The small signs above each face: what waits for you from them, and how they can be reached. */
 final class Symbol {
-    static final int VOICE = 0, NOTE = 1, EAR = 2, BLUE = 3, WIFI = 4, NET = 5, ALL = 6; // the most useful first
+    static final int VOICE = 0, NOTE = 1, EAR = 2, BLUE = 3, WIFI = 4, NET = 5, HUNGRY = 6, STARVING = 7, ALL = 8; // the most useful first
 
     /** One sign, g wide and high, around x and y, in the colour that p has. */
     static void draw(Canvas c, Paint p, int kind, float x, float y, float g) {
@@ -69,6 +69,24 @@ final class Symbol {
                 c.drawArc(-.25f, -.09f, .25f, .41f, 225, 90, false, p);
                 p.setStyle(Paint.Style.FILL);
                 c.drawCircle(0, .24f, .08f, p);
+                break;
+            case HUNGRY: // a bowl, with something left in it or with nothing
+            case STARVING:
+                s.moveTo(-.42f, -.06f);
+                s.lineTo(.42f, -.06f);
+                s.cubicTo(.38f, .46f, -.38f, .46f, -.42f, -.06f);
+                s.close();
+                if (kind == HUNGRY) {
+                    c.drawPath(s, p);
+                    c.clipPath(s);
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawRect(-.5f, .13f, .5f, .5f, p);
+                } else {
+                    p.setColor(0xFFB3261E);
+                    c.drawPath(s, p);
+                    c.drawLine(0, -.5f, 0, -.34f, p); // !
+                    c.drawPoint(0, -.19f, p);
+                }
                 break;
             default: // the world
                 p.setStrokeWidth(.08f);

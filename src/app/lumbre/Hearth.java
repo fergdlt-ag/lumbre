@@ -1980,6 +1980,18 @@ final class Hearth {
         return false;
     }
 
+    private java.util.Map<Integer, Bond> bonds = new java.util.HashMap<>();
+    private long bonded = -1; // when they were last worked out: the screen asks all the time
+
+    /** How somebody's animal is. */
+    synchronized Bond bond(int person) {
+        long as = story.changes * 100_000_000L + world.now() / 3_600_000;
+        if (as != bonded) bonds = Bond.of(me, story.all(), world.now());
+        bonded = as;
+        Bond b = bonds.get(person);
+        return b == null ? new Bond() : b;
+    }
+
     synchronized int[] waiting(int author) {
         return story.waiting(author);
     }

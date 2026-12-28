@@ -7,6 +7,9 @@ import glob, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
+('one alone feeds it','Bond.java','Math.min(they + we, 4 * Math.min(they, we))','they + we'),
+('a hundred messages in a day','Bond.java','Math.min(MOUTHFUL, day[who] + food)','day[who] + food'),
+('hungry at one pace','Bond.java','quiet > 2 * usual ? HUNGRY','quiet > 2 ? HUNGRY'),
 ('one key goes on talking','Chord.java','both ? talking ? STOP : NOTHING','both ? NOTHING'),
 ('somebody else speaks for a thing','Things.java','was != null && was.host != from.id && here(was) ||',''),
 ('things of yesterday','Things.java','t.time <= was.time','false'),

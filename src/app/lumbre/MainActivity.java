@@ -698,7 +698,7 @@ public final class MainActivity extends Activity {
             String code = h.lockedOut() ? null : h.doorCode();
             if (code != null) detail = getString(R.string.entering_code, code);
         } else {
-            sign(seat(h.me, h.name, h.animal, true, false), new int[2], r.listening && r.here.audible(), (r.blueCount() > 0 ? Roads.BLUE : 0) | (r.near() ? Roads.WIFI : 0) | (r.linked ? Roads.NET : 0));
+            sign(seat(h.me, h.name, h.animal, true, false), new int[2], r.listening && r.here.audible(), (r.blueCount() > 0 ? Roads.BLUE : 0) | (r.near() ? Roads.WIFI : 0) | (r.linked ? Roads.NET : 0), null);
             List<Tribe.Person> others = h.others();
             Set<Integer> here = new TreeSet<>();
             for (Tribe.Person p : others) here.add(p.id);
@@ -710,7 +710,9 @@ public final class MainActivity extends Activity {
                 boolean awake = p.awake(r.now());
                 FireView.Seat s = seat(p.id, r.called(p.id), p.animal, awake, p.id == who);
                 s.unproven = h.unproven(p.id);
-                sign(s, h.waiting(p.id), awake && p.ears, awake ? r.roads(p.device) : 0);
+                Bond b = prefs.getBoolean("grow", true) ? h.bond(p.id) : null;
+                if (b != null) s.size = b.size;
+                sign(s, h.waiting(p.id), awake && p.ears, awake ? r.roads(p.device) : 0, b);
             }
             int fresh = h.fresh();
             boolean alone = others.isEmpty(), missed = who != 0 && r.speaking == null;
@@ -1003,11 +1005,13 @@ public final class MainActivity extends Activity {
     }
 
     /** The signs above a face: what waits for us from them, whether they listen, and how they can be reached. */
-    private void sign(FireView.Seat s, int[] waiting, boolean ears, int roads) {
-        int[] all = {waiting[0], waiting[1], ears ? 1 : 0, roads & Roads.BLUE, roads & Roads.WIFI, roads & Roads.NET};
+    private void sign(FireView.Seat s, int[] waiting, boolean ears, int roads, Bond b) {
+        int hunger = b == null ? Bond.FED : b.hunger;
+        int[] all = {waiting[0], waiting[1], ears ? 1 : 0, roads & Roads.BLUE, roads & Roads.WIFI, roads & Roads.NET, hunger == Bond.HUNGRY ? 1 : 0, hunger == Bond.STARVING ? 1 : 0};
         String[] says = getResources().getStringArray(R.array.signs);
         StringBuilder words = new StringBuilder(s.name);
         for (int k = 0; k < Symbol.ALL; k++) if ((s.signs[k] = all[k]) > 0) words.append(", ").append(says[k]).append(k <= Symbol.NOTE ? " " + all[k] : "");
+        if (b != null) words.append(", ").append(getResources().getStringArray(R.array.sizes)[b.size]);
         s.says = words.toString();
     }
 
@@ -1150,6 +1154,20 @@ public final class MainActivity extends Activity {
             line.addView(t);
             all.addView(line);
         }
+        android.widget.CheckBox grow = new android.widget.CheckBox(this);
+        grow.setText(R.string.grow);
+        grow.setTextSize(16);
+        grow.setChecked(prefs.getBoolean("grow", true));
+        grow.setOnCheckedChangeListener((x, yes) -> {
+            prefs.edit().putBoolean("grow", yes).apply();
+            refresh();
+        });
+        all.addView(grow);
+        TextView how = new TextView(this);
+        how.setText(R.string.grow_help);
+        how.setTextSize(15);
+        how.setPadding(0, 0, 0, dp(12));
+        all.addView(how);
         ScrollView v = new ScrollView(this);
         v.addView(all);
         new AlertDialog.Builder(this).setTitle(R.string.signs).setView(v).setPositiveButton(android.R.string.ok, null).show();

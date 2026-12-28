@@ -24,6 +24,7 @@ A new feature starts with a new line here.
 | `talk-with-keys` | Both volume keys held together talk while we are listening; at rest they do not open the microphone, and the volume stays as it was |
 | `volume` | Lumbre has its own volume: voices sound at it, the phone keeps its own, and the volume keys move that of Lumbre |
 | `signs` | Above each face: voices and messages that wait, an ear while they listen, and the roads that reach them |
+| `animals-grow` | Somebody's animal grows with the days that both talk, a bowl says that it is hungry, talking feeds it, and it can be switched off |
 | `listen` | At rest it only rings; tapping plays what was said, and then what comes next; replay |
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
