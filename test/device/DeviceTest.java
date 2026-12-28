@@ -824,19 +824,11 @@ public final class DeviceTest extends Instrumentation {
             String seen = app.getString(R.string.share_on, "Luna");
             sees(seen);
             until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.outings.walk(luna.latest(Item.OUTING)).points.size() > 0);
-            String[] says = {""};
-            try {
-                until("the notification says it too", () -> {
-                for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications()) says[0] += "\n      " + n.getId() + " " + n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE) + " " + (n.getNotification().actions == null ? 0 : n.getNotification().actions.length);
-                if (says[0].length() > 3000) says[0] = says[0].substring(says[0].length() - 1500);
+            until("the notification says it too", () -> { // Android 16 adds one of its own for the group, which may have the same number
                 for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
-                    if (n.getId() == 1) return seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3;
+                    if (seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3) return true;
                 return false;
-                });
-            } catch (AssertionError e) {
-                say(says[0]);
-                throw e;
-            }
+            });
             chat();
             sees(seen);
             click(R.string.share_off);
