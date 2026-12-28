@@ -21,6 +21,7 @@ final class Pal implements Hearth.World {
     private final List<byte[]> follows = new CopyOnWriteArrayList<>();
     final Relay relay;
     Lan lan;
+    volatile byte[] here;     // what it has said last to whoever is next to it
 
     /** With somebody's QR, or none to light a fire. */
     Pal(File dir, String label, String at, Keys qr) {
@@ -105,7 +106,8 @@ final class Pal implements Hearth.World {
     public void send(Packet p, byte[] stream, int seq, Keys k) {
         byte[] sealed = k.seal(p, stream, seq);
         int day = (int) (p.time / Keys.DAY);
-        if (p.type != Packet.HERE) relay.send(p.big() ? k.topic(day, p.voice) : k.topic(day), sealed);
+        if (p.type == Packet.HERE) here = sealed;
+        else relay.send(p.big() ? k.topic(day, p.voice) : k.topic(day), sealed);
         if (lan != null && (!p.big() || p.near)) lan.send(sealed);
     }
 

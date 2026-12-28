@@ -22,7 +22,15 @@ final class BondTest {
     }
 
     private static Bond ana(int me, List<Item> all) {
-        Bond b = Bond.of(me, all, NOW).get(me == ME ? ANA : ME);
+        Bond b = Bond.of(me, all, Collections.emptyMap(), NOW).get(me == ME ? ANA : ME);
+        return b == null ? new Bond() : b;
+    }
+
+    /** Ana's, when we have also seen each other so many days in a row, the last one some days ago. */
+    private static Bond met(List<Item> all, int days, int ago) {
+        java.util.TreeSet<Integer> when = new java.util.TreeSet<>();
+        for (int n = 0; n < days; n++) when.add((int) (NOW / DAY) - ago - n);
+        Bond b = Bond.of(ME, all, Collections.singletonMap(ANA, when), NOW).get(ANA);
         return b == null ? new Bond() : b;
     }
 
@@ -31,6 +39,25 @@ final class BondTest {
         List<Item> all = new ArrayList<>();
         for (int n = 0; n < days; n++) for (int by : new int[]{ME, ANA}) all.add(said(Item.VOICE, by, since + n * every, ME, ANA));
         return all;
+    }
+
+    /** Which days are remembered, and until when. */
+    static void days() throws Exception {
+        TribeTest.air.clear();
+        TribeTest.plans.clear();
+        TribeTest.Phone ana = new TribeTest.Phone("Ana", null, 0), ben = TribeTest.join(ana, "Ben", 1, 0);
+        TribeTest.pass(600_000);
+        for (int n = 0; n < 50; n++) ana.h.days.seen(ben.h.peers.me);
+        ana.h.days.seen(ana.h.peers.me);
+        ana.h.days.seen(12345);
+        check(ana.h.days.all().size() == 1 && ana.h.days.all().get(ben.h.me).size() == 1, "once a day, and only people of the tribe");
+        check(ana.h.bond(ben.h.me).hunger == Bond.FED && ben.h.days.all().isEmpty(), "and nobody is told");
+        TribeTest.pass(60_000);
+        check(ana.h.disk.load("days").length == 8, "it is written down");
+        ana.h.days.on(false);
+        ana.h.days.seen(ben.h.peers.me);
+        TribeTest.pass(60_000);
+        check(ana.h.days.all().isEmpty() && ana.h.disk.load("days").length == 0, "switched off, it is forgotten and no longer kept");
     }
 
     static void run() {
@@ -56,7 +83,7 @@ final class BondTest {
 
         all = new ArrayList<>();
         for (int n = 0; n < 60; n++) all.add(said(Item.VOICE, BEN, n, ME, ANA, BEN));
-        check(!Bond.of(ME, all, NOW).containsKey(ANA), "what Ben says does not feed Ana's");
+        check(!Bond.of(ME, all, Collections.emptyMap(), NOW).containsKey(ANA), "what Ben says does not feed Ana's");
         all = talks(30, 1, -40);
         for (Item i : talks(30, 1, 0)) {
             i.kind = Item.DELETED;
@@ -65,7 +92,12 @@ final class BondTest {
         Item slip = said(Item.VOICE, ANA, 0, ME, ANA);
         slip.length = 2;
         all.add(slip);
-        check(!Bond.of(ME, all, NOW).containsKey(ANA), "nor what is deleted, what a wrong clock says, or a button touched by mistake");
+        check(!Bond.of(ME, all, Collections.emptyMap(), NOW).containsKey(ANA), "nor what is deleted, what a wrong clock says, or a button touched by mistake");
+        List<Item> voice = Collections.singletonList(said(Item.VOICE, ANA, 0, ME, ANA));
+        check(met(voice, 0, 0).size == Bond.SMALL && met(Collections.emptyList(), 5, 0).size == Bond.MEDIUM && met(Collections.emptyList(), 25, 0).size == Bond.LARGE, "seeing each other is enough");
+        check(met(talks(5, 1, 0), 0, 0).size == Bond.MEDIUM && met(talks(4, 1, 0), 0, 0).size == Bond.SMALL && met(talks(4, 1, 0), 1, 0).size == Bond.MEDIUM, "and counts on top of what we say");
+        check(met(talks(8, 1, 7), 1, 0).hunger == Bond.FED && met(Collections.emptyList(), 8, 7).hunger == Bond.STARVING, "who meets is not hungry, until they stop");
+        check(met(Collections.emptyList(), 30, -40).size == Bond.SMALL, "days that have not come do not count");
         List<Item> few = talks(4, 1, 0), many = new ArrayList<>();
         for (int n = 0; n < 8; n++) for (int by : new int[]{ME, ANA}) many.add(said(Item.VOICE, by, n, ME, ANA, BEN));
         check(ana(ME, few).size == Bond.SMALL && ana(ME, many).size == Bond.SMALL, "to several it feeds half");

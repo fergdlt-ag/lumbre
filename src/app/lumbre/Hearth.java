@@ -91,7 +91,8 @@ final class Hearth {
     final Outings outings = new Outings(this);
     final Tasks tasks = new Tasks(this);
     final Things things = new Things(this);
-    private final Part[] parts = {outings, tasks, things};          // the subjects that have a file of their own
+    final Days days = new Days(this);
+    private final Part[] parts = {outings, tasks, things, days};          // the subjects that have a file of their own
     private final long inviter;
     final Keys first;
 
@@ -1985,8 +1986,8 @@ final class Hearth {
 
     /** How somebody's animal is. */
     synchronized Bond bond(int person) {
-        long as = story.changes * 100_000_000L + world.now() / 3_600_000;
-        if (as != bonded) bonds = Bond.of(me, story.all(), world.now());
+        long as = (story.changes + days.changes) * 100_000_000L + world.now() / 3_600_000;
+        if (as != bonded) bonds = Bond.of(me, story.all(), days.all(), world.now());
         bonded = as;
         Bond b = bonds.get(person);
         return b == null ? new Bond() : b;

@@ -616,11 +616,24 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.grow);
             click(android.R.string.ok);
             until("switched off, all are the same", () -> seat(luna).size == Bond.MEDIUM);
+            synchronized (h) {
+                check(h.days.all().isEmpty(), "and the days are forgotten");
+            }
             click(R.string.more);
             click(R.string.signs);
             click(R.string.grow);
             click(android.R.string.ok);
             until("and on again", () -> seat(luna).size == Bond.LARGE);
+            until("Luna says that she is here", 60, () -> luna.here != null);
+            java.lang.reflect.Method take = Radio.class.getDeclaredMethod("take", byte[].class, Object.class);
+            take.setAccessible(true);
+            check(h.days.all().isEmpty(), "over the internet nobody is seen");
+            take.invoke(radio(), luna.here, new Object()); // as it comes over Bluetooth
+            until("a phone next to us counts as seen", () -> {
+                synchronized (h) {
+                    return h.days.all().containsKey(luna.h.me) && h.days.all().size() == 1;
+                }
+            });
             synchronized (h) {
                 for (Item i : old) h.story.delete(i);
             }
