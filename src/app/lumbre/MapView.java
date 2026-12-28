@@ -25,6 +25,20 @@ final class MapView extends View {
     private Route route = new Route(0, 0);
     int[] goal, end;                     // latitude and longitude, in millionths of a degree
     Tap tap;                             // null: only to look at
+    List<Spot> spots = new ArrayList<>();
+    List<Mate> mates = new ArrayList<>();
+    boolean follow;                      // we stay in the middle, until a finger moves the map
+    Runnable let = () -> { };            // and then somebody is told
+    private int[] here;                  // us, now
+    private float look = Float.NaN;
+
+    /** Somebody else who is out there. */
+    static final class Mate {
+        String name;
+        int animal;
+        boolean awake;                   // heard of lately
+        int[] at;
+    }
     private double x = Globe.x(-3.7), y = Globe.y(40.2), zoom = Globe.LOW; // what is in the middle: all of Spain
     private boolean placed, still;
     private final ScaleGestureDetector pinch;
@@ -55,6 +69,8 @@ final class MapView extends View {
 
             @Override
             public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
+                follow = false;
+                let.run();
                 x += dx / world();
                 y += dy / world();
                 moved();
@@ -95,6 +111,19 @@ final class MapView extends View {
         placed = true;
         x = Math.max(0, Math.min(1, x));
         y = Math.max(0, Math.min(1, y));
+        invalidate();
+    }
+
+    /** We are here, and look that way. */
+    void stand(int[] at, float way) {
+        here = at;
+        look = way;
+        if (follow && at != null) {
+            if (!placed || zoom < 13) zoom = 15.5;
+            x = Globe.x(at[1] / 1e6);
+            y = Globe.y(at[0] / 1e6);
+            placed = true;
+        }
         invalidate();
     }
 
@@ -201,10 +230,19 @@ final class MapView extends View {
         paint.setStrokeWidth(4 * d);
         c.drawPath(way, paint);
         paint.setStyle(Paint.Style.FILL);
+        spots(c, w, h);
         if (first != null) dot(c, first, 0xFF17384A, 5);
         if (end != null) pin(c, end, 0xFF17384A, false);
         if (goal != null) pin(c, goal, 0xFFD9442B, true);
-        if (last != null) dot(c, last, 0xFFF99A2E, 8);
+        if (last != null && here == null) dot(c, last, 0xFFF99A2E, 8);
+        for (Mate m : mates) {
+            float mx = left(m.at), my = top(m.at);
+            paint.setColor(FireView.CREAM);
+            c.drawCircle(mx, my, 19 * d, paint);
+            Animal.draw(c, paint, mx, my + 1 * d, 12 * d, m.animal, m.awake, 0);
+            name(c, m.name, mx, my + 32 * d);
+        }
+        if (here != null) us(c);
 
         double metre = Globe.metre(Globe.lat(y)) * world(), bar = 1;
         for (double ten = 1; ten < 1e7; ten *= 10) for (int r : new int[]{1, 2, 5}) if (r * ten * metre <= w / 4) bar = r * ten;
@@ -236,6 +274,105 @@ final class MapView extends View {
             }
             if (b != null) c.drawBitmap(b, part, to, paint);
         }
+    }
+
+    /** What there is on the mountain. From far away only the peaks, and the names when we come closer. */
+    private void spots(Canvas c, float w, float h) {
+        if (still || zoom < 11.5) return;
+        List<RectF> taken = new ArrayList<>();
+        int drawn = 0;
+        for (int kind : new int[]{Spot.HUT, Spot.WATER, Spot.PEAK, Spot.PASS}) for (Spot s : spots) { // the most useful first
+            if (s.kind != kind || kind != Spot.PEAK && kind != Spot.HUT && zoom < 12.5) continue;
+            float px = left(s.at()), py = top(s.at()), r = 10 * d;
+            if (px < -r || py < -r || px > w + r || py > h + r) continue;
+            RectF sign = new RectF(px - r, py - r, px + r, py + r);
+            boolean free = true;
+            for (RectF o : taken) free &= !RectF.intersects(o, sign);
+            if (!free || drawn++ > 120) continue;
+            taken.add(sign);
+            sign(c, kind, px, py, r);
+            if (zoom < 13.5) continue;
+            paint.setTextSize(11 * d);
+            float half = paint.measureText(s.name) / 2;
+            RectF words = new RectF(px - half, py + r, px + half, py + r + 14 * d);
+            for (RectF o : taken) free &= o == sign || !RectF.intersects(o, words);
+            if (!free) continue;
+            taken.add(words);
+            name(c, s.name, px, py + r + 11 * d);
+        }
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void sign(Canvas c, int kind, float x, float y, float r) {
+        int[] colours = {0xFF7A4B2A, 0xFF5A6470, 0xFFB3261E, 0xFF1F6FD0};
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(FireView.CREAM);
+        c.drawCircle(x, y, r, paint);
+        paint.setColor(colours[kind]);
+        Path s = new Path();
+        if (kind == Spot.PEAK) {
+            s.moveTo(x - r * .68f, y + r * .45f);
+            s.lineTo(x, y - r * .62f);
+            s.lineTo(x + r * .68f, y + r * .45f);
+        } else if (kind == Spot.HUT) {
+            s.moveTo(x - r * .68f, y - r * .02f);
+            s.lineTo(x, y - r * .66f);
+            s.lineTo(x + r * .68f, y - r * .02f);
+            c.drawRect(x - r * .44f, y - r * .04f, x + r * .44f, y + r * .5f, paint);
+        } else if (kind == Spot.WATER) {
+            s.moveTo(x, y - r * .72f);
+            s.cubicTo(x + r * .3f, y - r * .2f, x + r * .5f, y, x + r * .5f, y + r * .2f);
+            s.cubicTo(x + r * .5f, y + r * .8f, x - r * .5f, y + r * .8f, x - r * .5f, y + r * .2f);
+            s.cubicTo(x - r * .5f, y, x - r * .3f, y - r * .2f, x, y - r * .72f);
+        } else { // a pass: the low place between two high ones
+            s.moveTo(x - r * .7f, y - r * .4f);
+            s.quadTo(x, y + r * .5f, x + r * .7f, y - r * .4f);
+            s.lineTo(x + r * .7f, y + r * .3f);
+            s.lineTo(x - r * .7f, y + r * .3f);
+        }
+        s.close();
+        c.drawPath(s, paint);
+    }
+
+    private void name(Canvas c, String s, float x, float low) {
+        paint.setTextSize(11 * d);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(3 * d);
+        paint.setColor(FireView.CREAM);
+        c.drawText(s, x, low, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFF2B2230);
+        c.drawText(s, x, low, paint);
+        paint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    /** An arrow, and what we have in front of us. */
+    private void us(Canvas c) {
+        float px = left(here), py = top(here), far = 110 * d;
+        paint.setStyle(Paint.Style.FILL);
+        if (Float.isNaN(look)) {
+            dot(c, here, 0xFF1F6FD0, 9);
+            return;
+        }
+        paint.setColor(0xFF000000);
+        paint.setShader(new android.graphics.RadialGradient(px, py, far, 0x881F6FD0, 0x001F6FD0, android.graphics.Shader.TileMode.CLAMP));
+        c.drawArc(px - far, py - far, px + far, py + far, look - 90 - 30, 60, true, paint);
+        paint.setShader(null);
+        c.save();
+        c.rotate(look, px, py);
+        for (int k = 0; k < 2; k++) {
+            float r = (k == 0 ? 17 : 13) * d;
+            paint.setColor(k == 0 ? FireView.CREAM : 0xFF1F6FD0);
+            Path s = new Path();
+            s.moveTo(px, py - r);
+            s.lineTo(px + r * .75f, py + r * .8f);
+            s.lineTo(px, py + r * .4f);
+            s.lineTo(px - r * .75f, py + r * .8f);
+            s.close();
+            c.drawPath(s, paint);
+        }
+        c.restore();
     }
 
     private void dot(Canvas c, int[] p, int colour, float size) {

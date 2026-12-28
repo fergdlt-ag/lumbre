@@ -53,6 +53,33 @@ final class Outings extends Part {
         }
     }
 
+    /** Somebody else who is out there now, and where they were last. */
+    static final class Mate {
+        int person, animal;
+        int[] at;
+        long seen;
+    }
+
+    /** The others who let us see where they are. In a group everybody sets off for themselves, and then all see each other. */
+    List<Mate> mates(int except) {
+        synchronized (h) {
+            Map<Integer, Mate> out = new java.util.TreeMap<>();
+            for (Item i : outings()) {
+                Route r = route(i);
+                Tribe.Person p = h.tribe.get(i.author);
+                if (i.author == h.me || i.author == except || p == null || p.gone || r.points.isEmpty()) continue;
+                Mate m = new Mate();
+                m.person = i.author;
+                m.animal = p.animal;
+                m.at = r.points.lastEntry().getValue();
+                m.seen = r.seen();
+                Mate o = out.get(m.person);
+                if (o == null || o.seen < m.seen) out.put(m.person, m);
+            }
+            return new ArrayList<>(out.values());
+        }
+    }
+
     /** Our own outing, while it lasts. */
     Item outing() {
         synchronized (h) {

@@ -134,7 +134,8 @@ public final class MainActivity extends Activity {
         int at = a.indexOf('@');
         pendingCamp = at < 0 ? -1 : Integer.parseInt(a.substring(at + 1));
         if (at >= 0) a = a.substring(0, at);
-        if (a.equals("things")) {
+        if (a.equals("outing")) getWindow().getDecorView().post(outings::outing);
+        else if (a.equals("things")) {
             pendingThings = true;
             refresh();
         } else if (a.equals("open")) refresh();
@@ -164,6 +165,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        outings.resume();
         Radio.screen = true;
         Radio.watcher = this::refresh;
         if (Vault.any(this)) {
@@ -175,6 +177,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        outings.pause();
         keys.forget();
         byKeys = false;
         Radio.screen = false;

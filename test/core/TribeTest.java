@@ -304,6 +304,20 @@ final class TribeTest {
         Plan plan = ben.h.outings.walk(seen).plan;
         check(plan != null && plan.steep() && plan.high[plan.top()] == 2400 && ben.h.outings.climbing(seen.circle()) == seen, "and the mountain itself");
 
+        // Ben sets off too: from then on they see each other.
+        Item his = ben.h.outings.go("behind her", now + 3_600_000L, to(clara));
+        check(clara.h.outings.mates(clara.number()).isEmpty(), "nobody is on the map before they have been somewhere");
+        ben.h.outings.here(now, 40.84, -3.95);
+        pass(300_000);
+        java.util.List<Outings.Mate> mates = clara.h.outings.mates(clara.number());
+        check(mates.size() == 1 && mates.get(0).person == ben.number() && mates.get(0).at[0] == 40_840_000 && ana.h.outings.mates(ana.number()).isEmpty(), "she sees him on her map, and Ana does not");
+        check(ben.h.outings.mates(ben.number()).size() == 1 && ben.h.outings.mates(clara.number()).isEmpty(), "and he sees her");
+        ben.h.outings.back(his, his.due, true);
+        pass(300_000);
+        check(clara.h.outings.mates(clara.number()).isEmpty(), "until he is back");
+        ben.h.delete(his);
+        pass(300_000);
+
         // Up there is no coverage.
         clara.on = false;
         for (int n = 20; n < 60; n++) {
