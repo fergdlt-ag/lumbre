@@ -171,6 +171,15 @@
         <item>Se puede llegar por Bluetooth</item>
         <item>Se puede llegar por la misma Wi-Fi</item>
         <item>Se puede llegar por internet</item>
+        <item>Con hambre: lleváis sin hablar más de lo habitual</item>
+        <item>Con mucha hambre: decíos algo</item>
+    </string-array>
+    <string name="grow">Los animales crecen</string>
+    <string name="grow_help">Cada animal come lo que os decís los dos: la voz es lo que más alimenta. Empieza pequeño y crece los días en que habláis los dos. No muere ni encoge por tener hambre. Solo lo veis vosotros dos, y dice que habláis, no que alguien sea de fiar.</string>
+    <string-array name="sizes">
+        <item>animal pequeño</item>
+        <item>animal mediano</item>
+        <item>animal grande</item>
     </string-array>
     <string name="navigate_back">Volver</string>
     <string name="unread_badge">Mensajes sin leer: %1$d</string>

@@ -23,6 +23,7 @@ final class Story {
     private final Set<Item> partial = new HashSet<>(); // photos and videos that are not here yet
     final Set<Item> markers = new HashSet<>();
     private final Set<Item> news = new HashSet<>(); // not looked at yet
+    int changes;                                    // one more each time that something is different
 
     Story(Disk disk) {
         this.disk = disk;
@@ -75,6 +76,7 @@ final class Story {
     }
 
     void touch(Item i) {
+        changes++;
         dirty.add(i.time / MONTH);
         if (!i.fresh) news.remove(i);
         if (i.whole) partial.remove(i);
@@ -117,6 +119,10 @@ final class Story {
 
     Item byVoice(byte[] voice) {
         return byVoice.get(Voices.name(voice));
+    }
+
+    Collection<Item> all() {
+        return all.values();
     }
 
     Collection<Item> since(long time) {

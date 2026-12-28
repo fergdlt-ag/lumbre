@@ -22,10 +22,12 @@ final class FireView extends View {
         int animal;
         final int[] signs = new int[Symbol.ALL]; // 0 is not shown; the first two are numbers
         String says = "";                        // the same for whoever cannot see them
+        int size = Bond.MEDIUM;                  // how much their animal has grown
         boolean awake, speaking, chosen, unproven;
     }
 
     static final int CREAM = 0xFFFFF1D6;
+    private static final float[] GROWN = {.78f, 1, 1.2f};
 
     final List<Seat> seats = new ArrayList<>();
     String title = "", detail = "";
@@ -143,12 +145,12 @@ final class FireView extends View {
     private void seats(Canvas c, float x, float y, float u, float t) {
         int n = seats.size();
         if (n == 0) return;
-        float r = size(n) * u;
+        float all = size(n) * u;
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        text.setTextSize(Math.max(r * .52f, 11 * getResources().getDisplayMetrics().density));
+        text.setTextSize(Math.max(all * .52f, 11 * getResources().getDisplayMetrics().density));
         for (int i = 0; i < n; i++) {
             Seat s = seats.get(i);
-            float sx = seatX(i, n), sy = seatY(i, n);
+            float sx = seatX(i, n), sy = seatY(i, n), r = all * GROWN[s.size];
             if (s.speaking) {
                 sy -= Math.abs((float) Math.sin(t * 7)) * r * .16f;
                 p.setColor(0x40FFE08A);
@@ -172,10 +174,10 @@ final class FireView extends View {
                 p.setStyle(Paint.Style.FILL);
             }
             text.setColor(s.awake ? CREAM : 0xB3FFF1D6);
-            c.drawText(cut(s.name, u * (n > 6 ? .19f : .27f)), sx, sy + r * (s.unproven ? 1.24f : 1.02f) + text.getTextSize(), text);
+            c.drawText(cut(s.name, u * (n > 6 ? .19f : .27f)), sx, sy + Math.max(r, all) * (s.unproven ? 1.24f : 1.02f) + text.getTextSize(), text);
         }
         float size = text.getTextSize();
-        for (int i = 0; i < n; i++) signs(c, seats.get(i), seatX(i, n), seatY(i, n) - r * 1.5f, r, n);
+        for (int i = 0; i < n; i++) signs(c, seats.get(i), seatX(i, n), seatY(i, n) - all * 1.5f * Math.max(1, GROWN[seats.get(i).size]), all, n);
         text.setTextSize(size);
     }
 
