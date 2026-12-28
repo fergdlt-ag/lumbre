@@ -9,7 +9,7 @@ adb uninstall $P > /dev/null 2>&1 || true; adb uninstall app.lumbre > /dev/null 
 # Google makes what people get out of the bundle. So do we, with Google's own tool, which also complains if the bundle is wrong
 T=build/bundletool.jar; V=1.18.1
 curl -sSfL --retry 3 -o $T "https://github.com/google/bundletool/releases/download/$V/bundletool-all-$V.jar"
-sha256sum $T
+echo "675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c822595c  $T" | sha256sum --quiet -c # the tool only looks: nothing of it goes into Lumbre
 java -jar $T validate --bundle Lumbre-play.aab > build/bundle.txt || { cat build/bundle.txt; exit 1; }
 java -jar $T build-apks --mode=universal --bundle Lumbre-play.aab --output build/play.apks --ks lumbre.jks --ks-pass file:lumbre.pass --ks-key-alias lumbre
 unzip -qo build/play.apks universal.apk -d build
