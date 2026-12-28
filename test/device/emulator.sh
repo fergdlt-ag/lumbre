@@ -33,6 +33,7 @@ until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 
 done
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
 adb shell settings put secure show_ime_with_hard_keyboard 0
+adb shell settings put global hide_error_dialogs 1 # the launcher of a slow machine must not cover Lumbre. If Lumbre itself fails, its tests stop
 adb shell input keyevent 82
 sleep 10
 echo "Android $(adb shell getprop ro.build.version.release) is ready after $(($(date +%s) - started)) s"
