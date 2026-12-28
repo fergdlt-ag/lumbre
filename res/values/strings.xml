@@ -80,6 +80,7 @@
     <string name="ch_air">Someone is speaking</string>
     <string name="up_now">Update to 1.%1$d</string>
     <string name="up_wait">One moment…</string>
+    <string name="up_failed">It could not be done. Nothing has changed</string>
     <string name="guard">Update the tribe</string>
     <string name="guard_close">Close</string>
     <string name="hello">Your people, within reach</string>

@@ -527,7 +527,7 @@ public final class MainActivity extends Activity {
     /** A small picture says it faster than words. */
     private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
-            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.move, "🚚",
+            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.channel, "ℹ\uFE0F", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
             R.string.later, "⏰", R.string.add_tribe, "🔥", R.string.this_tribe, "⛺", R.string.plugins, "🔌", R.string.thing_name, "✏\uFE0F", R.string.thing_now, "🔄", R.string.ears_when, "👂", R.string.pin, "📌", R.string.unpin, "📌", R.string.tribe_name, "✏\uFE0F",
             R.string.join, "🔳", R.string.light, "🔥", R.string.light_passing, "🎒"};
@@ -676,7 +676,7 @@ public final class MainActivity extends Activity {
             note.setOnClickListener(apart ? v -> meet(h, alone) : cut && r.blocked() ? v -> reach(r.mode() == Reach.ASK ? ONCE : r.mode()) : null);
             if (h.doubts().isEmpty()) {
                 asked.clear(); // a later phone change needs its own question
-                if (!guards(h)) updates(h);
+                if (!guards(h)) updates.ask(h);
             } else ask(h);
         }
         if (h != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer();
@@ -735,7 +735,7 @@ public final class MainActivity extends Activity {
         }
         fire.talking = r != null && r.recording;
         fire.listening = r != null && r.listening && r.here.audible();
-        more.show(pending() != null, getString(R.string.more));
+        more.show(updates.ready(), getString(R.string.more));
         int lost = h == null ? 0 : h.missing();
         warning.setVisibility(lost > 0 ? View.VISIBLE : View.GONE);
         warning.setText("\u26a0  " + getString(R.string.missing, lost));
@@ -1207,6 +1207,28 @@ public final class MainActivity extends Activity {
 
     void tell(int text) {
         new AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    interface Slow {
+        Runnable run() throws java.io.IOException;
+    }
+
+    /** Does something slow away from the screen, then shows the outcome if we are still here. */
+    void away(Slow job) {
+        toast(R.string.up_wait);
+        new Thread(() -> {
+            Runnable then;
+            try {
+                then = job.run();
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("lumbre", "away", e);
+                then = () -> toast(R.string.up_failed);
+            }
+            Runnable last = then;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed() && last != null) last.run();
+            });
+        }, "away").start();
     }
 
     private static final int ONCE = -1, MEET = -2;

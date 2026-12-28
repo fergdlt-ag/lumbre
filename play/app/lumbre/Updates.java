@@ -17,6 +17,10 @@ final class Updates {
         return what.equals("review") || what.equals("update");
     }
 
+    boolean ready() {
+        return false;
+    }
+
     void menu(Hearth h, Map<String, Runnable> items) { }
 
     boolean ask(Hearth h) {

@@ -79,6 +79,7 @@
     <string name="ch_air">Alguien habla</string>
     <string name="up_now">Actualizar a la 1.%1$d</string>
     <string name="up_wait">Un momento…</string>
+    <string name="up_failed">No se ha podido hacer. No ha cambiado nada</string>
     <string name="guard">Actualizar la tribu</string>
     <string name="guard_close">Cerrar</string>
     <string name="hello">Los tuyos, a tu alcance</string>

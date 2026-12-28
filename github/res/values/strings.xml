@@ -22,7 +22,6 @@
     <string name="up_again">Try again</string>
     <string name="up_allow">Allow Lumbre to install its own updates, then come back</string>
     <string name="up_browser">With the browser</string>
-    <string name="up_failed">It could not be done. Nothing has changed</string>
     <string name="up_news">There is a new version. Tap to update</string>
     <string name="up_not">1.%1$d was not installed</string>
     <string name="up_not_help">You still have 1.%1$d, and nothing is lost. If Android asks whether to update Lumbre, say yes.</string>

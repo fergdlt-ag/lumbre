@@ -42,6 +42,11 @@ final class Updates {
         return true;
     }
 
+    /** Is there one that we can have? */
+    boolean ready() {
+        return pending() != null;
+    }
+
     void menu(Hearth h, Map<String, Runnable> items) {
         Approval ready = pending();
         if (ready != null) items.put(a.getString(R.string.up_now, ready.version), () -> update(ready));
@@ -122,28 +127,6 @@ final class Updates {
         return best != null && best.version > Vault.version(a) ? best : null;
     }
 
-    private interface Slow {
-        Runnable run() throws java.io.IOException;
-    }
-
-    /** Does something slow away from the screen, then shows the outcome if we are still here. */
-    private void away(Slow job) {
-        a.toast(R.string.up_wait);
-        new Thread(() -> {
-            Runnable then;
-            try {
-                then = job.run();
-            } catch (java.io.IOException | RuntimeException e) {
-                android.util.Log.w("lumbre", "update", e);
-                then = () -> a.toast(R.string.up_failed);
-            }
-            Runnable last = then;
-            a.runOnUiThread(() -> {
-                if (!a.isFinishing() && !a.isDestroyed() && last != null) last.run();
-            });
-        }, "update").start();
-    }
-
     private boolean mayInstall(int version) {
         if (a.getPackageManager().canRequestPackageInstalls()) return true;
         a.prefs.edit().putBoolean("resume", true).putInt("resume.version", version).commit(); // Android closes Lumbre when this is allowed: see ask
@@ -154,7 +137,7 @@ final class Updates {
 
     /** A member's update: the exact file an admin approved, or nothing. */
     private void update(Approval next) {
-        if (mayInstall(next.version)) away(() -> {
+        if (mayInstall(next.version)) a.away(() -> {
             byte[] apk = Update.download(next.version);
             if (!Update.hash(apk).equals(next.hash)) return () -> a.tell(R.string.up_wrong);
             a.prefs.edit().putInt("trying", next.version).remove("why").commit();
@@ -165,7 +148,7 @@ final class Updates {
 
     /** The admin's desk: what changed, try it here first, then approve it for the family. */
     private void review() {
-        away(() -> {
+        a.away(() -> {
             Update u = Update.look();
             Approval mine = Update.installed(a);
             return () -> review(u, mine);
@@ -203,7 +186,7 @@ final class Updates {
             review(u, mine);
         });
         else if (u.latest > mine.version) d.setPositiveButton(R.string.guard_try, (x, y) -> tryFirst(u.latest));
-        else if (!approved && u.latest == mine.version) d.setPositiveButton(R.string.guard_approve, (x, y) -> away(() -> {
+        else if (!approved && u.latest == mine.version) d.setPositiveButton(R.string.guard_approve, (x, y) -> a.away(() -> {
             boolean same = Update.hash(Update.download(mine.version)).equals(mine.hash);
             return () -> {
                 if (!same) a.tell(R.string.up_wrong);
@@ -220,12 +203,12 @@ final class Updates {
 
     /** The admin compares the code with the one given outside GitHub, before anything is installed. */
     private void tryFirst(int version) {
-        if (mayInstall(version)) away(() -> {
+        if (mayInstall(version)) a.away(() -> {
             byte[] apk = Update.download(version);
             String code = Approval.code(Update.hash(apk));
             return () -> new AlertDialog.Builder(a).setTitle(code).setMessage(R.string.guard_code)
                     .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.guard_try, (x, y) -> away(() -> {
+                    .setPositiveButton(R.string.guard_try, (x, y) -> a.away(() -> {
                         a.prefs.edit().putInt("trying", version).remove("why").commit(); // then it asks about the others by itself
                         Update.install(a, apk);
                         return null;
