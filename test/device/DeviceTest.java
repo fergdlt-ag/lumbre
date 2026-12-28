@@ -613,6 +613,7 @@ public final class DeviceTest extends Instrumentation {
             check(talked == Bond.FED && sign(luna, Symbol.HUNGRY) == 0, "and is not hungry");
             click(R.string.more);
             click(R.string.signs);
+            shot("signs");
             click(R.string.grow);
             click(android.R.string.ok);
             until("switched off, all are the same", () -> seat(luna).size == Bond.MEDIUM);
@@ -1862,6 +1863,15 @@ public final class DeviceTest extends Instrumentation {
         });
         luna.h.outings.back(his, his.due, true);
         back();
+    }
+
+    private void shot(String name) {
+        Bitmap b = ui.takeScreenshot();
+        b = Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), 420, 420 * b.getHeight() / b.getWidth(), true);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 70, o);
+        String s = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+        for (int i = 0; i < s.length(); i += 900) say("SHOT " + name + " " + s.substring(i, Math.min(s.length(), i + 900)));
     }
 
     private FireView.Seat seat(Pal p) throws Exception {
