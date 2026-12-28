@@ -55,7 +55,7 @@ phase join
 fi
 
 cat $O/*.txt | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sed -n 's/^ok \([a-z-]*\).*/\1/p' | sort > $O/passed
-sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | grep -v '^scanner$' | sort > $O/all # that one is for scan.sh
+sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | grep -vE '^(scanner|install-.*)$' | sort > $O/all # those are for scan.sh and upgrade.sh
 printf '%s\n' $LIFE | sort > $O/life
 case $PART in # a new feature belongs to "use" until somebody says otherwise, so none can be forgotten
     use) comm -23 $O/all $O/life > $O/wanted;;
