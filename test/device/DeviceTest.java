@@ -607,13 +607,13 @@ public final class DeviceTest extends Instrumentation {
                 }
             }
             check(h.bond(luna.h.me).size == Bond.LARGE, "it has grown");
-            runOnMainSync(() -> ((MainActivity) screen).refresh());
+            runOnMainSync(() -> Radio.watcher.run());
             until("and is drawn so", () -> seat(luna).size == Bond.LARGE && seat(ben).size == Bond.SMALL);
             java.lang.reflect.Field bs = Hearth.class.getDeclaredField("bonds");
             bs.setAccessible(true);
             runOnMainSync(() -> { try {
                 synchronized (h) { Bond x = new Bond(); x.hunger = Bond.STARVING; ((java.util.Map<Integer, Bond>) bs.get(h)).put(ben.h.me, x); }
-                ((MainActivity) screen).refresh(); } catch (Exception e) { throw new AssertionError(e); } });
+                Radio.watcher.run(); } catch (Exception e) { throw new AssertionError(e); } });
             SystemClock.sleep(700);
             shot("fire");
             click(R.string.more);
