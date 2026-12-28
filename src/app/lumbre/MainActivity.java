@@ -875,16 +875,40 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> then.run()).show();
     }
 
+    /** Android has not put the new version in place. It often says nothing, so we do. */
+    private void notInstalled(Hearth h, int version) {
+        String why = prefs.getString("why", "");
+        prefs.edit().remove("trying").remove("why").apply();
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(getString(R.string.up_not, version)).setMessage(getString(R.string.up_not_help, Update.version(this))
+                + ("samsung".equalsIgnoreCase(Build.MANUFACTURER) ? "\n\n" + getString(R.string.up_samsung) : "") + (why.isEmpty() || why.equals("null") ? "" : "\n\n" + why))
+                .setNegativeButton(R.string.later, null).setPositiveButton(R.string.up_again, (x, y) -> {
+                    Approval next = pending();
+                    if (next != null) update(next);
+                    else if (h.admin()) tryFirst(version);
+                });
+        if (h.admin()) d.setNeutralButton(R.string.up_browser, (x, y) -> // Android compares the signature there too
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Update.REPO + "/releases/download/v1." + version + "/Lumbre.apk"))));
+        d.show();
+    }
+
     /** What is waiting about a new version. True if it has the screen now. */
     private boolean updates(Hearth h) {
         if (prefs.getBoolean("resume", false) && getPackageManager().canRequestPackageInstalls()) { // back from Android's settings
             prefs.edit().remove("resume").apply();
             Approval next = pending();
+            int version = prefs.getInt("resume.version", 0);
             if (next != null) update(next);
+            else if (h.admin() && version > Update.version(this)) tryFirst(version); // where we were
             else if (h.admin()) review();
             return true;
         }
-        if (h.admin() && prefs.getInt("trying", 0) == Update.version(this)) { // it has just been installed, and it works
+        int trying = prefs.getInt("trying", 0);
+        if (trying > Update.version(this) && !Update.asking) {
+            notInstalled(h, trying);
+            return true;
+        }
+        if (!h.admin() && trying == Update.version(this)) prefs.edit().remove("trying").apply();
+        if (h.admin() && trying == Update.version(this)) { // it has just been installed, and it works
             prefs.edit().remove("trying").apply();
             review();
             return true;
@@ -1229,9 +1253,9 @@ public final class MainActivity extends Activity {
         }, "update").start();
     }
 
-    private boolean mayInstall() {
+    private boolean mayInstall(int version) {
         if (getPackageManager().canRequestPackageInstalls()) return true;
-        prefs.edit().putBoolean("resume", true).commit(); // Android closes Lumbre when this is allowed: see ask
+        prefs.edit().putBoolean("resume", true).putInt("resume.version", version).commit(); // Android closes Lumbre when this is allowed: see ask
         toast(R.string.up_allow);
         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
         return false;
@@ -1239,9 +1263,10 @@ public final class MainActivity extends Activity {
 
     /** A member's update: the exact file an admin approved, or nothing. */
     private void update(Approval a) {
-        if (mayInstall()) away(() -> {
+        if (mayInstall(a.version)) away(() -> {
             byte[] apk = Update.download(a.version);
             if (!Update.hash(apk).equals(a.hash)) return () -> tell(R.string.up_wrong);
+            prefs.edit().putInt("trying", a.version).remove("why").commit();
             Update.install(this, apk);
             return null;
         });
@@ -1261,7 +1286,7 @@ public final class MainActivity extends Activity {
     }
 
     private void review(Update u, Approval mine) {
-        String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id;
+        String trusted = prefs.getString("trusted", ""), newest = u.changes.isEmpty() ? "" : u.changes.get(0).id, published = u.knows(u.commit) ? u.commit : newest;
         StringBuilder s = new StringBuilder(getString(R.string.guard_here, mine.version, Approval.code(mine.hash)));
         if (u.latest > mine.version) s.append('\n').append(getString(R.string.guard_latest, u.latest));
         if (Radio.on != null) for (Tribe.Person p : Radio.on.hearth.others()) {
@@ -1271,13 +1296,18 @@ public final class MainActivity extends Activity {
         s.append("\n\n");
         boolean strange = !trusted.isEmpty() && !u.knows(trusted), any = false;
         if (strange) s.append(getString(R.string.guard_gap)).append("\n\n");
+        boolean out = !u.knows(u.commit); // GitHub tells first what is written and not published yet
+        StringBuilder soon = new StringBuilder();
         for (Update.Change c : u.changes) {
             if (c.id.equals(trusted)) break;
-            any = true;
+            out |= c.id.equals(u.commit);
+            any |= out;
             strange |= c.strange;
-            s.append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
+            (out ? s : soon).append(c.strange ? "\u26a0 " : "\u2022 ").append(c.who).append(": ").append(c.what).append('\n');
         }
-        s.append(getString(any ? R.string.guard_ask : R.string.guard_none));
+        if (any) s.append(getString(R.string.guard_ask));
+        else if (soon.length() == 0) s.append(getString(R.string.guard_none));
+        if (soon.length() > 0) s.append(any ? "\n\n" : "").append(getString(R.string.guard_soon)).append("\n\n").append(soon);
         boolean approved = Radio.on != null && mine.same(Radio.on.hearth.approved());
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(strange ? R.string.guard_strange : R.string.guard)
                 .setMessage(s).setNegativeButton(R.string.guard_close, null);
@@ -1291,24 +1321,25 @@ public final class MainActivity extends Activity {
             return () -> {
                 if (!same) tell(R.string.up_wrong);
                 else if (Radio.on != null) {
-                    prefs.edit().putString("trusted", newest).apply();
+                    prefs.edit().putString("trusted", published).apply(); // what comes later is to be looked at later
                     for (Camp c : Radio.on.camps) if (c.hearth.admin()) c.hearth.approve(mine);
                     toast(R.string.guard_done);
                 }
             };
         }));
+        else if (soon.length() > 0) d.setPositiveButton(R.string.guard_github, (x, y) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + Update.REPO + "/actions/workflows/build.yml"))));
         d.show();
     }
 
     /** The admin compares the code with the one given outside GitHub, before anything is installed. */
     private void tryFirst(int version) {
-        if (mayInstall()) away(() -> {
+        if (mayInstall(version)) away(() -> {
             byte[] apk = Update.download(version);
             String code = Approval.code(Update.hash(apk));
             return () -> new AlertDialog.Builder(this).setTitle(code).setMessage(R.string.guard_code)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.guard_try, (x, y) -> away(() -> {
-                        prefs.edit().putInt("trying", version).commit(); // then it asks about the others by itself
+                        prefs.edit().putInt("trying", version).remove("why").commit(); // then it asks about the others by itself
                         Update.install(this, apk);
                         return null;
                     })).show();

@@ -94,7 +94,7 @@
     <string name="guard_latest">En GitHub: 1.%1$d</string>
     <string name="guard_close">Cerrar</string>
     <string name="guard_ours">Es nuestro</string>
-    <string name="guard_try">Primero en este móvil</string>
+    <string name="guard_try">Instalarla aquí primero</string>
     <string name="guard_approve">Enviar a la tribu</string>
     <string name="guard_done">Hecho. Cada móvil se la ofrecerá a su dueño</string>
     <string name="guard_code">Este es el código de la versión nueva. Si te dieron uno fuera de GitHub, compáralos, y cancela si no coinciden. Tu móvil la prueba primero. Cuando vuelvas a abrir Lumbre, podrás enviarla a la tribu.</string>
@@ -415,4 +415,11 @@
     <string name="notices_off">Android no deja que Lumbre muestre avisos, así que no te enteras cuando te escriben. ¿Permitirlos?</string>
     <string name="keys_listen">Para hablar con las teclas, ponte antes a escuchar: toca la oreja.</string>
     <string name="keys_help">Mientras escuchas, mantén pulsadas las dos teclas de volumen para hablar.</string>
+    <string name="guard_soon">Escrito, pero sin publicar todavía. No hay nada que instalar: falta que quien lleva el proyecto lo apruebe en GitHub.</string>
+    <string name="guard_github">Abrir GitHub</string>
+    <string name="up_not">La 1.%1$d no se ha instalado</string>
+    <string name="up_not_help">Sigues con la 1.%1$d y no se ha perdido nada. Si Android pregunta si quieres actualizar Lumbre, di que sí.</string>
+    <string name="up_samsung">En un Samsung puede estar parándolo el Bloqueador automático. Está en Ajustes, en Seguridad y privacidad: apágalo un momento y vuelve a encenderlo después.</string>
+    <string name="up_again">Probar otra vez</string>
+    <string name="up_browser">Con el navegador</string>
 </resources>

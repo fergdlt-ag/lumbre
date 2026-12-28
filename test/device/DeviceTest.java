@@ -73,6 +73,9 @@ public final class DeviceTest extends Instrumentation {
             else if (phase.equals("seed")) seed();
             else if (phase.equals("off")) off();
             else if (phase.equals("again")) again();
+            else if (phase.equals("allow")) allow();
+            else if (phase.equals("install")) install();
+            else if (phase.equals("installed")) installed();
             else if (phase.equals("scan")) scan();
             else join();
         } catch (Throwable e) {
@@ -808,6 +811,37 @@ public final class DeviceTest extends Instrumentation {
             radio().hearth.appoint(luna.h.me, false);
             until("and all is as before", () -> !luna.h.admin() && radio().hearth.approved().version == here);
         });
+        test("update-states", () -> {
+            byte[] apk = Files.readAllBytes(new File(app.getApplicationInfo().sourceDir).toPath());
+            int here = Update.version(app);
+            String[] change = new String[3];
+            for (int n = 0; n < 3; n++) change[n] = "{\"sha\":\"c" + n + "\",\"author\":{\"login\":\"claude\"},\"commit\":{\"author\":{\"name\":\"x\"},\"message\":\"change number " + n + "\",\"verification\":{\"verified\":true}}}";
+            int[] latest = {here};
+            Update.web = url -> url.contains("/commits") ? ("[" + change[2] + "," + change[1] + "," + change[0] + "]").getBytes("UTF-8")
+                    : url.contains("/releases?") ? ("[{\"tag_name\":\"v1." + latest[0] + "\",\"target_commitish\":\"c" + (latest[0] - here) + "\"}]").getBytes("UTF-8") : apk;
+            Vault.prefs(app).edit().putString("trusted", "c0").commit();
+            check(radio().hearth.approved().version == here, "this version has been approved before");
+            home();
+            click(R.string.more);
+            click(R.string.guard);
+            until("written and not published: it says so", () -> find(root(), app.getString(R.string.guard_soon), 1) != null && find(root(), "change number 2", 1) != null);
+            check(find(app.getString(R.string.guard_github)) != null && find(root(), app.getString(R.string.guard_ask), 1) == null, "and where to go, instead of nothing to tap");
+            click(R.string.guard_close);
+            latest[0] = here + 1;
+            click(R.string.more);
+            click(R.string.guard);
+            until("published: there is a button to try it", () -> find(app.getString(R.string.guard_try)) != null);
+            check(find(root(), "change number 1", 1) != null && find(root(), app.getString(R.string.guard_soon), 1) != null, "with what is in it, and what is still to come");
+            click(R.string.guard_try);
+            until("and it goes on to the installing", () -> find(app.getString(R.string.guard_close)) == null);
+            Thread.sleep(3000);
+            say("   after the button: " + words(root(), new StringBuilder()));
+            if (find(app.getString(android.R.string.cancel)) != null) click(android.R.string.cancel);
+            Vault.prefs(app).edit().remove("resume").commit(); // Android may have asked whether we may install
+            open();
+            Vault.prefs(app).edit().putString("trusted", "c2").commit();
+            latest[0] = here;
+        });
         test("late", () -> {
             Item trip = ben.h.outings.go("la sierra", System.currentTimeMillis() + 60_000, Hearth.nobody());
             until("we know that Ben is out", () -> mine(trip.id) != null);
@@ -1243,6 +1277,84 @@ public final class DeviceTest extends Instrumentation {
         click(R.string.more);
         click(R.string.stop);
         until("it is off", () -> radio() == null);
+    }
+
+    /** GitHub has a version after this one: a real file, built by upgrade.sh. */
+    private void newer() throws Exception {
+        byte[] apk;
+        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("cat /data/local/tmp/next.apk"))) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[65536];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            apk = out.toByteArray();
+        }
+        check(apk.length > 100_000, "there is a next version");
+        String change = "{\"sha\":\"next\",\"author\":{\"login\":\"claude\"},\"commit\":{\"author\":{\"name\":\"x\"},\"message\":\"something new\",\"verification\":{\"verified\":true}}}";
+        Update.web = url -> url.contains("/commits") ? ("[" + change + "]").getBytes("UTF-8")
+                : url.contains("/releases?") ? "[{\"tag_name\":\"v1.2\",\"target_commitish\":\"next\"}]".getBytes("UTF-8") : apk;
+        Vault.prefs(app).edit().putLong("asked.sleep", System.currentTimeMillis()).commit();
+    }
+
+    /** In Android's own windows: whatever says one of these, or what it is in. */
+    private boolean tap(String... words) {
+        for (String w : words) for (AccessibilityNodeInfo n = find(root(), w, 0); n != null; n = n.getParent()) if (n.isClickable()) return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        return false;
+    }
+
+    private boolean ours() {
+        return root() != null && "app.lumbre".contentEquals(root().getPackageName());
+    }
+
+    /** The first time Android has to allow it. From version 11 on, it closes Lumbre at that moment: nothing after it is sure to run. */
+    private void allow() throws Exception {
+        test("install-allow", () -> {
+            newer();
+            Vault.prefs(app).edit().putString("trusted", "before").commit();
+            open();
+            until("it is in the family", () -> radio() != null && radio().hearth.me != 0);
+            check(!app.getPackageManager().canRequestPackageInstalls(), "not allowed yet");
+            home();
+            click(R.string.more);
+            click(R.string.guard);
+            until("there is a next version", () -> find(app.getString(R.string.guard_ours)) != null || find(app.getString(R.string.guard_try)) != null);
+            if (find(app.getString(R.string.guard_ours)) != null) click(R.string.guard_ours); // the list does not reach back to what we trusted
+            click(R.string.guard_try);
+            until("Android's settings", 30, () -> root() != null && !ours());
+            say("   settings: " + words(root(), new StringBuilder()));
+            until("allowed", 30, () -> tap("Allow from this source") || app.getPackageManager().canRequestPackageInstalls());
+            Thread.sleep(3000);
+        });
+    }
+
+    /** It goes on where it was. No the first time, and it says so; yes the second, and Android closes us. */
+    private void install() throws Exception {
+        test("install-goes-on", () -> {
+            newer();
+            open();
+            until("by itself, to the code", 60, () -> find(app.getString(R.string.guard_code)) != null);
+            click(R.string.guard_try);
+            until("Android asks", 60, () -> root() != null && !ours());
+            say("   Android: " + words(root(), new StringBuilder()));
+            until("no", 20, () -> tap("Cancel"));
+            until("it says that nothing was installed", 30, () -> find(app.getString(R.string.up_not, 2)) != null);
+            click(R.string.up_again);
+            until("the code again", 60, () -> find(app.getString(R.string.guard_code)) != null);
+            click(R.string.guard_try);
+            until("Android asks again", 60, () -> root() != null && !ours());
+            say("   yes: the rest is seen from outside");
+            until("yes", 20, () -> tap("Update", "Install"));
+            Thread.sleep(30_000);
+        });
+    }
+
+    private void installed() throws Exception {
+        test("install-done", () -> {
+            check(Update.version(app) == 2, "the new version runs");
+            newer();
+            open();
+            until("it offers to send it to the tribe", 60, () -> find(app.getString(R.string.guard_approve)) != null);
+            click(R.string.guard_close);
+        });
     }
 
     private void again() throws Exception {

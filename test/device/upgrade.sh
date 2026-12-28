@@ -4,6 +4,8 @@
 set -eu
 cd "$(dirname "$0")/../.."
 adb() { "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
+mv Lumbre.apk this.apk; VERSION=2 sh build.sh > next.log 2>&1 || { cat next.log; exit 1; } # one more, to see this version replace itself
+mv Lumbre.apk next.apk; mv this.apk Lumbre.apk
 LAST=$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY:-fergdlt-ag/lumbre}" 'v1.*' | sed 's/.*refs.tags.//' | grep -v '\^' | sort -V | tail -1)
 D=build/last; rm -rf $D; git init -q $D
 git -C $D fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY:-fergdlt-ag/lumbre}" "refs/tags/$LAST"
@@ -25,5 +27,12 @@ before() {
 # If it does not get that far, that says nothing about this one: we say why, and try once more.
 before || { grep '^FAILED' build/before.txt || true; tail -5 build/before.txt; adb logcat -d -b crash | tail -40; before; }
 adb install -r Lumbre.apk; adb install -r build/device/LumbreTests.apk
-echo "== this version takes over"; run again | tee build/upgrade.txt
+echo "== this version installs the next one, as people do"
+adb push next.apk /data/local/tmp/next.apk; adb shell chmod 644 /data/local/tmp/next.apk
+run allow | tee build/install.txt; run install | tee -a build/install.txt
+now=$(adb shell dumpsys package app.lumbre | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)
+echo "installed: 1.$now"; test "$now" = 2 || { adb logcat -d | grep -i "PackageInstaller\|lumbre" | tail -40; exit 1; }
+run installed | tee -a build/install.txt
+grep -q '^ok install-done' build/install.txt && ! grep -q '^FAILED' build/install.txt
+echo "== and has everything"; run again | tee build/upgrade.txt
 grep -q '^ok survives-update' build/upgrade.txt && ! grep -q '^FAILED' build/upgrade.txt
