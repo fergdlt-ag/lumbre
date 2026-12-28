@@ -69,7 +69,7 @@ public final class DeviceTest extends Instrumentation {
             all.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(all);
             broker = new Broker();
-            if (phase.equals("light")) light();
+            if (phase.equals("light") || phase.equals("day") || phase.equals("roads")) light();
             else if (phase.equals("seed")) seed();
             else if (phase.equals("off")) off();
             else if (phase.equals("again")) again();
@@ -139,8 +139,15 @@ public final class DeviceTest extends Instrumentation {
         Thread.sleep(3000); // written down
     }
 
+    /** In two halves, so that two phones can do it at the same time. */
     private void light() throws Exception {
         begin();
+        if (!phase.equals("roads")) day();
+        if (!phase.equals("day")) roads();
+    }
+
+    /** What a family does with it. */
+    private void day() throws Exception {
         test("family-first", () -> {
             open();
             sees(R.string.everybody);
@@ -328,6 +335,7 @@ public final class DeviceTest extends Instrumentation {
             until("Luna has both", () -> luna.h.tasks.of(0).stream().filter(t -> t.shop() && !t.done()).count() == 2);
             sees("milk  \u00b7  2");
             sees(app.getResources().getStringArray(R.array.sections)[2]);
+            shot("shopping");
             type(R.string.new_product, "3 tomat");
             click("tomatoes");
             sees("tomatoes  \u00b7  3");
@@ -409,6 +417,7 @@ public final class DeviceTest extends Instrumentation {
             sees(app.getString(R.string.paid_sure, "Ben", app.getString(R.string.me), Costs.show(30_00 / people)));
             click(R.string.is_paid);
             sees("\u2713  " + app.getString(R.string.even));
+            shot("costs");
             until("on every phone", () -> luna.h.tasks.accounts(0).get(0).payments.isEmpty() && ben.h.tasks.accounts(0).get(0).payments.isEmpty());
             click(R.string.purse_new);
             sees(R.string.purse_who);
@@ -589,6 +598,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.more);
             click(R.string.signs);
             sees(app.getResources().getStringArray(R.array.signs)[2]);
+            shot("signs");
             click(android.R.string.ok);
         });
         test("animals-grow", () -> {
@@ -609,6 +619,7 @@ public final class DeviceTest extends Instrumentation {
             check(h.bond(luna.h.me).size == Bond.LARGE, "it has grown");
             runOnMainSync(() -> Radio.watcher.run());
             until("and is drawn so", () -> seat(luna).size == Bond.LARGE && seat(ben).size == Bond.SMALL);
+            shot("fire");
             int talked = h.bond(luna.h.me).hunger; // we have said things to Luna in this very test
             check(talked == Bond.FED && sign(luna, Symbol.HUNGRY) == 0, "and is not hungry");
             click(R.string.more);
@@ -1032,6 +1043,10 @@ public final class DeviceTest extends Instrumentation {
             until("all thirty digits", () -> words(root(), new StringBuilder()).replaceAll("\\s+", " ").contains(code.replaceAll("\\s+", " ")));
             click(android.R.string.ok);
         });
+    }
+
+    /** The ways to reach each other, new and lost phones, and several tribes. */
+    private void roads() throws Exception {
         test("server-move", () -> {
             home();
             click(R.string.more);
@@ -1865,8 +1880,24 @@ public final class DeviceTest extends Instrumentation {
                 return find(root(), "Refugio Zabala", 1) != null && find(root(), "Fuente Fría", 1) != null && find(root(), "Peñalara", 1) != null;
             });
         });
+        shot("mountain");
         luna.h.outings.back(his, his.due, true);
         back();
+    }
+
+    /** For whoever wants to see how it looks: test/device/shots.py takes them out of the log. */
+    private void shot(String name) {
+        Bitmap b = ui.takeScreenshot();
+        if (b == null) return;
+        b = Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), 420, 420 * b.getHeight() / b.getWidth(), true);
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 70, o);
+        String s = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+        for (int i = 0; i * 900 < s.length(); i++) {
+            Bundle part = new Bundle();
+            part.putString("stream", "SHOT " + name + " " + i + " " + s.substring(i * 900, Math.min(s.length(), i * 900 + 900)) + "\n");
+            sendStatus(0, part);
+        }
     }
 
     private FireView.Seat seat(Pal p) throws Exception {

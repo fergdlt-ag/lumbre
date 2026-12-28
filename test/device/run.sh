@@ -1,12 +1,14 @@
 #!/bin/sh
 # Runs the functional tests on the phone or emulator that adb sees. Erases any Lumbre that is on it.
-#   ./build.sh && test/device/run.sh [use|life]
-#   use: everything that a person does. life: updates, restarts, leaving and coming back. Nothing: both
+#   ./build.sh && test/device/run.sh [day|roads|life]
+#   day: what a family does with it. roads: other servers, no coverage, new phones, several tribes. life: updates, restarts, leaving and coming back.
+#   Nothing: all of it
 set -eu
 cd "$(dirname "$0")/../.."
 test/device/build.sh .
-O=build/device; PART=${1:-both}; rm -f $O/*.txt
+O=build/device; PART=${1:-all}; rm -f $O/*.txt
 LIFE="wakes-after-update wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
+ROADS="server-move wifi-only no-coverage bluetooth-choice orders-from-other-apps rubbish not-confirmed new-phone remove several-tribes trip"
 adb() { "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
 
 allow() { # what a person would allow when asked. Older phones do not know all of them
@@ -26,8 +28,12 @@ adb uninstall app.lumbre > /dev/null 2>&1 || true
 adb install -r Lumbre.apk
 adb install -r $O/LumbreTests.apk
 allow
-[ $PART = life ] && phase seed || phase light
-if [ $PART != use ]; then
+case $PART in
+    life) phase seed;;
+    all) phase light;;
+    *) phase $PART;;
+esac
+if [ $PART = life ] || [ $PART = all ]; then
 echo "== update"
 adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 3
 adb shell input keyevent HOME; sleep 2
@@ -57,8 +63,11 @@ fi
 cat $O/*.txt | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sed -n 's/^ok \([a-z-]*\).*/\1/p' | sort > $O/passed
 sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | grep -vE '^(scanner|install-.*)$' | sort > $O/all # those are for scan.sh and upgrade.sh
 printf '%s\n' $LIFE | sort > $O/life
-case $PART in # a new feature belongs to "use" until somebody says otherwise, so none can be forgotten
-    use) comm -23 $O/all $O/life > $O/wanted;;
+printf '%s\n' $ROADS | sort > $O/roads
+printf '%s\n' start-family alone-first invite-qr | sort > $O/first # each half begins with them
+case $PART in # a new feature belongs to "day" until somebody says otherwise, so none can be forgotten
+    day) comm -23 $O/all $O/life | comm -23 - $O/roads > $O/wanted;;
+    roads) sort $O/roads $O/first > $O/wanted;;
     life) cp $O/life $O/wanted; comm -12 $O/passed $O/life > $O/some; mv $O/some $O/passed;;
     *) cp $O/all $O/wanted;;
 esac

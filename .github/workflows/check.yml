@@ -10,7 +10,21 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  what: # which tests can this change make fail? When in doubt, all
+    runs-on: ubuntu-24.04
+    outputs:
+      core: ${{ steps.what.outputs.core }}
+      phone: ${{ steps.what.outputs.phone }}
+    steps:
+      - name: Get exactly this commit, and the one it wants to change
+        run: |
+          git init -q . && git fetch -q --depth 2 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - id: what
+        run: sh test/what.sh ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} | tee -a "$GITHUB_OUTPUT"
   decisions:
+    needs: what
+    if: needs.what.outputs.core == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -21,16 +35,26 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: Decisions and attacks, ten times with other luck
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh 10
+  protections:
+    needs: what
+    if: needs.what.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *get
       - name: Do the tests notice when a protection is missing?
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" python3 test/mutants.py
   features:
+    needs: what
+    if: needs.what.outputs.phone == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { android: 35, kind: google_apis, part: use }
+          - { android: 35, kind: google_apis, part: day }
+          - { android: 35, kind: google_apis, part: roads }
           - { android: 35, kind: google_apis, part: life }
           - { android: 35, kind: google_apis, part: scan }
     steps:
@@ -43,9 +67,17 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Use it on a phone
         run: test/device/try.sh ${{ matrix.android }} ${{ matrix.kind }} ${{ matrix.part }}
-  ready: # the one check that the rules of the repository ask for
+  ready: # the one check that the rules of the repository ask for. What did not run must have been left out on purpose
     if: always()
-    needs: [decisions, features]
+    needs: [what, decisions, protections, features]
     runs-on: ubuntu-24.04
     steps:
-      - run: test "${{ needs.decisions.result }} ${{ needs.features.result }}" = "success success"
+      - env:
+          WHAT: ${{ needs.what.result }}
+          CORE: ${{ needs.what.outputs.core }} ${{ needs.decisions.result }} ${{ needs.protections.result }}
+          PHONE: ${{ needs.what.outputs.phone }} ${{ needs.features.result }}
+        run: |
+          echo "$WHAT / $CORE / $PHONE"
+          test "$WHAT" = success
+          test "$CORE" = "true success success" || test "$CORE" = "false skipped skipped"
+          test "$PHONE" = "true success" || test "$PHONE" = "false skipped"
