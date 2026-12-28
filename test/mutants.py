@@ -2,7 +2,7 @@
 """Do the tests notice when a protection is missing? Takes away one at a time, in a copy, and expects a test to fail.
 
 It only counts if the code still compiles and a test says so. A build error or a run that never ends proves nothing."""
-import glob, os, re, shutil, subprocess, sys, tempfile, time
+import concurrent.futures, glob, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
@@ -91,7 +91,7 @@ def attempt(name, change=None):
         sources = [os.path.join(d, 'src/app/lumbre', f + '.java') for f in CORE] + sorted(glob.glob(os.path.join(d, 'test/core/*.java')))
         build = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', d + '/out', *sources], capture_output=True, text=True)
         if build.returncode: return 'BROKEN: does not compile', build.stderr
-        try: run = subprocess.run(['java', '-ea', '-Dseed=' + SEED, '-cp', d + '/out', 'app.lumbre.CoreTest', 'attacks'], capture_output=True, text=True, timeout=120)
+        try: run = subprocess.run(['java', '-ea', '-Dseed=' + SEED, '-cp', d + '/out', 'app.lumbre.CoreTest', 'attacks'], capture_output=True, text=True, timeout=240)
         except subprocess.TimeoutExpired: return 'BROKEN: never ends', ''
         if run.returncode == 0: return 'passes', ''
         why = [l for l in run.stderr.splitlines() if l.startswith('Exception in thread')]
@@ -103,8 +103,8 @@ result, log = attempt('nothing')
 print('nothing taken away:', result)
 if result != 'passes': sys.exit(log or 1)
 bad = 0
-for name, *change in M:
-    result, log = attempt(name, change)
+workers = concurrent.futures.ThreadPoolExecutor(os.cpu_count()) # each one has a copy of its own
+for (name, *_), (result, log) in zip(M, workers.map(lambda m: attempt(m[0], m[1:]), M)):
     good = result.startswith('noticed')
     print('  ok ' if good else 'FAILED', name, '->', result)
     if not good: print(log[-3000:])
