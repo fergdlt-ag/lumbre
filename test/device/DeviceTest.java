@@ -1292,7 +1292,7 @@ public final class DeviceTest extends Instrumentation {
         String change = "{\"sha\":\"next\",\"author\":{\"login\":\"claude\"},\"commit\":{\"author\":{\"name\":\"x\"},\"message\":\"something new\",\"verification\":{\"verified\":true}}}";
         Update.web = url -> url.contains("/commits") ? ("[" + change + "]").getBytes("UTF-8")
                 : url.contains("/releases?") ? "[{\"tag_name\":\"v1.2\",\"target_commitish\":\"next\"}]".getBytes("UTF-8") : apk;
-        Vault.prefs(app).edit().putString("trusted", "before").putLong("asked.sleep", System.currentTimeMillis()).commit();
+        Vault.prefs(app).edit().putLong("asked.sleep", System.currentTimeMillis()).commit();
     }
 
     /** In Android's own windows: whatever says one of these, or what it is in. */
@@ -1309,6 +1309,7 @@ public final class DeviceTest extends Instrumentation {
     private void allow() throws Exception {
         test("install-allow", () -> {
             newer();
+            Vault.prefs(app).edit().putString("trusted", "before").commit();
             open();
             until("it is in the family", () -> radio() != null && radio().hearth.me != 0);
             check(!app.getPackageManager().canRequestPackageInstalls(), "not allowed yet");
