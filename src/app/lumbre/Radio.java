@@ -95,6 +95,9 @@ public final class Radio extends Service {
         nm.createNotificationChannel(quiet);
         nm.createNotificationChannel(new NotificationChannel("air", getString(R.string.ch_air), NotificationManager.IMPORTANCE_HIGH));
         nm.createNotificationChannel(new NotificationChannel("guard", getString(R.string.ch_guard), NotificationManager.IMPORTANCE_HIGH));
+        NotificationChannel near = new NotificationChannel("near", getString(R.string.ch_near), NotificationManager.IMPORTANCE_DEFAULT);
+        near.setShowBadge(false);
+        nm.createNotificationChannel(near);
         nm.createNotificationChannel(new NotificationChannel("notes", getString(R.string.messages), NotificationManager.IMPORTANCE_HIGH));
         if (!foreground()) { // Android would not let us start from the background
             stopSelf();
@@ -278,7 +281,10 @@ public final class Radio extends Service {
             if (l.hasAccuracy() && l.getAccuracy() > 200) return;
             wake.acquire(3000);
             Camp c = out();
-            if (c != null) c.hearth.outings.here(l.getTime(), l.getLatitude(), l.getLongitude());
+            if (c != null) {
+                c.hearth.outings.here(l.getTime(), l.getLatitude(), l.getLongitude());
+                nearby(new int[]{(int) Math.round(l.getLatitude() * 1e6), (int) Math.round(l.getLongitude() * 1e6)});
+            }
             main.post(() -> {
                 if (on != Radio.this) return;
                 walk(false); // it may have lasted too long
@@ -296,6 +302,37 @@ public final class Radio extends Service {
         @SuppressWarnings("deprecation")
         public void onStatusChanged(String p, int s, android.os.Bundle b) { }
     };
+
+    private final java.util.Set<String> passed = new java.util.HashSet<>(); // what we have said on this outing
+    private long passing;
+
+    /** Water, a hut, a pass or a peak that we come close to: each is said once on an outing. */
+    synchronized void nearby(int[] here) {
+        Camp c = out();
+        Item i = c == null ? null : c.hearth.outings.outing();
+        if (i == null) return;
+        if (passing != i.id) passed.clear();
+        passing = i.id;
+        java.util.List<Spot> some = Spot.near(Spots.of(this).around(java.util.Collections.singletonList(here), Spot.CLOSE, () -> work.post(() -> nearby(here))), here, Spot.CLOSE);
+        some.removeIf(s -> !passed.add(s.id()));
+        if (some.isEmpty()) return;
+        boolean water = false;
+        StringBuilder all = new StringBuilder();
+        for (Spot s : some.subList(0, Math.min(4, some.size()))) {
+            water |= s.kind == Spot.WATER;
+            all.append(all.length() > 0 ? "\n" : "").append(whereabouts(s, here));
+        }
+        if (water) all.append("\n").append(getString(R.string.near_dry));
+        getSystemService(NotificationManager.class).notify(10, new Notification.Builder(this, "near").setSmallIcon(R.drawable.fire)
+                .setContentTitle(getString(R.string.near_title, some.get(0).name)).setContentText(all).setStyle(new Notification.BigTextStyle().bigText(all))
+                .setAutoCancel(true).setContentIntent(screen(20, "outing@" + c.id)).build());
+    }
+
+    /** "Water: Fuente Fría, 350 m to the north". */
+    private String whereabouts(Spot s, int[] here) {
+        return getString(R.string.near_one, getResources().getStringArray(R.array.spots)[s.kind], s.name, Math.max(10, Math.round(Spot.metres(here, s.at()) / 10) * 10),
+                getResources().getStringArray(R.array.winds)[(int) Math.round(Spot.way(here, s.at()) / 45) % 8]);
+    }
 
     /** Follows us only while we are on an outing, and only by satellite, which needs no coverage. "Seen": the person is looking, so Android lets us. */
     private void walk(boolean seen) {
@@ -327,6 +364,7 @@ public final class Radio extends Service {
         Outings o = c.hearth.outings;
         o.back(i, over ? o.walk(i).due : Math.max(now(), o.walk(i).due) + 60 * 60_000, over);
         getSystemService(NotificationManager.class).cancel(9);
+        getSystemService(NotificationManager.class).cancel(10);
         walk(false);
         changed();
     }
@@ -336,6 +374,7 @@ public final class Radio extends Service {
         Camp c = out();
         if (c != null) c.hearth.delete(c.hearth.outings.outing());
         getSystemService(NotificationManager.class).cancel(9);
+        getSystemService(NotificationManager.class).cancel(10);
         walk(false);
         foreground();
         changed();

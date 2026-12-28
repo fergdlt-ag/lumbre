@@ -229,6 +229,30 @@
     <string name="together_ok">Los móviles se han encontrado. Ahora la otra persona tiene que decir en su móvil que eres tú.</string>
     <string name="back_note">Si teníais mensajes, volverán cuando os veáis en persona: %1$s y tú</string>
     <string name="together_now">¿Estáis juntos? Toca aquí</string>
+    <string name="ch_near">Agua, refugios y picos en una salida</string>
+    <string name="near_title">Cerca de ti: %1$s</string>
+    <string name="near_one">%1$s: %2$s, a %3$d m al %4$s</string>
+    <string name="near_far">%1$s: %2$s, a %3$s al %4$s</string>
+    <string name="near_dry">El agua está en el mapa. Puede estar seca o no ser potable.</string>
+    <string name="follow">Seguirme</string>
+    <string name="details">Detalles</string>
+    <string name="large_map">Mapa grande</string>
+    <string-array name="spots">
+        <item>Pico</item>
+        <item>Collado</item>
+        <item>Refugio</item>
+        <item>Agua</item>
+    </string-array>
+    <string-array name="winds">
+        <item>norte</item>
+        <item>noreste</item>
+        <item>este</item>
+        <item>sureste</item>
+        <item>sur</item>
+        <item>suroeste</item>
+        <item>oeste</item>
+        <item>noroeste</item>
+    </string-array>
     <string name="outing">Salida</string>
     <string name="outing_to">Salida: %1$s</string>
     <string name="where_to">¿Adónde vas?</string>

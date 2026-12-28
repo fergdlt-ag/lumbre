@@ -230,6 +230,30 @@
     <string name="together_ok">The phones have found each other. Now the other person has to say on their phone that it is you.</string>
     <string name="back_note">If you two had messages, they come back when you meet %1$s in person</string>
     <string name="together_now">Together now? Tap here</string>
+    <string name="ch_near">Water, huts and peaks on an outing</string>
+    <string name="near_title">Near you: %1$s</string>
+    <string name="near_one">%1$s: %2$s, %3$d m to the %4$s</string>
+    <string name="near_far">%1$s: %2$s, %3$s to the %4$s</string>
+    <string name="near_dry">The water is on the map. It may be dry, or not good to drink.</string>
+    <string name="follow">Follow me</string>
+    <string name="details">Details</string>
+    <string name="large_map">Large map</string>
+    <string-array name="spots">
+        <item>Peak</item>
+        <item>Pass</item>
+        <item>Hut</item>
+        <item>Water</item>
+    </string-array>
+    <string-array name="winds">
+        <item>north</item>
+        <item>north-east</item>
+        <item>east</item>
+        <item>south-east</item>
+        <item>south</item>
+        <item>south-west</item>
+        <item>west</item>
+        <item>north-west</item>
+    </string-array>
     <string name="outing">Outing</string>
     <string name="outing_to">Outing: %1$s</string>
     <string name="where_to">Where are you going?</string>

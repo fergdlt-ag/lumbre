@@ -31,6 +31,19 @@ final class OutingPages {
         strip = null;
         planned = null;
         path = null;
+        pause();
+        guide = null;
+    }
+
+    private Guide guide; // on the open map of our own outing
+
+    /** Nobody looks: the satellites and the compass rest. */
+    void pause() {
+        if (guide != null) guide.stop();
+    }
+
+    void resume() {
+        if (guide != null) guide.start();
     }
 
     /** Something has changed: the open outing is drawn again. */
@@ -308,6 +321,7 @@ final class OutingPages {
                     for (int[] p : new int[][]{near(), goal, end}) if (p != null) places.add(p);
                     if (plan != null) places.addAll(java.util.Arrays.asList(plan.points));
                     Tiles.of(a).keep(Globe.around(places, 1500, 300));
+                    Spots.of(a).around(places, 1500, null);
                     a.messages(to);
                     a.sent();
                 }).show()), go);
@@ -378,6 +392,7 @@ final class OutingPages {
         root.addView(a.backArrow());
         TextView title = a.words(R.string.outing, 24, true), how = a.words(R.string.not_seen, 17, false);
         title.setText(r.called(i.author) + (i.text.isEmpty() ? "" : ": " + i.text));
+        boolean[] large = {false, false}; // on our own way the map is what counts; and whether that has been decided
         root.addView(title);
         root.addView(how, a.wide(4));
         ProfileView hill = new ProfileView(a);
@@ -392,9 +407,41 @@ final class OutingPages {
         view.setContentDescription(a.getString(R.string.outing));
         LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(MainActivity.FILL, 0, 1);
         rest.setMargins(0, a.dp(12), 0, a.dp(8));
-        root.addView(view, rest);
+        FrameLayout frame = new FrameLayout(a);
+        frame.addView(view, new FrameLayout.LayoutParams(MainActivity.FILL, MainActivity.FILL));
+        Button me = a.button(R.string.follow, true, null);
+        me.setTextSize(14);
+        me.setVisibility(View.GONE);
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(MainActivity.WRAP, a.dp(44), Gravity.TOP | Gravity.END);
+        corner.setMargins(0, a.dp(8), a.dp(8), 0);
+        frame.addView(me, corner);
+        Button details = a.button(R.string.details, false, v -> {
+            large[0] = !large[0];
+            path.run();
+        });
+        details.setTextSize(14);
+        details.setBackground(a.round(0xE6305468, 22));
+        FrameLayout.LayoutParams other1 = new FrameLayout.LayoutParams(MainActivity.WRAP, a.dp(44), Gravity.TOP | Gravity.START);
+        other1.setMargins(a.dp(8), a.dp(8), 0, 0);
+        frame.addView(details, other1);
+        root.addView(frame, rest);
+        LinearLayout ahead = new LinearLayout(a);
+        ahead.setVisibility(View.GONE);
+        root.addView(ahead, a.wide(0));
+        Guide[] eyes = {null};
+        Runnable stand = () -> {
+            if (eyes[0] == null) return;
+            view.stand(eyes[0].here, eyes[0].look);
+            me.setVisibility(view.follow || eyes[0].here == null ? View.GONE : View.VISIBLE);
+            ahead(ahead, view.spots, eyes[0]);
+        };
+        me.setOnClickListener(v -> {
+            view.follow = true;
+            stand.run();
+        });
+        view.let = () -> me.setVisibility(eyes[0] == null || eyes[0].here == null ? View.GONE : View.VISIBLE);
         Button longer = a.button(R.string.hour_more, false, v -> r.back(i, false)), home = a.button(R.string.im_back, true, v -> r.back(i, true));
-        root.addView(a.button(R.string.on_map, false, v -> {
+        Button abroad = a.button(R.string.on_map, false, v -> {
             Route w = r.hearth.outings.walk(i);
             int[] p = w.points.isEmpty() ? w.goal : w.points.lastEntry().getValue();
             if (p == null) return;
@@ -404,7 +451,8 @@ final class OutingPages {
             } catch (android.content.ActivityNotFoundException e) {
                 a.tell(R.string.no_map);
             }
-        }), a.wide(8));
+        });
+        root.addView(abroad, a.wide(8));
         root.addView(again, a.wide(8));
         LinearLayout mineOnly = new LinearLayout(a);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1), other = new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1);
@@ -417,7 +465,31 @@ final class OutingPages {
             boolean mine = i.author == r.hearth.me && w.on(System.currentTimeMillis());
             how.setText(standing(w) + guarded(r.hearth, i, w));
             view.show(w);
-            boolean steep = w.plan != null && w.plan.steep();
+            if (!large[1]) large[0] = large[1] = mine;
+            if (!mine && eyes[0] != null) large[0] = false; // back: now it is about the whole way
+            details.setText(large[0] ? R.string.details : R.string.large_map);
+            for (View v : new View[]{title, abroad}) v.setVisibility(large[0] ? View.GONE : View.VISIBLE);
+            how.setVisibility(large[0] && how.getText().toString().indexOf('\u26a0') < 0 ? View.GONE : View.VISIBLE); // a warning is never hidden
+            if (mine && eyes[0] == null) {
+                eyes[0] = guide = new Guide(a, stand);
+                view.follow = true;
+                guide.start();
+            } else if (!mine && eyes[0] != null) {
+                pause();
+                eyes[0] = guide = null;
+                view.stand(null, Float.NaN);
+                me.setVisibility(View.GONE);
+                ahead.setVisibility(View.GONE);
+            }
+            view.mates = mates(r.hearth, i.author);
+            List<int[]> places = new ArrayList<>(w.points.values());
+            for (int[] p : new int[][]{eyes[0] == null ? null : eyes[0].here, w.goal, w.end}) if (p != null) places.add(0, p);
+            if (w.plan != null) places.addAll(java.util.Arrays.asList(w.plan.points));
+            view.spots = Spots.of(a).around(places, 1500, () -> a.runOnUiThread(() -> {
+                if (path != null) path.run();
+            }));
+            stand.run();
+            boolean steep = !large[0] && w.plan != null && w.plan.steep();
             left.setVisibility(steep ? View.VISIBLE : View.GONE);
             hill.setVisibility(steep ? View.VISIBLE : View.GONE);
             again.setVisibility(steep && a.prefs.getLong("unstrip", 0) == i.id ? View.VISIBLE : View.GONE);
@@ -430,6 +502,52 @@ final class OutingPages {
         };
         path.run();
         a.show(root, root);
+    }
+
+    /** Everybody else who is out there, on the same map. */
+    private List<MapView.Mate> mates(Hearth h, int except) {
+        List<MapView.Mate> out = new ArrayList<>();
+        for (Outings.Mate o : h.outings.mates(except)) {
+            MapView.Mate m = new MapView.Mate();
+            m.animal = o.animal;
+            m.at = o.at;
+            m.awake = System.currentTimeMillis() - o.seen < 30 * 60_000;
+            m.name = Radio.on.called(o.person) + (m.awake ? "" : " \u00b7 " + Radio.when(a, o.seen));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** The nearest water, hut and peak: how far, and which way from where we look. */
+    private void ahead(LinearLayout row, List<Spot> all, Guide g) {
+        String[] kinds = a.getResources().getStringArray(R.array.spots), winds = a.getResources().getStringArray(R.array.winds);
+        java.text.NumberFormat km = java.text.NumberFormat.getInstance();
+        km.setMaximumFractionDigits(1);
+        int shown = 0;
+        for (int kind : new int[]{Spot.WATER, Spot.HUT, Spot.PEAK}) {
+            Spot best = null;
+            if (g.here != null) for (Spot s : all) if (s.kind == kind && (best == null || Spot.metres(g.here, s.at()) < Spot.metres(g.here, best.at()))) best = s;
+            if (best == null || Spot.metres(g.here, best.at()) > 10_000) continue;
+            TextView t = (TextView) row.getChildAt(shown);
+            if (t == null) {
+                t = a.words(R.string.outing, 14, false);
+                t.setGravity(Gravity.CENTER);
+                t.setMaxLines(2);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.addView(t, new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
+            }
+            shown++;
+            double far = Spot.metres(g.here, best.at()), way = Spot.way(g.here, best.at());
+            String distance = far < 1000 ? Math.round(far / 10) * 10 + " m" : km.format(far / 1000) + " km";
+            boolean blind = Float.isNaN(g.look);
+            char arrow = "\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196".charAt((int) Math.round((way - (blind ? 0 : g.look) + 360) % 360 / 45) % 8);
+            String says = (kind == Spot.WATER ? "\ud83d\udca7 " : kind == Spot.HUT ? "\ud83c\udfe0 " : "\u26f0 ") + distance + " " + arrow + "\n" + best.name;
+            if (says.contentEquals(t.getText())) continue;
+            t.setText(says);
+            t.setContentDescription(a.getString(R.string.near_far, kinds[kind], best.name, distance, winds[(int) Math.round(way / 45) % 8]));
+        }
+        while (row.getChildCount() > shown) row.removeViewAt(shown);
+        row.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
     }
 
     private static final int BAR = 52;

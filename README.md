@@ -35,6 +35,10 @@ Mark where you go, and where you end if it is another place, by tapping the map 
 [Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0), and Switzerland, from [swisstopo](https://www.swisstopo.admin.ch), and the area of your outing is kept on the phone for when there is no coverage.
 Their servers see which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Elsewhere the way is drawn without a map.
 
+**What is around you.** On an outing Lumbre says once when you come within some 400 metres of water, a hut, a pass or a peak. On the open map you are an arrow that turns with you,
+with what you have in front of you lit up; below, the nearest water, hut and peak, how far and which way. Whoever of the tribe is also out, and lets you see it, appears with their animal.
+The names come from the same two institutes (NGBE and swissNAMES3D), in squares of some 15 km, when you set off, and stay on the phone. A place on a map can be closed, or dry.
+
 **The mountain from the side.** Add a route in a GPX file, from Wikiloc, a watch or a friend, and its profile stays over the conversation while the outing lasts:
 how far they are, and how much is left to climb. A cross puts it away. The file is read on the phone; two hundred points of it travel to the others. **It is a help for the family, not a rescue service: call 112.**
 
@@ -188,7 +192,7 @@ After changing the code on purpose, refresh the list:
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `OutingPages`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond` screens · `Update`, `Approval` updates · `Boot` start
+`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond` screens · `Update`, `Approval` updates · `Boot` start
 
 ## Licence
 

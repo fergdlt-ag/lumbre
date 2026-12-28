@@ -220,8 +220,8 @@ final class Tiles {
         return s.toString();
     }
 
-    /** Without accents or capitals: people write "penalara". */
+    /** People write "penalara". */
     private static String plain(String s) {
-        return java.text.Normalizer.normalize(s.trim(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
+        return Spot.plain(s);
     }
 }

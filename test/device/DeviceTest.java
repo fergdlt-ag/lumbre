@@ -707,6 +707,14 @@ public final class DeviceTest extends Instrumentation {
                 for (String peak : new String[]{"santis", "matterhorn"}) for (Tiles.Place p : Tiles.find(peak, new int[]{47_370_000, 8_540_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
                 names.append(Tiles.web.get(Tiles.address(14, 8622, 5754)).length).append("; ");
                 for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
+                for (int[] at : new int[][]{{40_850_000, -3_956_000}, {46_560_000, 7_970_000}}) {
+                    java.util.List<Spot> real = Spots.fetch(Spot.cells(java.util.Collections.singletonList(at), 0, 1).get(0));
+                    int[] many = new int[4];
+                    for (Spot x : real) many[x.kind]++;
+                    names.append("around ").append(at[0]).append(" peaks, passes, huts, water: ").append(java.util.Arrays.toString(many));
+                    for (Spot x : real) if (x.kind == Spot.HUT || x.kind == Spot.WATER && many[3]-- % 40 == 0) names.append(", ").append(x.name);
+                    names.append("; ");
+                }
                 say("the real names: " + names + "the real map: "
                         + Tiles.web.get("https://www.ign.es/wmts/mapa-raster?layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix=15&TileCol=16024&TileRow=12303").length);
             } catch (Exception e) {
@@ -718,6 +726,8 @@ public final class DeviceTest extends Instrumentation {
             one.compress(Bitmap.CompressFormat.PNG, 90, pink);
             Tiles.web = url -> {
                 SystemClock.sleep(300);
+                if (url.contains("namedplace")) return ("{\"numberMatched\":4,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Fría", 40.8525, -3.95) + "," + spot("Edificación", "Refugio Zabala", 40.858, -3.95)
+                        + "," + spot("Montaña", "Peñalara", 40.86, -3.95) + "," + spot("Paraje", "El Refugio", 40.8501, -3.95) : "") + "]}").getBytes("UTF-8");
                 return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
             };
             click(R.string.outing);
@@ -756,6 +766,7 @@ public final class DeviceTest extends Instrumentation {
                 return luna.h.outings.walk(trip).points.size() > 0;
             });
             check(luna.h.outings.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
+            guide(lm);
             for (int n = 1; n < 40; n++) radio().hearth.outings.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.outings.walk(trip).points.size() > 38);
             wait("Al monte", 2);
@@ -769,6 +780,7 @@ public final class DeviceTest extends Instrumentation {
                 return seen > 200;
             });
             clickStart("Al monte");
+            click(R.string.details);
             sees(R.string.on_map);
             click(R.string.strip_on);
             back();
@@ -1804,6 +1816,46 @@ public final class DeviceTest extends Instrumentation {
     }
 
     /** What the campfire shows above somebody. */
+    private static String spot(String type, String name, double lat, double lon) {
+        return "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[" + lon + "," + lat + "]},\"properties\":{\"tipo\":\"" + type + "\",\"etiqueta\":\"" + name + "\"}}";
+    }
+
+    /** On the mountain, with the map open. The satellites have just said that we are at 40.85, -3.95. */
+    private void guide(android.location.LocationManager lm) throws Exception {
+        NotificationManager nm = app.getSystemService(NotificationManager.class);
+        until("water is near", () -> {
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (n.getId() == 10) {
+                String t = String.valueOf(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT));
+                return t.contains("Fuente Fría") && t.contains("280 m") && t.contains(app.getResources().getStringArray(R.array.winds)[0]) && !t.contains("Zabala") && t.contains(app.getString(R.string.near_dry));
+            }
+            return false;
+        });
+        nm.cancel(10);
+        radio().nearby(new int[]{40_850_100, -3_950_000});
+        Thread.sleep(1000);
+        for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) check(n.getId() != 10, "each is said once");
+        Item his = luna.h.outings.go("too", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(radio().hearth.me));
+        luna.h.outings.here(System.currentTimeMillis() + 1000, 40.8515, -3.9485);
+        until("Luna is out too", () -> radio().hearth.outings.mates(0).size() == 1);
+        runOnMainSync(() -> ((MainActivity) screen).outings.outing());
+        test("mountain-guide", () -> {
+            sees(R.string.im_back);
+            until("what is ahead", () -> {
+                android.location.Location l = new android.location.Location("gps");
+                l.setLatitude(40.8501);
+                l.setLongitude(-3.95);
+                l.setAccuracy(5);
+                l.setTime(System.currentTimeMillis());
+                l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                lm.setTestProviderLocation("gps", l);
+                Thread.sleep(500);
+                return find(root(), "Refugio Zabala", 1) != null && find(root(), "Fuente Fría", 1) != null && find(root(), "Peñalara", 1) != null;
+            });
+        });
+        luna.h.outings.back(his, his.due, true);
+        back();
+    }
+
     private FireView.Seat seat(Pal p) throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("fire");
         f.setAccessible(true);
