@@ -1178,7 +1178,9 @@ public final class DeviceTest extends Instrumentation {
         });
         test("not-confirmed", () -> {
             chat();
-            Item his = mine(ben.h.circle(0, "¿cenamos?").get(0).id);
+            ben.h.write("lo digo yo", Hearth.nobody());
+            sees("lo digo yo");
+            Item his = mine(ben.h.circle(0, "lo digo yo").get(0).id);
             check(find(app.getString(R.string.unsure)) == null, "what came from its author needs no mark");
             his.unsure = true; // as if somebody else had handed it back
             runOnMainSync(() -> radio().changed());
@@ -1190,6 +1192,9 @@ public final class DeviceTest extends Instrumentation {
         test("new-phone", () -> {
             int number = luna.h.me;
             Pal old = luna;
+            radio().hearth.write("para volver a leer", Hearth.nobody());
+            radio().hearth.write("y esto entre nosotras", Collections.singleton(number));
+            until("she has something to lose", () -> old.texts().contains("para volver a leer") && old.texts().contains("y esto entre nosotras"));
             Thread.sleep(5000);
             luna = new Pal(dir("luna2"), "x", AT, invitation(old));
             sees(app.getString(R.string.knock_back, "Luna"));
@@ -1198,8 +1203,8 @@ public final class DeviceTest extends Instrumentation {
             luna.nearby();
             click(R.string.let_in);
             until("she is Luna again", 90, () -> luna.h.me == number && luna.h.name.equals("Luna"));
-            until("her conversations come back", 90, () -> luna.texts().contains("hola familia") && luna.texts().contains("solo para ti"));
-            until("and we confirm our own words", 90, () -> luna.h.circle(0, "hola familia").stream().noneMatch(i -> i.unsure));
+            until("her conversations come back", 90, () -> luna.texts().contains("para volver a leer") && luna.texts().contains("y esto entre nosotras"));
+            until("and we confirm our own words", 90, () -> luna.h.circle(0, "para volver a leer").stream().noneMatch(i -> i.unsure));
             until("the old phone falls silent", 90, () -> old.h.closed);
             old.close();
             luna.leaves();
