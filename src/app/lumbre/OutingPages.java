@@ -200,7 +200,12 @@ final class OutingPages {
         map.setContentDescription(a.getString(R.string.pick_place));
         LinearLayout which = new LinearLayout(a);
         Button there = a.button(R.string.pin_goal, false, null), here = a.button(R.string.pin_end, false, null);
+        Button garmin = a.button(R.string.garmin, false, v -> a.waypoint.choose(goal, end));
+        garmin.setTextSize(15);
+        garmin.setMinHeight(a.dp(48));
+        garmin.setVisibility(View.GONE);
         Runnable mark = () -> {
+            garmin.setVisibility(goal == null && end == null ? View.GONE : View.VISIBLE);
             map.goal = goal;
             map.end = end;
             map.invalidate();
@@ -232,7 +237,11 @@ final class OutingPages {
         for (Button b : new Button[]{there, here, file}) b.setTextSize(15);
         root.addView(which, a.wide(8));
         TextView hint = a.words(R.string.pick_place, 14, false);
-        root.addView(hint, a.wide(4));
+        LinearLayout tips = new LinearLayout(a);
+        tips.setGravity(Gravity.CENTER_VERTICAL);
+        tips.addView(hint, new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
+        tips.addView(garmin);
+        root.addView(tips, a.wide(4));
         ProfileView hill = new ProfileView(a);
         hill.setVisibility(View.GONE);
         root.addView(hill, new LinearLayout.LayoutParams(MainActivity.FILL, a.dp(64)));

@@ -774,6 +774,27 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.pick_place);
             type(R.string.where_to, "alto");
             click("El Alto", 1);
+            click(R.string.garmin);
+            sees("40.850000, -3.956000");
+            sees(R.string.waypoint_help);
+            type(R.string.waypoint_name, "Peña & <Sol>");
+            Instrumentation.ActivityMonitor picker = new Instrumentation.ActivityMonitor() {
+                @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                    if (!Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())) return null;
+                    return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+                }
+            };
+            addMonitor(picker);
+            try {
+                click(R.string.save);
+                until("asked for a file", () -> picker.getHits() == 1);
+            } finally {
+                removeMonitor(picker);
+            }
+            check(radio().hearth.outings.outing() == null, "copying a point never starts tracking");
+            String xml = Waypoint.gpx(new int[]{-1, 7_000_001}, "Peña & <Sol>");
+            check(xml.contains("<wpt lat=\"-0.000001\" lon=\"7.000001\"><name>Peña &amp; &lt;Sol&gt;</name></wpt>"), "one GPX waypoint");
+            check(!xml.contains("<trk") && Waypoint.gpx(new int[]{0, 0}, "").contains("<name>Lumbre</name>"), "no track or implicit name");
             click(R.string.pin_end);
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);
@@ -786,6 +807,10 @@ public final class DeviceTest extends Instrumentation {
             runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
             until("the route is on the map", () -> find(root(), "5.0 km", 1) != null);
             file.delete();
+            click(R.string.garmin);
+            clickStart(app.getString(R.string.pin_end));
+            sees("40.890000, -3.923333");
+            click(app.getString(android.R.string.cancel));
             click(R.string.set_off);
             sees(app.getString(R.string.outing_help).split("\n")[0]);
             click(R.string.set_off);

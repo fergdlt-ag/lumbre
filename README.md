@@ -45,6 +45,11 @@ Mark where you go, and where you end if it is another place, by tapping the map 
 [Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0), and Switzerland, from [swisstopo](https://www.swisstopo.admin.ch), and the area of your outing is kept on the phone for when there is no coverage.
 Their servers see which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Elsewhere the way is drawn without a map.
 
+**A point for Garmin Explore.** While planning an outing, mark a place on the map or load a GPX route. Tap **Garmin**, choose the destination or finish if they differ, check the coordinates and optionally name the point. This does not start the outing.
+Save the GPX locally and choose **Open Explore**. If it does not open, [import the file from the Explore library](https://support.garmin.com/en-US/?faq=JB2oAqEgCU17c7IqE3yHvA).
+[Sync the paired compatible watch](https://support.garmin.com/en-US/?faq=juwN9E3jlu5Io5IvAw5ac6) and check the saved location before navigating.
+The file contains one waypoint. It is an independent copy outside Lumbre, including if Garmin syncs it to your account. Stopping an outing does not delete that copy.
+
 **What is around you.** On an outing Lumbre says once when you come within some 400 metres of water, a hut, a pass or a peak. On the open map you are an arrow that turns with you,
 with what you have in front of you lit up; below, the nearest water, hut and peak, how far and which way. Whoever of the tribe is also out, and lets you see it, appears with their animal.
 The names come from the same two institutes (NGBE and swissNAMES3D), in squares of some 15 km, when you set off, and stay on the phone. A place on a map can be closed, or dry.

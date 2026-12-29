@@ -30,7 +30,7 @@ A new feature starts with a new line here.
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
-| `outing` | Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. The profile stays over the conversation until it is put away; "I'm back" ends it |
+| `outing` | Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. Garmin copies only a selected waypoint to GPX, with cancellation before sharing. The profile stays over the conversation until it is put away; "I'm back" ends it |
 | `mountain-guide` | On an outing, coming close to water, a hut, a pass or a peak gives one notice; the open map shows us with an arrow, what is around, the nearest of each with its distance, and the others who are out |
 | `update-tribe` | An admin sends the version they run to the tribe, only if it is the published file; a member is offered it when Lumbre opens |
 | `stop-sharing` | While somebody sees where we are, every screen and the notification say who, with a button to stop; the way is deleted from their phone |
@@ -94,3 +94,6 @@ from another screen, the battery over a day, and what each maker does to apps in
 The last tap in Android's own installer and what happens when a permission is refused are not covered yet.
 
 In a pull request that adds or changes something people can do, name the line of the table that proves it, or say how it was tried by hand.
+
+
+On a paired fēnix 7 Pro, save a named destination and a different finish separately. Import each in Garmin Explore, sync over Bluetooth with mobile data and Wi-Fi off, and compare the saved coordinates on the watch. Disconnect the phone and check native navigation to the saved point. A simulator cannot establish Bluetooth delivery, battery life or real navigation.
