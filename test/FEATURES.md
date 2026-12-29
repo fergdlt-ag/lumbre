@@ -6,7 +6,7 @@ A new feature starts with a new line here.
 
 | Test | Feature |
 |---|---|
-| `start-family` | Start a family: name, animal, own relay |
+| `start-family` | Start a family: name, animal, own relay. All eight animals fit at 320, 360 and 412 dp |
 | `alone-first` | Reopen at the fire while alone |
 | `family-first` | Reopen with the family conversation in front |
 | `chat-back` | Drawn arrow and system Back both return to the fire |
@@ -36,7 +36,7 @@ A new feature starts with a new line here.
 | `stop-sharing` | While somebody sees where we are, every screen and the notification say who, with a button to stop; the way is deleted from their phone |
 | `update-states` | *Update the tribe* always says what is missing: written but not published, published and not tried here, or nothing new |
 | `installer` | An update reaches Android's own question whether to install it |
-| `late` | Somebody is not back in time: our own phone says so, until they are |
+| `late` | Somebody is not back in time: our own phone says so, until they are. An update does not replace the notice that they are back |
 | `delete-everywhere` | Search, then withdraw your own message on both phones |
 | `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |
 | `quiet-rest` | After ten quiet minutes a voice rings instead of bursting out |

@@ -28,7 +28,7 @@
     <string name="more">Más</string>
     <string name="rename">Mi nombre y mi animal</string>
     <string name="sleep_ok">Escuchar con el móvil dormido</string>
-    <string name="battery_help">Al apagarse la pantalla, Android corta las apps para ahorrar batería. Si se lo permites a Lumbre:\n\n•  Los mensajes te llegan cuando los mandan, no más tarde.\n•  Cuando eliges escuchar, sigues oyendo a los tuyos con la pantalla apagada.\n\nEl micrófono no tiene nada que ver: Lumbre solo graba mientras mantienes pulsado el botón de hablar.</string>
+    <string name="battery_help">Con la pantalla apagada, Android puede retrasar los mensajes o interrumpir la escucha. Permitir que Lumbre siga funcionando puede ayudar, aunque puede gastar más batería. Esto no activa el micrófono.</string>
     <string name="later">Ahora no</string>
     <string name="sound">Comprobar el sonido</string>
     <string name="sound_wait">Escucha: ahora deberían sonar dos notas.</string>
@@ -446,8 +446,20 @@
     <string name="private_voice">🎙 Mensaje de voz, solo para ti</string>
     <string name="sleep_title">Con la pantalla apagada</string>
     <string name="allow">Permitir</string>
-    <string name="sleep_done">Ya está permitido: los mensajes llegan y puedes escuchar con la pantalla apagada.</string>
+    <string name="sleep_done">Lumbre ya puede funcionar con la pantalla apagada.</string>
     <string name="notices_off">Android no deja que Lumbre muestre avisos, así que no te enteras cuando te escriben. ¿Permitirlos?</string>
     <string name="keys_listen">Para hablar con las teclas, ponte antes a escuchar: toca la oreja.</string>
     <string name="keys_help">Mientras escuchas, mantén pulsadas las dos teclas de volumen para hablar.</string>
+    <string name="next_permission">Continuar</string>
+    <string name="app_settings">Ajustes de la app</string>
+    <string name="press_again">Vuelve a mantener pulsado el micrófono para hablar.</string>
+    <string name="why_scan">La cámara lee el QR de invitación del otro móvil. Al escanearlo no se guarda ninguna foto.</string>
+    <string name="why_notices">Los avisos te permiten saber si alguien te escribe, habla o se retrasa en una salida aunque no tengas Lumbre abierta. Sin ellos puedes seguir leyendo los mensajes en la app.</string>
+    <string name="why_talk">El micrófono sirve para enviar tu voz. Después de dar permiso, mantén pulsado el botón para hablar. Puedes escuchar y escribir sin darlo.</string>
+    <string name="why_sound">La prueba graba tres segundos de tu voz y los reproduce en este móvil. Tu familia no oirá la prueba.</string>
+    <string name="why_camera">La cámara sirve para hacer fotos y vídeos. El micrófono graba el sonido de los vídeos. Podrás revisar lo que has captado antes de enviarlo.</string>
+    <string name="why_blue">El Bluetooth busca los móviles de tu familia que están cerca para intercambiar mensajes y voz sin internet.</string>
+    <string name="why_sensor">El Bluetooth permite encontrar sensores de aire cercanos y leer sus mediciones.</string>
+    <string name="why_old_location">Esta versión de Android pide permiso de ubicación para buscar dispositivos Bluetooth. La búsqueda no comparte tu posición GPS.</string>
+    <string name="why_outing">La ubicación precisa permite mostrar tu recorrido a las personas de esta conversación durante una salida, incluso con la pantalla apagada. Solo se comparte al iniciar la salida y puedes dejar de compartirla cuando quieras.</string>
 </resources>

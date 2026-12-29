@@ -12,6 +12,10 @@ No accounts, no phone numbers, no ads, no libraries, no cloud. About 10,000 line
 4. Hold the red button to talk. Let go when you finish. While you are listening, with Lumbre open, both volume keys held together do the same.
    If your phone uses those two keys for an accessibility shortcut (TalkBack, for example), that one comes first: it can be changed in Android's settings, under Accessibility.
 
+**What Android asks for.** Notifications let you know when somebody writes, speaks or is late coming back. You can listen and write without a microphone. Lumbre asks for it when you try to speak, check the sound or use the camera for photos and videos with sound. Scanning a QR only needs the camera.
+Bluetooth finds nearby phones or sensors. Before Android 12, Android calls that a location permission. An outing uses precise location to share your route with the people in the conversation, including with the screen off.
+If messages arrive late, **More > Listen while the phone sleeps** lets you change how Android saves battery. This may cost more battery. You can change permissions in the phone settings under Apps > Lumbre.
+
 **At rest by default.** Lumbre stays silent and only tells you when somebody speaks or writes. Tap the small loudspeaker
 to listen: you also hear what was said in the last two minutes. After ten quiet minutes it goes back to rest.
 

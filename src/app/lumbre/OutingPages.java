@@ -83,7 +83,7 @@ final class OutingPages {
             return;
         }
         if (!a.allowed(Manifest.permission.ACCESS_FINE_LOCATION)) {
-            a.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
+            a.ask(7, R.string.why_outing, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION);
             return;
         }
         if (!a.getSystemService(android.location.LocationManager.class).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) {

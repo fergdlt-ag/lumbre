@@ -93,6 +93,22 @@ public final class DeviceTest extends Instrumentation {
         test("start-family", () -> {
             open();
             click(R.string.light);
+            sees(R.string.pick);
+            runOnMainSync(() -> {
+                ViewGroup grid = ((MainActivity) screen).animals(); // leave the live screen at its actual size
+                float density = app.getResources().getDisplayMetrics().density;
+                for (int width : new int[]{288, 328, 356}) {
+                    int pixels = Math.round(width * density);
+                    grid.measure(View.MeasureSpec.makeMeasureSpec(pixels, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    grid.layout(0, 0, pixels, grid.getMeasuredHeight());
+                    for (int i = 0; i < grid.getChildCount(); i++) {
+                        View animal = grid.getChildAt(i);
+                        check(animal.getLeft() >= 0 && animal.getRight() <= pixels
+                                && animal.getWidth() >= Math.round(48 * density), "every animal fits at " + width);
+                    }
+                }
+            });
             type(R.string.your_name, "Ana");
             click("Owl");
             click(R.string.own_relay);
@@ -945,6 +961,9 @@ public final class DeviceTest extends Instrumentation {
             until("our own phone worries", () -> late().contains(app.getString(R.string.late, "Ben")));
             away();
             ben.h.outings.back(ben.h.outings.outing(), trip.due, true);
+            until("we hear Ben is back", () -> notified(12).contains(app.getString(R.string.is_back, "Ben")));
+            radio().news(radio().here, Hearth.APPROVED, radio().hearth.tribe.get(ben.h.me));
+            until("an update leaves the return notice in place", () -> !notified(5).isEmpty() && notified(12).contains(app.getString(R.string.is_back, "Ben")));
             until("until he is back", () -> late().isEmpty() && mine(trip.id) != null && radio().hearth.outings.walk(mine(trip.id)).over);
             open();
         });
@@ -1671,6 +1690,7 @@ public final class DeviceTest extends Instrumentation {
     private void test(String name, Job job) throws Exception {
         long start = SystemClock.elapsedRealtime();
         try {
+            android.util.Log.i("lumbretest", "begin " + name);
             job.run();
             say("ok " + name + " " + (SystemClock.elapsedRealtime() - start) / 1000 + "s");
         } catch (Throwable e) {

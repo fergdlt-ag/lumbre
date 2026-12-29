@@ -29,7 +29,7 @@
     <string name="more">More</string>
     <string name="rename">My name and animal</string>
     <string name="sleep_ok">Listen while the phone sleeps</string>
-    <string name="battery_help">When the screen goes off, Android cuts off apps to save battery. If you allow it for Lumbre:\n\n•  Messages reach you when they are sent, not later.\n•  When you choose to listen, you go on hearing your people with the screen off.\n\nThe microphone has nothing to do with this: Lumbre records only while you hold the button to talk.</string>
+    <string name="battery_help">Android may delay messages or interrupt listening when the screen is off. Allowing Lumbre to keep running can help, but may use more battery. It does not turn on the microphone.</string>
     <string name="later">Not now</string>
     <string name="sound">Check the sound</string>
     <string name="sound_wait">Listen: two notes should sound now.</string>
@@ -447,8 +447,20 @@
     <string name="private_voice">🎙 Voice message, only for you</string>
     <string name="sleep_title">With the screen off</string>
     <string name="allow">Allow</string>
-    <string name="sleep_done">It is already allowed: messages arrive and you can listen with the screen off.</string>
+    <string name="sleep_done">Lumbre can already run with the screen off.</string>
     <string name="notices_off">Android does not let Lumbre show notices, so you do not notice when somebody writes to you. Allow them?</string>
     <string name="keys_listen">To talk with the keys, listen first: tap the ear.</string>
     <string name="keys_help">While you are listening, hold both volume keys to talk.</string>
+    <string name="next_permission">Continue</string>
+    <string name="app_settings">App settings</string>
+    <string name="press_again">Hold the microphone again to talk.</string>
+    <string name="why_scan">The camera reads the invitation QR on the other phone. Scanning does not save a photo.</string>
+    <string name="why_notices">Notifications tell you when someone writes, speaks or is late returning from an outing, even with Lumbre in the background. You can still read messages in the app without them.</string>
+    <string name="why_talk">The microphone lets you send your voice. After allowing access, hold the button again to talk. You can listen and write without it.</string>
+    <string name="why_sound">The sound check records three seconds of your voice and plays them back on this phone. Your family will not hear the test.</string>
+    <string name="why_camera">The camera takes photos and videos. The microphone records sound for videos. You can review what you took before sending it.</string>
+    <string name="why_blue">Bluetooth finds nearby family phones and lets them exchange messages and voice without internet.</string>
+    <string name="why_sensor">Bluetooth finds nearby air sensors and reads their measurements.</string>
+    <string name="why_old_location">This version of Android requires location permission to search for Bluetooth devices. This search does not share your GPS position.</string>
+    <string name="why_outing">Precise location lets Lumbre share your route with this conversation during an outing, even with the screen off. Sharing begins when you start the outing. You can stop it at any time.</string>
 </resources>
