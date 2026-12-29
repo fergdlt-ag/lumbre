@@ -349,16 +349,16 @@ public final class DeviceTest extends Instrumentation {
             clickStart(app.getString(R.string.plans));
             sees(R.string.see_all);
             click(R.string.calendar);
-            sees("dentista");
-            sees("regalo");
             shot("everything");
+            below("regalo");
+            below("dentista");
             click(R.string.earlier_plans);
-            sees("fiesta"); // what is over stays
+            below("fiesta"); // what is over stays
             click("Luna");
             sees(app.getString(R.string.see_these, "Luna"));
-            sees("regalo");
-            until("only what is between the two", () -> find(root(), "dentista", 0) == null);
+            below("regalo");
             shot("one-place");
+            until("only what is between the two", () -> find(root(), "dentista", 0) == null);
             click(R.string.everything);
             sees(R.string.see_all);
             type(R.string.new_event, "cena");
@@ -367,6 +367,7 @@ public final class DeviceTest extends Instrumentation {
             click("Luna");
             click(android.R.string.ok);
             until("only for Luna", () -> luna.h.tasks.everything().stream().anyMatch(t -> t.text().equals("cena") && !t.family && t.list.length == 2));
+            shot("everything-again");
             back();
             until("closed", () -> find(root(), app.getString(R.string.see_all), 0) == null);
             away();
@@ -2168,6 +2169,11 @@ public final class DeviceTest extends Instrumentation {
 
     private void sees(String text) throws Exception {
         wait(text, 1);
+    }
+
+    /** It may be further down. */
+    private void below(String text) throws Exception {
+        until("\"" + text + "\" further down", () -> find(root(), text, 1) != null || scroll(root()) && false);
     }
 
     private static boolean press(AccessibilityNodeInfo n, int action) {

@@ -47,6 +47,7 @@ final class PlanPages {
     private Place from;               // of the screen behind. Null: everything
     private Place place;              // where we are. Null: everything
     private boolean down;             // we came from above, and "back" goes there again
+    private boolean jump;             // to those that are over
     private int tab, past;            // how many of those that are over we see
     private YearMonth month = YearMonth.now();
     private int day;                  // chosen in the calendar, or 0
@@ -494,11 +495,16 @@ final class PlanPages {
         if (all.isEmpty()) return;
         Button b = a.button(title, false, v -> {
             past = past == 0 ? 30 : 0;
+            jump = past > 0;
             refresh();
         });
         b.setText(a.getString(title) + "  \u00b7  " + all.size() + (past == 0 ? "  \u25be" : "  \u25b4"));
         b.setContentDescription(a.getString(title));
         body.addView(b, a.wide(16));
+        if (jump) body.post(() -> {
+            if (b.getParent() != null) ((ScrollView) b.getParent().getParent()).smoothScrollTo(0, b.getTop());
+        }); // they open below what one sees
+        jump = false;
         for (int i = all.size() - 1; i >= Math.max(0, all.size() - past); i--) body.addView(row(all.get(i))); // the latest first
         if (past > 0 && past < all.size()) body.addView(a.button(R.string.show_more, false, v -> {
             past += 30;
@@ -525,7 +531,8 @@ final class PlanPages {
         List<Place> at = of(r);
         if (at.size() < r.all.size()) return row; // a tribe has just gone
         if (t.event()) {
-            TextView sign = text("\ud83d\udcc5", 20, WHITE);
+            LocalDate d = at(t.day());
+            TextView sign = text(d.getDayOfMonth() + "\n" + d.getMonth().getDisplayName(TextStyle.SHORT, Locale.getDefault()), 14, GOLD);
             sign.setGravity(Gravity.CENTER);
             sign.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.addView(sign, new LinearLayout.LayoutParams(a.dp(48), a.dp(48)));
