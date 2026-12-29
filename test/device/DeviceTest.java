@@ -816,6 +816,24 @@ public final class DeviceTest extends Instrumentation {
             back();
             lm.removeTestProvider("gps");
         });
+        test("export", () -> {
+            home();
+            shell("rm -rf /sdcard/Pictures/Lumbre");
+            click(R.string.more);
+            click(R.string.take);
+            sees(R.string.take_words);
+            shot("export");
+            click(R.string.take_where);
+            sees(R.string.take_lock); // no lock, no export
+            click(android.R.string.ok);
+            check(shell("ls /sdcard/Pictures").indexOf("Lumbre\n") < 0 || shell("find /sdcard/Pictures/Lumbre -name '*.html'").isEmpty(), "nothing has left");
+            shell("locksettings set-pin 1234");
+            try {
+                export(luna);
+            } finally {
+                shell("locksettings clear --old 1234");
+            }
+        });
         test("stop-sharing", () -> {
             home();
             Item trip = radio().hearth.outings.go("a wrong person", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
@@ -1903,6 +1921,64 @@ public final class DeviceTest extends Instrumentation {
             part.putString("stream", "SHOT " + name + " " + i + " " + s.substring(i * 900, Math.min(s.length(), i * 900 + 900)) + "\n");
             sendStatus(0, part);
         }
+    }
+
+    /** With a lock on the phone. */
+    private void export(Pal luna) throws Exception {
+        click(R.string.more);
+        click(R.string.take);
+        take();
+        String all = shell("find /sdcard/Pictures/Lumbre -type f");
+        check(all.contains("/" + app.getString(R.string.take_words_folder) + "/" + app.getString(R.string.everybody) + ".html") && all.contains(".m4a") && all.contains(".jpg") && all.contains(".mp4"), "all of it:\n" + all);
+        int files = all.split("\n").length;
+        String voice = all.substring(all.lastIndexOf("\n", all.indexOf(".m4a")) + 1, all.indexOf(".m4a") + 4);
+        File copy = new File(dir("export"), "voice.m4a");
+        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("cat " + voice.replace(" ", "\\ "))); FileOutputStream out = new FileOutputStream(copy)) {
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+        }
+        if (copy.length() > 0) { // the shell of tests does not like spaces everywhere
+            android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
+            m.setDataSource(copy.getPath());
+            long ms = Long.parseLong(m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+            m.release();
+            say("   a voice of " + ms + " ms in " + copy.length() + " bytes");
+            check(ms > 900 && copy.length() < ms * 7 + 4000, "it can be heard, and is small");
+        }
+        click(R.string.more);
+        click(R.string.take);
+        take();
+        check(shell("find /sdcard/Pictures/Lumbre -type f").split("\n").length == files, "once more, and nothing is there twice");
+        click(R.string.more);
+        click(R.string.family);
+        click("Luna");
+        click(R.string.take);
+        sees(app.getString(R.string.take_title, "Luna"));
+        click(android.R.string.cancel);
+    }
+
+    /** Through Android's own screens: first the lock, then where the person chooses the folder. */
+    private void take() throws Exception {
+        click(R.string.take_where);
+        until("Android asks who we are", 60, () -> {
+            if (!shell("dumpsys window").contains("mCurrentFocus") || find(root(), app.getString(R.string.take_where), 0) != null) return false;
+            Thread.sleep(2500);
+            shell("input text 1234");
+            Thread.sleep(500);
+            shell("input keyevent 66");
+            Thread.sleep(2500);
+            return true;
+        });
+        String done = app.getString(R.string.take_done, 1, 2, 3).split("\n")[0];
+        until("the copy is there", 120, () -> {
+            for (String w : new String[]{"USE THIS FOLDER", "Use this folder", "ALLOW", "Allow", "SELECT", "Select"}) {
+                AccessibilityNodeInfo n = find(root(), w, 0);
+                if (n != null && n.isEnabled()) press(n, AccessibilityNodeInfo.ACTION_CLICK);
+            }
+            Thread.sleep(700);
+            return find(root(), done, 1) != null;
+        });
+        click(android.R.string.ok);
     }
 
     private FireView.Seat seat(Pal p) throws Exception {

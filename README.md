@@ -23,6 +23,11 @@ most. When it has been longer than is usual between you, a bowl appears above it
 the messages of the two of you and from the days on which the other phone was next to it, over Bluetooth or the same Wi-Fi. Of that it keeps only the day; nothing of this is ever sent.
 Switch it off in **More > What the signs mean**, and those days are erased.
 
+**Export.** **More > Export**, or hold somebody's face, puts a copy in a folder that you choose: *Conversations*, with a page for each that opens in any browser and the voices as `.m4a`, and
+*Photos and videos*. You decide which conversations, and which of the two. In a folder that your cloud copies, your photos go there too. The next time, in the same folder, only what is new is added.
+Lumbre needs no permission for it: Android gives it that folder and no other. Each time it asks for a fingerprint first (or the PIN, on a phone without one; with no lock at all nothing can be
+exported), so that an unlocked phone in other hands is not enough. The copy is not sealed, and what is deleted in Lumbre stays in it.
+
 **Photos and videos.** Tap the camera for a photo, hold it for a video of up to a minute, or choose one from the gallery
 (videos up to 30 MB). You see it, and whom it is for, before it goes. Photos arrive by themselves; videos only over Wi-Fi, or when you tap them.
 The place where they were taken, which phones like to write inside, is removed.

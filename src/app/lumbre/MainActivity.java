@@ -47,6 +47,7 @@ public final class MainActivity extends Activity {
 
     final OutingPages outings = new OutingPages(this);
     final Updates updates = new Updates(this);
+    final TakePages take = new TakePages(this);
     SharedPreferences prefs;
     private FireView fire;
     private ScanView scan;
@@ -527,7 +528,7 @@ public final class MainActivity extends Activity {
     /** A small picture says it faster than words. */
     private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
-            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.channel, "ℹ\uFE0F", R.string.move, "🚚",
+            R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.take, "💾", R.string.channel, "ℹ\uFE0F", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
             R.string.later, "⏰", R.string.add_tribe, "🔥", R.string.this_tribe, "⛺", R.string.plugins, "🔌", R.string.thing_name, "✏\uFE0F", R.string.thing_now, "🔄", R.string.ears_when, "👂", R.string.pin, "📌", R.string.unpin, "📌", R.string.tribe_name, "✏\uFE0F",
             R.string.join, "🔳", R.string.light, "🔥", R.string.light_passing, "🎒"};
@@ -929,6 +930,7 @@ public final class MainActivity extends Activity {
         Hearth h = Radio.on.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
         items.put(getString(R.string.messages), () -> messages(java.util.Collections.singleton(p.id)));
+        items.put(getString(R.string.take), () -> take.ask(Radio.on.here, p.id));
         if (h.unproven(p.id) || h.misses(p.id)) items.put(getString(R.string.together), () -> meet(h, p));
         items.put(getString(R.string.check), () -> {
             String code = h.peers.code(p.device);
@@ -1194,6 +1196,7 @@ public final class MainActivity extends Activity {
         items.put(getString(R.string.loud), this::loud);
         if (h != null) items.put(getString(R.string.sound), this::sound);
         if (h != null) items.put(getString(R.string.signs), this::signs);
+        if (h != null) items.put(getString(R.string.take), () -> take.ask(r.here, 0));
         items.put(getString(R.string.sleep_ok), this::asleep);
         items.put(getString(R.string.stop), () -> {
             if (Radio.on != null) Radio.on.stop();
@@ -1602,6 +1605,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         if (code == 3 && Radio.on != null) Radio.on.openBlue(); // Bluetooth is on, or not
+        if (code == TakePages.PROOF && result == RESULT_OK) take.proved();
         if (code == 6 && result == RESULT_OK) tribes.count(true);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
@@ -1611,6 +1615,7 @@ public final class MainActivity extends Activity {
             return k != null ? () -> scanned(k) : () -> tell(Keys.ours(raw) ? R.string.scan_old : R.string.scan_none);
         });
         if (code == 4) outings.open(u);
+        if (code == TakePages.CODE) take.into(u);
         if (code != 1) return;
         String kind = String.valueOf(getContentResolver().getType(u));
         away(() -> {
