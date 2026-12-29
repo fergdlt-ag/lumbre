@@ -1923,6 +1923,15 @@ public final class DeviceTest extends Instrumentation {
         }
     }
 
+    private static AccessibilityNodeInfo editable(AccessibilityNodeInfo n) {
+        if (n == null || n.isEditable()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo in = editable(n.getChild(i));
+            if (in != null) return in;
+        }
+        return null;
+    }
+
     /** With a lock on the phone. */
     private void export(Pal luna) throws Exception {
         click(R.string.more);
@@ -1968,6 +1977,8 @@ public final class DeviceTest extends Instrumentation {
                 if (who.contains("documentsui")) return true;
                 if (now != null && !who.equals(app.getPackageName()) && SystemClock.elapsedRealtime() - typed[0] > 8000) {
                     Thread.sleep(1500); // it is there, and still moving
+                    AccessibilityNodeInfo box = editable(root());
+                    if (box != null) box.performAction(AccessibilityNodeInfo.ACTION_FOCUS); // Android 8 may have put it on "Cancel"
                     shell("input text 1234");
                     Thread.sleep(500);
                     shell("input keyevent 66");
@@ -1977,7 +1988,6 @@ public final class DeviceTest extends Instrumentation {
             });
         } catch (AssertionError e) {
             say("   the screens were:" + seen[0]);
-            for (String l : shell("logcat -d -t 6000").split("\n")) if (l.contains("documentsui") || l.contains("ConfirmLock") || l.contains("take_") || l.contains("AndroidRuntime") || l.contains("START u0")) say("   " + l);
             throw e;
         }
         String done = app.getString(R.string.take_done, 1, 2, 3).split("\n")[0];
