@@ -112,11 +112,11 @@ final class PlanPages {
         return all;
     }
 
-    /** Every place where something can stand: the tribes first, then the people, then the groups that have something. */
+    /** Every place where something can stand: tribe by tribe, first what everybody there sees, then the people, then the groups that have something. */
     private static List<Place> places(boolean used) {
         List<Place> all = new ArrayList<>();
-        for (Camp c : camps()) all.add(new Place(c, 0, new TreeSet<>()));
         for (Camp c : camps()) {
+            all.add(new Place(c, 0, new TreeSet<>()));
             List<Place> here = new ArrayList<>();
             if (!used) for (Tribe.Person p : c.hearth.others()) {
                 Set<Integer> one = new TreeSet<>(java.util.Collections.singleton(p.id));
