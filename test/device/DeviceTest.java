@@ -324,7 +324,7 @@ public final class DeviceTest extends Instrumentation {
             until("ticked for everybody", () -> luna.h.tasks.of(0).get(0).done());
             click(R.string.calendar);
             sees(R.string.no_days);
-            sees(R.string.see_tribe);
+            sees(app.getString(R.string.who_will, app.getString(R.string.everybody)));
             String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG));
             click(today);
             sees(R.string.free_day);
@@ -347,29 +347,38 @@ public final class DeviceTest extends Instrumentation {
                 luna.h.tasks.write(one, Task.DAY, Task.number(d.getYear() * 10_000 + d.getMonthValue() * 100 + d.getDayOfMonth()));
             }
             clickStart(app.getString(R.string.plans));
-            sees(R.string.see_all);
+            sees(R.string.everything);
             click(R.string.calendar);
             shot("everything");
             below("regalo");
+            below(app.getString(R.string.only_you_and, "Luna")); // whose it is stands with it
             below("dentista");
             click(R.string.earlier_plans);
             below("fiesta"); // what is over stays
             click("Luna");
-            sees(app.getString(R.string.see_these, "Luna"));
+            sees(app.getString(R.string.who_will, "\ud83d\udd12 " + app.getString(R.string.only_you_and, "Luna")));
             below("regalo");
             shot("one-place");
             until("only what is between the two", () -> find(root(), "dentista", 0) == null);
             click(R.string.everything);
-            sees(R.string.see_all);
             type(R.string.new_event, "cena");
-            click(R.string.add);
+            clickStart(app.getString(R.string.who_will, app.getString(R.string.everybody)));
             sees(R.string.whom_for);
-            click("Luna");
+            click("\ud83d\udd12 " + app.getString(R.string.only_you_and, "Luna"));
+            click(R.string.add);
             click(android.R.string.ok);
             until("only for Luna", () -> luna.h.tasks.everything().stream().anyMatch(t -> t.text().equals("cena") && !t.family && t.list.length == 2));
-            shot("everything-again");
+            click(R.string.tasks);
+            shot("tasks");
+            shut();
+            chat();
+            clickStart(app.getString(R.string.plans));
+            click(R.string.calendar);
+            below("regalo"); // the tribe has everything of ours in it, also what is between two
+            shot("tribe");
             back();
-            until("closed", () -> find(root(), app.getString(R.string.see_all), 0) == null);
+            sees(R.string.write);
+            home();
             away();
             Task t = luna.h.tasks.add(Hearth.nobody());
             luna.h.tasks.write(t, Task.TEXT, Tasks.text("regar"));
@@ -2233,12 +2242,9 @@ public final class DeviceTest extends Instrumentation {
         wait(text, 1);
     }
 
-    /** From one place "back" goes up first, and only then out. */
     private void shut() throws Exception {
         back();
-        sees(R.string.see_all);
-        back();
-        until("the drawer is closed", () -> find(root(), app.getString(R.string.see_all), 0) == null);
+        until("the drawer is closed", () -> find(root(), app.getString(R.string.everything), 0) == null);
         sees(R.string.more);
     }
 

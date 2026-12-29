@@ -197,7 +197,7 @@ public final class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (plans.isOpen()) plans.back();
+        if (plans.isOpen()) plans.close();
         else if (scan != null || naming || tribes.mapped() || plugins.isOpen()) begin();
         else if (viewing) {
             film().delete();
