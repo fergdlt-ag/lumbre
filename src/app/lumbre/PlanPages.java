@@ -360,6 +360,7 @@ final class PlanPages {
         }
         TextView title = a.words(R.string.everything, 22, true);
         if (place != null) title.setText("\u203a " + place.title(a));
+        title.setGravity(Gravity.START);
         title.setSingleLine();
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1);

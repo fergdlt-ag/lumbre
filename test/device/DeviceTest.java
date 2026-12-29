@@ -406,7 +406,7 @@ public final class DeviceTest extends Instrumentation {
             until("one tap, and it is on the list again", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("milk") && !t.done()));
             click(R.string.tasks);
             until("and not among the tasks", () -> find(root(), "milk", 0) == null);
-            back();
+            shut();
         });
         test("bring", () -> {
             chat();
@@ -480,8 +480,7 @@ public final class DeviceTest extends Instrumentation {
             click("Luna");
             click(R.string.count_one);
             until("they pay together", () -> Tasks.purses(ben.h.tasks.of(0), all.list).size() == 1);
-            back();
-            sees(R.string.more);
+            shut();
         });
         test("talk", () -> {
             home();
@@ -2169,6 +2168,15 @@ public final class DeviceTest extends Instrumentation {
 
     private void sees(String text) throws Exception {
         wait(text, 1);
+    }
+
+    /** From one place "back" goes up first, and only then out. */
+    private void shut() throws Exception {
+        back();
+        sees(R.string.see_all);
+        back();
+        until("the drawer is closed", () -> find(root(), app.getString(R.string.see_all), 0) == null);
+        sees(R.string.more);
     }
 
     /** It may be further down. */
