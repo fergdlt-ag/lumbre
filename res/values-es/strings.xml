@@ -346,9 +346,9 @@
     <string name="for_us">%1$s te ha puesto una tarea</string>
     <string name="recovered">recuperado de %1$s</string>
     <string name="everything">Todo</string>
-    <string name="see_all">De todas tus tribus y contactos</string>
-    <string name="see_tribe">Lo ve toda la tribu</string>
-    <string name="see_these">Solo lo veis tú y %1$s</string>
+    <string name="only_you_and">Solo tú y %1$s</string>
+    <string name="for_all">Para todos</string>
+    <string name="who_will">Quién lo verá: %1$s</string>
     <string name="whom_for">¿Para quién es?</string>
     <string name="change_where">Está en varios sitios. ¿Cuál quieres cambiar?</string>
     <string name="done_tasks">Hechas</string>

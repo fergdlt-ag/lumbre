@@ -88,7 +88,8 @@ to each one. A family is never like that: this is decided when the tribe begins,
 **Plans and shared costs.** Every conversation has a drawer, half hidden at the right edge: pull it to the middle, or tap it. In it are tasks,
 each with a person, a day and a price if you like; a calendar with events and with the tasks that have a day; and who pays whom, with as few payments as possible and exact to the cent.
 The drawer at the fire shows everything: the tasks and the calendar of all your tribes and people together. The same event in several places is one line, only on your phone.
-Tap a tribe or a person to see only what is theirs, and `Everything` to go up again. Whoever wrote something can show it to those who joined later.
+Each place has its name and its colour next to what stands in it. Tap a tribe for all that is yours there, also what you share with each person, or a person for only that.
+Before you write, it says who will see it. Whoever wrote something can show it to those who joined later.
 The shopping list takes several things at once (`2 milk, bread, 1 kg tomatoes`), puts them in the order of the shop, and remembers: it suggests what you buy and,
 once it has seen something bought three times, tells when it must be running out. Also from the conversation: `bring: milk, bread` or `/bring [milk, bread]` (or `buy`, `compra`); the word lights up, and the message goes to the list.
 That memory is shared by the people of the conversation and never leaves their phones.

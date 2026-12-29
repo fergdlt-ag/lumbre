@@ -347,9 +347,9 @@
     <string name="for_us">%1$s gave you something to do</string>
     <string name="recovered">recovered from %1$s</string>
     <string name="everything">Everything</string>
-    <string name="see_all">From all your tribes and people</string>
-    <string name="see_tribe">Everybody in the tribe sees this</string>
-    <string name="see_these">Only you and %1$s see this</string>
+    <string name="only_you_and">Only you and %1$s</string>
+    <string name="for_all">For everybody</string>
+    <string name="who_will">Who will see it: %1$s</string>
     <string name="whom_for">Whom is it for?</string>
     <string name="change_where">It is in several places. Which one do you want to change?</string>
     <string name="done_tasks">Done</string>
