@@ -23,8 +23,13 @@ if [ "${3:-}" = scan ]; then
     java -cp "$P" app.lumbre.Poster "$P/lumbre.png"; cp "$P/lumbre.png" "$W/"
     printf 'poster lumbre\nsize 1 1\nposition 0 0 -1.8\nrotation 0 0 0\ndefault lumbre.png\n' >> "$W/Toren1BD.posters"
 fi
+# Android 16 uses the current software renderer. Keep the older images on their tested backend.
+set -- -gpu swiftshader_indirect
+if [ "$API" -ge 36 ]; then
+    set -- -gpu swiftshader -feature -Vulkan -memory 4096 -show-kernel
+fi
 nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-    -gpu swiftshader_indirect -camera-back $CAMERA -camera-front emulated > emulator.log 2>&1 &
+    "$@" -camera-back $CAMERA -camera-front emulated > emulator.log 2>&1 &
 adb() { timeout 20 "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
 started=$(date +%s)
 until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
