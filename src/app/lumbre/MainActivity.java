@@ -45,6 +45,7 @@ public final class MainActivity extends Activity {
     static final int FILL = LayoutParams.MATCH_PARENT, WRAP = LayoutParams.WRAP_CONTENT;
     static final int DEEP = 0xFF17405A, INK = 0xFF2B2230, FLAME = 0xFFF99A2E;
 
+    final Waypoint waypoint = new Waypoint(this);
     final OutingPages outings = new OutingPages(this);
     final Updates updates = new Updates(this);
     final TakePages take = new TakePages(this);
@@ -93,6 +94,7 @@ public final class MainActivity extends Activity {
         prefs = Vault.prefs(this);
         animal = prefs.getInt("animal", 0);
         if (b == null) film().delete();
+        else waypoint.restore(b);
         if (b != null && b.getIntArray("chosen") != null) for (int p : b.getIntArray("chosen")) chosen.add(p);
         if (!Vault.any(this)) welcome();
         else {
@@ -113,6 +115,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
+        waypoint.save(b);
         int[] all = new int[chosen.size()];
         int n = 0;
         for (int p : chosen) all[n++] = p;
@@ -1619,6 +1622,10 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
+        if (code == Waypoint.SAVE) {
+            waypoint.result(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (code == 3 && Radio.on != null) Radio.on.openBlue(); // Bluetooth is on, or not
         if (code == TakePages.PROOF && result == RESULT_OK) take.proved();
         if (code == 6 && result == RESULT_OK) tribes.count(true);
