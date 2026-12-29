@@ -285,6 +285,16 @@
     <string name="pin_end">I end here</string>
     <string name="gpx">GPX route</string>
     <string name="garmin">Garmin</string>
+    <string name="point_connect">Garmin Connect (beta)</string>
+    <string name="point_maps">Google Maps</string>
+    <string name="point_gpx">GPX for Explore</string>
+    <string name="point_connect_help">Share only these coordinates with Garmin Connect as a Google Maps link. Google may also receive the point. If Connect recognises it, choose your watch and sync. Otherwise try Google Maps.</string>
+    <string name="point_maps_help">Google Maps will receive only these coordinates. Check the pin, tap Share, choose Garmin Connect, then select your watch and sync.</string>
+    <string name="point_send">Send to Connect</string>
+    <string name="point_open">Open Maps</string>
+    <string name="point_no_connect">Garmin Connect could not open this link. Check that the app is installed and up to date, or use GPX.</string>
+    <string name="point_no_maps">Google Maps could not open this point. You can also save a GPX file.</string>
+    <string name="point_options">Other options</string>
     <string name="waypoint_name">Point name (optional)</string>
     <string name="waypoint_help">Save this point as a GPX file for Garmin Explore. It contains only the coordinates and name. Choose a local folder to keep it off cloud storage.</string>
     <string name="waypoint_invalid">Choose a point within the map.</string>

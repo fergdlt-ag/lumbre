@@ -40,6 +40,37 @@ final class Waypoint {
             a.tell(R.string.waypoint_invalid);
             return;
         }
+        String[] choices = {a.getString(R.string.point_connect), a.getString(R.string.point_maps), a.getString(R.string.point_gpx)};
+        new AlertDialog.Builder(a).setTitle(title).setItems(choices, (d, i) -> {
+            if (i == 2) file(title, point);
+            else share(title, point, i == 0);
+        }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    /** Android can tell us that an app opened. Only the watch can confirm the destination. */
+    private void share(String title, int[] point, boolean connect) {
+        String coordinates = String.format(Locale.ROOT, "%.6f,%.6f", point[0] / 1e6, point[1] / 1e6);
+        Uri pin = Uri.parse("https://www.google.com/maps/search/").buildUpon()
+                .appendQueryParameter("api", "1").appendQueryParameter("query", coordinates).build();
+        Intent send = connect
+                ? new Intent(Intent.ACTION_SEND).setPackage("com.garmin.android.apps.connectmobile")
+                        .setType("text/plain").putExtra(Intent.EXTRA_TEXT, pin.toString())
+                : new Intent(Intent.ACTION_VIEW, pin).setPackage("com.google.android.apps.maps");
+        new AlertDialog.Builder(a).setTitle(title)
+                .setMessage(connect ? R.string.point_connect_help : R.string.point_maps_help)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(connect ? R.string.point_send : R.string.point_open, (d, w) -> {
+                    try {
+                        a.startActivity(send);
+                    } catch (ActivityNotFoundException | SecurityException e) {
+                        new AlertDialog.Builder(a).setMessage(connect ? R.string.point_no_connect : R.string.point_no_maps)
+                                .setPositiveButton(R.string.point_options, (dialog, which) -> confirm(title, point))
+                                .setNegativeButton(android.R.string.cancel, null).show();
+                    }
+                }).show();
+    }
+
+    private void file(String title, int[] point) {
         EditText name = new EditText(a);
         name.setSingleLine();
         name.setHint(R.string.waypoint_name);

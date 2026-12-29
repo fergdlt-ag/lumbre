@@ -811,6 +811,13 @@ public final class DeviceTest extends Instrumentation {
             click("El Alto", 1);
             click(R.string.garmin);
             sees("40.850000, -3.956000");
+            click(R.string.point_connect);
+            sees(R.string.point_connect_help);
+            click(app.getString(android.R.string.cancel));
+            pointLink(true);
+            pointLink(false);
+            click(R.string.garmin);
+            click(R.string.point_gpx);
             sees(R.string.waypoint_help);
             type(R.string.waypoint_name, "Peña & <Sol>");
             Instrumentation.ActivityMonitor picker = new Instrumentation.ActivityMonitor() {
@@ -2010,6 +2017,37 @@ public final class DeviceTest extends Instrumentation {
             if (in != null) return in;
         }
         return null;
+    }
+
+    /** Intercept the handoff so no coordinates reach a third party during tests. */
+    private void pointLink(boolean connect) throws Exception {
+        click(R.string.garmin);
+        click(connect ? R.string.point_connect : R.string.point_maps);
+        sees(connect ? R.string.point_connect_help : R.string.point_maps_help);
+        java.util.concurrent.atomic.AtomicReference<Intent> opened = new java.util.concurrent.atomic.AtomicReference<>();
+        Instrumentation.ActivityMonitor receiver = new Instrumentation.ActivityMonitor() {
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                opened.set(intent);
+                return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        addMonitor(receiver);
+        try {
+            click(connect ? R.string.point_send : R.string.point_open);
+            until("handed over the point", () -> opened.get() != null);
+        } finally {
+            removeMonitor(receiver);
+        }
+        Intent link = opened.get();
+        String pin = "https://www.google.com/maps/search/?api=1&query=40.850000%2C-3.956000";
+        if (connect) {
+            check(Intent.ACTION_SEND.equals(link.getAction()) && "com.garmin.android.apps.connectmobile".equals(link.getPackage())
+                    && "text/plain".equals(link.getType()) && pin.equals(link.getStringExtra(Intent.EXTRA_TEXT))
+                    && link.getExtras().size() == 1 && link.getData() == null, "only the pin for Connect");
+        } else {
+            check(Intent.ACTION_VIEW.equals(link.getAction()) && "com.google.android.apps.maps".equals(link.getPackage())
+                    && pin.equals(link.getDataString()) && link.getExtras() == null, "only the pin for Maps");
+        }
     }
 
     /** With a lock on the phone. */
