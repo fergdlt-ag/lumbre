@@ -45,8 +45,11 @@ Mark where you go, and where you end if it is another place, by tapping the map 
 [Instituto Geográfico Nacional](https://www.ign.es) (CC BY 4.0), and Switzerland, from [swisstopo](https://www.swisstopo.admin.ch), and the area of your outing is kept on the phone for when there is no coverage.
 Their servers see which area you look at and the names you look for, but not who you are in Lumbre nor the way you walk. Elsewhere the way is drawn without a map.
 
-**A point for Garmin Explore.** While planning an outing, mark a place on the map or load a GPX route. Tap **Garmin**, choose the destination or finish if they differ, check the coordinates and optionally name the point. This does not start the outing.
-Save the GPX locally and choose **Open Explore**. If it does not open, [import the file from the Explore library](https://support.garmin.com/en-US/?faq=JB2oAqEgCU17c7IqE3yHvA).
+**A point for a Garmin watch.** While planning an outing, mark a place on the map or load a GPX route. Tap **Garmin**, choose the destination or finish if they differ and check the coordinates. This does not start the outing. Only the watch can confirm what arrived.
+
+- **Garmin Connect (beta)** sends the coordinates to Connect as a Google Maps link. Garmin does not document support for links sent directly by other apps. If Connect shows the right pin, select your watch and sync. Otherwise use the next option.
+- **Google Maps** opens the pin. Check it, then [share it with Garmin Connect, choose the device and sync](https://support.garmin.com/en-US/?faq=SVV3VeaxSL7nbaih1OOpG6). Both link options may disclose the point to Google and Garmin. Neither includes the outing name, route or family.
+- **GPX for Explore** lets you name the point. Save the GPX locally and choose **Open Explore**. If it does not open, [import the file from the Explore library](https://support.garmin.com/en-US/?faq=JB2oAqEgCU17c7IqE3yHvA).
 [Sync the paired compatible watch](https://support.garmin.com/en-US/?faq=juwN9E3jlu5Io5IvAw5ac6) and check the saved location before navigating.
 The file contains one waypoint. It is an independent copy outside Lumbre, including if Garmin syncs it to your account. Stopping an outing does not delete that copy.
 
