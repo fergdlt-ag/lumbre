@@ -1690,6 +1690,7 @@ public final class DeviceTest extends Instrumentation {
     private void test(String name, Job job) throws Exception {
         long start = SystemClock.elapsedRealtime();
         try {
+            android.util.Log.i("lumbretest", "begin " + name);
             job.run();
             say("ok " + name + " " + (SystemClock.elapsedRealtime() - start) / 1000 + "s");
         } catch (Throwable e) {

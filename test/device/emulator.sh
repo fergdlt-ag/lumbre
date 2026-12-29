@@ -23,8 +23,14 @@ if [ "${3:-}" = scan ]; then
     java -cp "$P" app.lumbre.Poster "$P/lumbre.png"; cp "$P/lumbre.png" "$W/"
     printf 'poster lumbre\nsize 1 1\nposition 0 0 -1.8\nrotation 0 0 0\ndefault lumbre.png\n' >> "$W/Toren1BD.posters"
 fi
+# The Android 16 host renderer can lose the display buffer during screen capture.
+# Draw inside Android for the instrumented family tests. The virtual scene uses the host GPU.
+GPU=swiftshader_indirect
+case "$API-${3:-}" in
+    36-day|36-life|36-roads) GPU=off;;
+esac
 nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-    -gpu swiftshader_indirect -camera-back $CAMERA -camera-front emulated > emulator.log 2>&1 &
+    -gpu "$GPU" -camera-back $CAMERA -camera-front emulated > emulator.log 2>&1 &
 adb() { timeout 20 "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
 started=$(date +%s)
 until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
