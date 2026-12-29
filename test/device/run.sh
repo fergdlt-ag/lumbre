@@ -19,14 +19,19 @@ allow() { # what a person would allow when asked. Older phones do not know all o
 }
 phase() {
     echo "== $1"
+    # Keep the last test messages on the runner even if the device disconnects.
+    "$ANDROID_HOME/platform-tools/adb" logcat -T 1 '*:S' lumbretest:I AndroidRuntime:E > "$O/$1.log" 2>&1 &
+    logger=$!
     adb shell am instrument -w -r -e phase "$1" app.lumbre.test/app.lumbre.DeviceTest > $O/$1.txt 2>&1 || true
+    kill "$logger" 2>/dev/null || true
+    wait "$logger" 2>/dev/null || true
     sed -n 's/^INSTRUMENTATION_STATUS: stream=//p; /shortMsg/p; /longMsg/p; /Process crashed/p' $O/$1.txt
-    adb shell true || { tail -5 $O/$1.txt; echo "the emulated phone has died:"; tail -40 emulator.log; free -m; exit 1; }
+    adb shell true || { tail -30 "$O/$1.log"; tail -5 $O/$1.txt; echo "the emulated phone has died:"; tail -40 emulator.log; free -m; exit 1; }
 }
 adb logcat -c || true
 adb uninstall app.lumbre > /dev/null 2>&1 || true
-adb install -r Lumbre.apk
-adb install -r $O/LumbreTests.apk
+adb install --no-incremental -r Lumbre.apk
+adb install --no-incremental -r $O/LumbreTests.apk
 allow
 case $PART in
     life) phase seed;;
@@ -37,7 +42,7 @@ if [ $PART = life ] || [ $PART = all ]; then
 echo "== update"
 adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 3
 adb shell input keyevent HOME; sleep 2
-adb install -r Lumbre.apk
+adb install --no-incremental -r Lumbre.apk
 sleep 8
 if adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
 restart() { # the phone goes off and on again
