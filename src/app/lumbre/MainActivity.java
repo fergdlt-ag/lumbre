@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
 
     private void returnFromMedia() {
         if (returnChat && Radio.on != null) messages(chosen);
-        else home();
+        else begin();
     }
 
     private void begin() {
@@ -292,6 +292,7 @@ public final class MainActivity extends Activity {
         page.addView(words(R.string.hello_more, 16, false), wide(10));
         page.addView(button(R.string.join, true, v -> scan()), wide(compact ? 20 : 40));
         page.addView(button(R.string.light, false, v -> who(null)), wide(12));
+        page.addView(quiet(R.string.personal_map, v -> personalMap()), wide(8));
     }
 
     /** Whoever holds the phone for a moment should not begin to count for its owner. */
@@ -538,7 +539,7 @@ public final class MainActivity extends Activity {
     }
 
     /** A small picture says it faster than words. */
-    private static final Object[] ICONS = {R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
+    private static final Object[] ICONS = {R.string.personal_map, "🗺", R.string.camera, "📷", R.string.outing, "⛰\uFE0F", R.string.im_ok, "👍", R.string.where, "📍", R.string.help, "🆘", R.string.search, "🔍",
             R.string.up_now, "🎁", R.string.replay, "🔁", R.string.invite, "➕", R.string.family, "👪", R.string.reach, "📡", R.string.rename, "✏\uFE0F", R.string.loud, "🔊",
             R.string.sound, "🎧", R.string.signs, "❓", R.string.sleep_ok, "🔋", R.string.guard, "🚀", R.string.stop, "🌙", R.string.leave, "🚪", R.string.take, "💾", R.string.channel, "ℹ\uFE0F", R.string.move, "🚚",
             R.string.messages, "💬", R.string.together, "🤝", R.string.check, "🔐", R.string.new_phone, "📱", R.string.admin_on, "⭐", R.string.admin_off, "👤", R.string.expel, "🚫",
@@ -1194,6 +1195,7 @@ public final class MainActivity extends Activity {
         Hearth h = r == null || r.hearth.me == 0 ? null : r.hearth;
         Map<String, Runnable> items = new LinkedHashMap<>();
         updates.menu(h, items);
+        items.put(getString(R.string.personal_map), this::personalMap);
         if (r != null && r.last != null && r.speaking == null && !r.recording) items.put(getString(R.string.replay), () -> {
             audible();
             if (Radio.on != null) Radio.on.replay();
@@ -1488,11 +1490,16 @@ public final class MainActivity extends Activity {
         return camp + " " + circle;
     }
 
+    private void personalMap() {
+        outings.personal(chat != null);
+    }
+
     /** Everything that is not words or voice. */
     private void plus() {
         Map<String, Runnable> items = new LinkedHashMap<>();
         items.put(getString(R.string.camera), this::camera);
         items.put(getString(R.string.outing), outings::outing);
+        items.put(getString(R.string.personal_map), this::personalMap);
         for (int text : new int[]{R.string.im_ok, R.string.where, R.string.help}) items.put(getString(text), () -> post(getString(text)));
         items.put(getString(R.string.search), () -> {
             boolean open = find.getVisibility() == View.VISIBLE;

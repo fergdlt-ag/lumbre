@@ -92,6 +92,24 @@ public final class DeviceTest extends Instrumentation {
     private void begin() throws Exception {
         test("start-family", () -> {
             open();
+            Tiles.Web real = Tiles.web;
+            try {
+                Tiles.web = url -> { throw new java.io.IOException("offline"); };
+                click(R.string.personal_map);
+                sees(R.string.personal_hint);
+                check(find(app.getString(R.string.set_off)) == null, "no sharing before joining");
+                View map = viewOf(R.string.pick_place);
+                touch(map, MotionEvent.ACTION_DOWN);
+                touch(map, MotionEvent.ACTION_UP);
+                click(R.string.garmin);
+                sees(R.string.point_maps_help);
+                click(app.getString(android.R.string.cancel));
+                click(R.string.navigate_back);
+                sees(R.string.light);
+                check(!Vault.any(app), "using the map did not create a family");
+            } finally {
+                Tiles.web = real;
+            }
             click(R.string.light);
             sees(R.string.pick);
             runOnMainSync(() -> {
@@ -122,6 +140,10 @@ public final class DeviceTest extends Instrumentation {
         test("alone-first", () -> {
             open();
             sees(R.string.alone);
+            click(R.string.more);
+            click(R.string.personal_map);
+            sees(R.string.personal_hint);
+            click(R.string.navigate_back);
             sees(R.string.invite);
         });
         test("invite-qr", () -> {
@@ -805,18 +827,23 @@ public final class DeviceTest extends Instrumentation {
                         + "," + spot("Montaña", "Peñalara", 40.86, -3.95) + "," + spot("Paraje", "El Refugio", 40.8501, -3.95) : "") + "]}").getBytes("UTF-8");
                 return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
             };
+            click(R.string.personal_map);
+            sees(R.string.personal_hint);
+            check(find(app.getString(R.string.set_off)) == null, "no start button on the personal map");
+            type(R.string.where_to, "alto");
+            click("El Alto", 1);
+            pointLink();
+            click(R.string.navigate_back);
+            sees(R.string.write);
+            check(radio().hearth.outings.outing() == null && luna.latest(Item.OUTING) == null, "no outing for anyone");
+            click(R.string.plus);
             click(R.string.outing);
             sees(R.string.pick_place);
             type(R.string.where_to, "alto");
             click("El Alto", 1);
             click(R.string.garmin);
             sees("40.850000, -3.956000");
-            click(R.string.point_connect);
-            sees(R.string.point_connect_help);
-            click(app.getString(android.R.string.cancel));
-            pointLink(true);
-            pointLink(false);
-            click(R.string.garmin);
+            sees(R.string.point_maps_help);
             click(R.string.point_gpx);
             sees(R.string.waypoint_help);
             type(R.string.waypoint_name, "Peña & <Sol>");
@@ -2020,10 +2047,9 @@ public final class DeviceTest extends Instrumentation {
     }
 
     /** Intercept the handoff so no coordinates reach a third party during tests. */
-    private void pointLink(boolean connect) throws Exception {
+    private void pointLink() throws Exception {
         click(R.string.garmin);
-        click(connect ? R.string.point_connect : R.string.point_maps);
-        sees(connect ? R.string.point_connect_help : R.string.point_maps_help);
+        sees(R.string.point_maps_help);
         java.util.concurrent.atomic.AtomicReference<Intent> opened = new java.util.concurrent.atomic.AtomicReference<>();
         Instrumentation.ActivityMonitor receiver = new Instrumentation.ActivityMonitor() {
             @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
@@ -2033,21 +2059,15 @@ public final class DeviceTest extends Instrumentation {
         };
         addMonitor(receiver);
         try {
-            click(connect ? R.string.point_send : R.string.point_open);
+            click(R.string.point_open);
             until("handed over the point", () -> opened.get() != null);
         } finally {
             removeMonitor(receiver);
         }
         Intent link = opened.get();
         String pin = "https://www.google.com/maps/search/?api=1&query=40.850000%2C-3.956000";
-        if (connect) {
-            check(Intent.ACTION_SEND.equals(link.getAction()) && "com.garmin.android.apps.connectmobile".equals(link.getPackage())
-                    && "text/plain".equals(link.getType()) && pin.equals(link.getStringExtra(Intent.EXTRA_TEXT))
-                    && link.getExtras().size() == 1 && link.getData() == null, "only the pin for Connect");
-        } else {
-            check(Intent.ACTION_VIEW.equals(link.getAction()) && "com.google.android.apps.maps".equals(link.getPackage())
-                    && pin.equals(link.getDataString()) && link.getExtras() == null, "only the pin for Maps");
-        }
+        check(Intent.ACTION_VIEW.equals(link.getAction()) && "com.google.android.apps.maps".equals(link.getPackage())
+                && pin.equals(link.getDataString()) && link.getExtras() == null, "only the pin for Maps");
     }
 
     /** With a lock on the phone. */
