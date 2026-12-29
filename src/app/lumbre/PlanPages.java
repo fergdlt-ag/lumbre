@@ -28,20 +28,26 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** The drawer at the edge of every conversation: what there is to do, when, and who pays whom. */
+/**
+ * The drawer at the edge of every screen: what there is to do, when, and who pays whom. It has two floors.
+ * Above is everything together, of all tribes and people. Below is one place: a tribe, or the people of one conversation.
+ */
 final class PlanPages {
     private static final int TASKS = 0, SHOP = 1, DAYS = 2, MONEY = 3, WHITE = FireView.CREAM, SOFT = 0xFFDCCFBE, GOLD = 0xFFFFD08A;
 
     private final MainActivity a;
     private FrameLayout screen;       // where the handle is
     private TextView handle;
-    private LinearLayout panel, body, chips;
+    private LinearLayout panel, top, places, body, chips;
+    private View choice;              // the line with the places
+    private TextView sees;            // who sees what is in here
     private Map<String, Integer> usual; // products that everybody buys, and where they are
     private TextView[] tabs;
     private EditText more;
-    private long circle;
-    private Set<Integer> people;      // of this conversation. Nobody: all
-    private int tab;
+    private Place from;               // of the screen behind. Null: everything
+    private Place place;              // where we are. Null: everything
+    private boolean down;             // we came from above, and "back" goes there again
+    private int tab, past;            // how many of those that are over we see
     private YearMonth month = YearMonth.now();
     private int day;                  // chosen in the calendar, or 0
     private String drawn = "";
@@ -50,11 +56,93 @@ final class PlanPages {
         this.a = a;
     }
 
+    /** A conversation in a tribe: all of them, or some. */
+    private static final class Place {
+        final Camp camp;
+        final long circle;
+        final Set<Integer> people; // without us. Nobody: all
+
+        Place(Camp camp, long circle, Set<Integer> people) {
+            this.camp = camp;
+            this.circle = circle;
+            this.people = people;
+        }
+
+        Place(Camp camp, Task t) {
+            this(camp, t.circle(), new TreeSet<>());
+            if (!t.family) for (int p : t.list) if (p != camp.hearth.me) people.add(p);
+        }
+
+        boolean is(Place o) {
+            return camp == o.camp && circle == o.circle;
+        }
+
+        Tasks tasks() {
+            return camp.hearth.tasks;
+        }
+
+        List<Task> all() {
+            return tasks().of(circle);
+        }
+
+        String name(int person, MainActivity a) {
+            return person == camp.hearth.me ? a.getString(R.string.me) : camp.called(person);
+        }
+
+        String names(Iterable<Integer> all, MainActivity a) {
+            List<String> s = new ArrayList<>();
+            for (int p : all) s.add(name(p, a));
+            return String.join(", ", s);
+        }
+
+        String title(MainActivity a) {
+            return !people.isEmpty() ? names(people, a) : TribePages.many() ? camp.name() : a.getString(R.string.everybody);
+        }
+
+        /** Among all the others: also of which tribe, if there are several. */
+        String full(MainActivity a) {
+            return people.isEmpty() ? title(a) : camp.title(title(a));
+        }
+    }
+
+    private static List<Camp> camps() {
+        List<Camp> all = new ArrayList<>();
+        if (Radio.on != null) for (Camp c : Radio.on.camps) if (c.hearth.me != 0) all.add(c);
+        return all;
+    }
+
+    /** Every place where something can stand: the tribes first, then the people, then the groups that have something. */
+    private static List<Place> places(boolean used) {
+        List<Place> all = new ArrayList<>();
+        for (Camp c : camps()) all.add(new Place(c, 0, new TreeSet<>()));
+        for (Camp c : camps()) {
+            List<Place> here = new ArrayList<>();
+            if (!used) for (Tribe.Person p : c.hearth.others()) {
+                Set<Integer> one = new TreeSet<>(java.util.Collections.singleton(p.id));
+                here.add(new Place(c, c.hearth.circle(one), one));
+            }
+            for (Task t : c.hearth.tasks.everything()) {
+                Place there = new Place(c, t);
+                if (!t.text().isEmpty() && there.circle != 0 && here.stream().noneMatch(there::is)) here.add(there);
+            }
+            all.addAll(here);
+        }
+        return all;
+    }
+
     /** Another screen takes our place. */
     void leave() {
         screen = null;
         handle = null;
+        forget();
+    }
+
+    private void forget() {
         panel = null;
+        top = null;
+        places = null;
+        choice = null;
+        sees = null;
         body = null;
         chips = null;
         more = null;
@@ -65,17 +153,43 @@ final class PlanPages {
         return panel != null;
     }
 
-    private static Hearth hearth() {
-        return Radio.on == null || Radio.on.hearth.me == 0 ? null : Radio.on.hearth;
+    private Hearth hearth() {
+        if (Radio.on == null) return null;
+        Hearth h = place == null ? Radio.on.hearth : place.camp.hearth;
+        return h.me == 0 ? null : h;
+    }
+
+    /** One floor up, if we came from there. Otherwise the drawer closes. */
+    void back() {
+        if (place != null && down) go(null);
+        else close();
+    }
+
+    /** To another place. Null: everything. */
+    private void go(Place to) {
+        down = to != null;
+        place = to;
+        past = 0;
+        if (to == null && (tab == SHOP || tab == MONEY)) tab = TASKS; // each place has its own
+        drawn = "";
+        refresh();
     }
 
     // ---------------------------------------------------------------- the handle, and pulling it
 
     /** Half hidden at the edge. One can pull it to the middle, or just tap it. */
+    void handle(FrameLayout root) {
+        handle(root, null);
+    }
+
     void handle(FrameLayout root, long circle, Set<Integer> people) {
+        handle(root, Radio.on == null ? null : new Place(Radio.on.here, circle, new TreeSet<>(people)));
+    }
+
+    private void handle(FrameLayout root, Place of) {
         screen = root;
-        this.circle = circle;
-        this.people = new TreeSet<>(people);
+        from = of;
+        place = of;
         handle = a.words(R.string.plans, 15, true);
         handle.setText("\u2611");
         handle.setGravity(Gravity.CENTER_VERTICAL);
@@ -131,11 +245,8 @@ final class PlanPages {
     void close() {
         if (panel == null) return;
         View gone = panel;
-        panel = null;
-        body = null;
-        chips = null;
-        more = null;
-        drawn = "";
+        forget();
+        place = from;
         a.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(gone.getWindowToken(), 0);
         FrameLayout from = screen;
         behind(true);
@@ -146,6 +257,10 @@ final class PlanPages {
     private void build() {
         if (hearth() == null || screen == null) return;
         day = 0;
+        past = 0;
+        place = from;
+        down = false;
+        if (place == null && (tab == SHOP || tab == MONEY)) tab = TASKS;
         panel = new LinearLayout(a);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(MainActivity.DEEP);
@@ -155,15 +270,15 @@ final class PlanPages {
             v.setPadding(a.dp(12), a.dp(8) + i.getSystemWindowInsetTop(), a.dp(12), a.dp(8) + i.getSystemWindowInsetBottom());
             return i;
         });
-        LinearLayout top = new LinearLayout(a);
+        top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(a.backArrow());
-        TextView title = a.words(R.string.plans, 22, true);
-        title.setText(people.isEmpty() ? TribePages.many() ? Radio.on.here.name() : a.getString(R.string.everybody) : a.names(people));
-        title.setSingleLine();
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        top.addView(title, new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
         panel.addView(top);
+        sees = text("", 14, SOFT);
+        sees.setPadding(a.dp(6), 0, a.dp(6), a.dp(4));
+        panel.addView(sees);
+        places = new LinearLayout(a);
+        choice = along(places);
+        panel.addView(choice);
         LinearLayout row = new LinearLayout(a);
         int[] names = {R.string.tasks, R.string.shopping, R.string.calendar, R.string.costs};
         tabs = new TextView[names.length];
@@ -171,7 +286,12 @@ final class PlanPages {
             int which = k;
             Button b = a.button(names[k], false, v -> {
                 tab = which;
+                past = 0;
                 drawn = "";
+                if (place == null && (which == SHOP || which == MONEY)) { // those are of one place, and never together
+                    place = new Place(Radio.on.here, 0, new TreeSet<>());
+                    down = true;
+                }
                 refresh();
             });
             b.setSingleLine();
@@ -190,10 +310,7 @@ final class PlanPages {
         scroll.addView(body);
         panel.addView(scroll, new LinearLayout.LayoutParams(MainActivity.FILL, 0, 1));
         chips = new LinearLayout(a);
-        android.widget.HorizontalScrollView along = new android.widget.HorizontalScrollView(a);
-        along.setHorizontalScrollBarEnabled(false);
-        along.addView(chips);
-        panel.addView(along);
+        panel.addView(along(chips));
         LinearLayout foot = new LinearLayout(a);
         foot.setGravity(Gravity.CENTER_VERTICAL);
         more = a.field(a.getString(R.string.new_task), "");
@@ -220,6 +337,40 @@ final class PlanPages {
         refresh();
     }
 
+    private View along(View line) {
+        android.widget.HorizontalScrollView s = new android.widget.HorizontalScrollView(a);
+        s.setHorizontalScrollBarEnabled(false);
+        s.addView(line);
+        return s;
+    }
+
+    /** Where we are. In one place there is always the way up; above there is a way into each place. */
+    private void head() {
+        top.removeAllViews();
+        top.addView(a.backArrow());
+        if (place != null) {
+            Button up = a.button(R.string.everything, false, v -> go(null));
+            up.setText("\u2191 " + a.getString(R.string.everything));
+            up.setContentDescription(a.getString(R.string.everything));
+            up.setTextSize(15);
+            up.setMinHeight(a.dp(48));
+            up.setSingleLine();
+            top.addView(up, new LinearLayout.LayoutParams(MainActivity.WRAP, a.dp(48)));
+        }
+        TextView title = a.words(R.string.everything, 22, true);
+        if (place != null) title.setText("\u203a " + place.title(a));
+        title.setSingleLine();
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1);
+        rest.setMargins(a.dp(8), 0, 0, 0);
+        top.addView(title, rest);
+        sees.setText(place == null ? a.getString(R.string.see_all) : place.people.isEmpty() ? a.getString(R.string.see_tribe) : a.getString(R.string.see_these, place.title(a)));
+        places.removeAllViews();
+        List<Place> all = place == null ? places(true) : new ArrayList<>();
+        choice.setVisibility(all.size() > 1 ? View.VISIBLE : View.GONE);
+        for (Place p : all) chip(places, (p.people.isEmpty() ? "" : "\ud83d\udd12 ") + p.full(a), p.full(a), () -> go(p));
+    }
+
     /** Whoever hears the screen instead of seeing it should not wander into what the drawer covers. */
     private void behind(boolean there) {
         for (int i = 0; i < screen.getChildCount(); i++) {
@@ -236,28 +387,61 @@ final class PlanPages {
         if (handle == null) return;
         handle.setVisibility(h == null || panel != null ? View.GONE : View.VISIBLE);
         if (h == null) return;
-        int mine = h.tasks.mine(circle);
+        StringBuilder now = new StringBuilder().append(tab).append(month).append(day).append(' ').append(past).append(LocalDate.now()).append(panel != null);
+        for (Camp c : camps()) {
+            now.append(' ').append(c.id).append(c.name()).append(c.hearth.tasks.changes);
+            for (Tribe.Person p : c.hearth.tribe.people()) now.append(p.name).append(p.gone);
+        }
+        if (drawn.contentEquals(now)) return; // reading it all takes time, and this is asked often
+        drawn = now.toString();
+        List<Task> all = new ArrayList<>();
+        if (place != null) all = place.all();
+        int mine = place == null ? 0 : place.tasks().mine(all);
+        if (place == null) for (Camp c : camps()) mine += c.hearth.tasks.mine(c.hearth.tasks.everything());
         handle.setText(mine > 0 ? "\u2611" + mine : "\u2611");
         handle.setContentDescription(a.getString(R.string.plans) + (mine > 0 ? ". " + a.getString(R.string.for_you, mine) : ""));
         if (panel == null) return;
-        List<Task> all = h.tasks.of(circle);
-        StringBuilder now = new StringBuilder().append(tab).append(month).append(day).append(LocalDate.now());
-        for (Task t : all) for (Task.Field f : t.fields) now.append(f == null ? "-" : f.time + "/" + f.by + "/" + f.lent).append(' ');
-        for (Tribe.Person p : h.tribe.people()) now.append(p.name);
-        if (drawn.contentEquals(now)) return;
-        drawn = now.toString();
+        head();
         for (int k = 0; k < tabs.length; k++) {
             tabs[k].setBackground(a.round(k == tab ? MainActivity.FLAME : 0x26FFF1D6, 24));
             tabs[k].setTextColor(k == tab ? MainActivity.INK : WHITE);
             tabs[k].setSelected(k == tab);
         }
-        more.setHint(tab == MONEY ? R.string.new_cost : tab == SHOP ? R.string.new_product : R.string.new_task);
+        more.setHint(tab == MONEY ? R.string.new_cost : tab == SHOP ? R.string.new_product : tab == DAYS ? R.string.new_event : R.string.new_task);
         body.removeAllViews();
-        if (tab == TASKS) tasks(all);
+        if (tab == TASKS) tasks(rows());
         else if (tab == SHOP) shop(all);
-        else if (tab == DAYS) days(all);
+        else if (tab == DAYS) days(rows());
         else money(h, all);
         chips();
+    }
+
+    private List<Agenda.Row> rows() {
+        List<List<Task>> all = new ArrayList<>();
+        if (place != null) all.add(place.all());
+        else for (Camp c : camps()) all.add(c.hearth.tasks.everything());
+        return Agenda.of(all);
+    }
+
+    /** Where each of them stands. */
+    private List<Place> of(Agenda.Row r) {
+        List<Place> all = new ArrayList<>();
+        List<Camp> camps = camps();
+        for (int i = 0; i < r.all.size(); i++) if (place != null || r.tribes.get(i) < camps.size()) all.add(place != null ? place : new Place(camps.get(r.tribes.get(i)), r.all.get(i)));
+        return all;
+    }
+
+    /** From above one has to say whom it is for. */
+    private void where(java.util.function.Consumer<Place> then) {
+        List<Place> all = place == null ? places(false) : java.util.Collections.singletonList(place);
+        if (all.size() == 1) then.accept(all.get(0));
+        else pick(R.string.whom_for, all, then);
+    }
+
+    private void pick(int title, List<Place> all, java.util.function.Consumer<Place> then) {
+        String[] names = new String[all.size()];
+        for (int i = 0; i < names.length; i++) names[i] = all.get(i).full(a);
+        new AlertDialog.Builder(a).setTitle(title).setItems(names, (d, i) -> then.accept(all.get(i))).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void add() {
@@ -265,8 +449,8 @@ final class PlanPages {
         String text = more == null ? "" : more.getText().toString().trim();
         if (h == null) return;
         if (tab == MONEY) {
-            Task t = h.tasks.add(people);
-            if (t != null) edit(t, text, true);
+            Task t = h.tasks.add(place.people);
+            if (t != null) edit(place, t, text, true, false);
             more.setText("");
             return;
         }
@@ -276,24 +460,50 @@ final class PlanPages {
         }
         if (tab == SHOP) {
             more.setText("");
-            h.tasks.need(people, text);
+            h.tasks.need(place.people, text);
             chips();
             return;
         }
-        Task t = h.tasks.add(people);
-        if (t == null) return;
-        more.setText("");
-        h.tasks.write(t, Task.TEXT, Tasks.text(text));
-        if (tab == DAYS && day != 0) h.tasks.write(t, Task.DAY, Task.number(day));
+        boolean event = tab == DAYS;
+        where(to -> {
+            Task t = to.tasks().add(to.people);
+            if (t == null) return;
+            if (more != null) more.setText("");
+            if (event) edit(to, t, text, false, true); // it still needs its day and hour
+            else to.tasks().write(t, Task.TEXT, Tasks.text(text));
+        });
     }
 
-    private void tasks(List<Task> all) {
+    private void tasks(List<Agenda.Row> all) {
+        List<Agenda.Row> done = new ArrayList<>();
         int n = 0;
-        for (boolean done : new boolean[]{false, true}) for (Task t : all) if (!t.text().isEmpty() && !t.shop() && t.done() == done) {
-            body.addView(row(t));
-            n++;
+        for (Agenda.Row r : all) {
+            if (r.first().event()) continue;
+            if (r.done()) done.add(r);
+            else {
+                body.addView(row(r));
+                n++;
+            }
         }
-        if (n == 0) body.addView(a.words(R.string.no_tasks, 17, false), a.wide(32));
+        if (n + done.size() == 0) body.addView(a.words(R.string.no_tasks, 17, false), a.wide(32));
+        over(R.string.done_tasks, done);
+    }
+
+    /** What is over stays. But first only how many there are, and then not all at once. */
+    private void over(int title, List<Agenda.Row> all) {
+        if (all.isEmpty()) return;
+        Button b = a.button(title, false, v -> {
+            past = past == 0 ? 30 : 0;
+            refresh();
+        });
+        b.setText(a.getString(title) + "  \u00b7  " + all.size() + (past == 0 ? "  \u25be" : "  \u25b4"));
+        b.setContentDescription(a.getString(title));
+        body.addView(b, a.wide(16));
+        for (int i = all.size() - 1; i >= Math.max(0, all.size() - past); i--) body.addView(row(all.get(i))); // the latest first
+        if (past > 0 && past < all.size()) body.addView(a.button(R.string.show_more, false, v -> {
+            past += 30;
+            refresh();
+        }), a.wide(8));
     }
 
     private View box(String says, boolean on, java.util.function.Consumer<Boolean> then) {
@@ -308,13 +518,31 @@ final class PlanPages {
     }
 
     /** A box to tick, what it is, and under it whose it is, when, and how much. */
-    private View row(Task t) {
+    private View row(Agenda.Row r) {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(box(t.text(), t.done(), yes -> {
-            if (hearth() != null) hearth().tasks.write(t, Task.DONE, Task.flag(yes));
+        Task t = r.first();
+        List<Place> at = of(r);
+        if (at.size() < r.all.size()) return row; // a tribe has just gone
+        if (t.event()) {
+            TextView sign = text("\ud83d\udcc5", 20, WHITE);
+            sign.setGravity(Gravity.CENTER);
+            sign.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(sign, new LinearLayout.LayoutParams(a.dp(48), a.dp(48)));
+        } else row.addView(box(t.text(), r.done(), yes -> {
+            for (int i = 0; i < at.size(); i++) at.get(i).tasks().write(r.all.get(i), Task.DONE, Task.flag(yes));
         }));
-        row.addView(line(t.text(), about(t), t.done(), v -> edit(t, t.text(), false)), new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
+        List<String> under = new ArrayList<>();
+        String about = about(at.get(0), t);
+        if (!about.isEmpty()) under.add(about);
+        if (place == null) for (Place p : at) under.add((p.people.isEmpty() ? "" : "\ud83d\udd12 ") + p.full(a));
+        row.addView(line(t.text(), String.join("  \u00b7  ", under), !t.event() && r.done(), v -> {
+            if (at.size() == 1) edit(at.get(0), t, t.text(), false, t.event());
+            else pick(R.string.change_where, at, p -> { // it is one thing for us, but each place has its own
+                Task one = r.all.get(at.indexOf(p));
+                edit(p, one, one.text(), false, one.event());
+            });
+        }), new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
         return row;
     }
 
@@ -348,8 +576,8 @@ final class PlanPages {
         body.addView(text(a.getString(R.string.in_basket), 14, GOLD), a.wide(16));
         for (Shop.Product p : had) body.addView(product(p));
         body.addView(a.button(R.string.shop_cost, false, v -> {
-            Task t = hearth() == null ? null : hearth().tasks.add(people);
-            if (t != null) edit(t, a.getString(R.string.shopping), true);
+            Task t = hearth() == null ? null : hearth().tasks.add(place.people);
+            if (t != null) edit(place, t, a.getString(R.string.shopping), true, false);
         }), a.wide(12));
     }
 
@@ -371,21 +599,21 @@ final class PlanPages {
         chips.removeAllViews();
         if (tab != SHOP || h == null) return;
         String typed = more.getText().toString();
-        List<Shop.Product> all = Shop.products(h.tasks.of(circle), usual());
+        List<Shop.Product> all = Shop.products(place.all(), usual());
         if (typed.trim().isEmpty()) {
-            for (Shop.Product p : Shop.guess(all, today(), 12)) chip((p.due(today()) ? "\u23f0 " : "") + p.name, p.due(today()) ? a.getString(R.string.due, p.name, p.every()) : p.name, () -> h.tasks.need(people, p.name));
+            for (Shop.Product p : Shop.guess(all, today(), 12)) chip(chips, (p.due(today()) ? "\u23f0 " : "") + p.name, p.due(today()) ? a.getString(R.string.due, p.name, p.every()) : p.name, () -> h.tasks.need(place.people, p.name));
             return;
         }
-        for (String name : Shop.complete(all, usual(), typed, 8)) chip(name, name, () -> {
+        for (String name : Shop.complete(all, usual(), typed, 8)) chip(chips, name, name, () -> {
             int comma = typed.lastIndexOf(','); // what stands before is already said
             String[] last = Shop.read(comma < 0 ? typed : typed.substring(comma + 1)).get(0);
             more.setText("");
-            if (comma > 0) h.tasks.need(people, typed.substring(0, comma));
-            h.tasks.need(people, (last[1].isEmpty() ? "" : last[1] + " ") + name);
+            if (comma > 0) h.tasks.need(place.people, typed.substring(0, comma));
+            h.tasks.need(place.people, (last[1].isEmpty() ? "" : last[1] + " ") + name);
         });
     }
 
-    private void chip(String name, String says, Runnable tap) {
+    private void chip(LinearLayout to, String name, String says, Runnable tap) {
         Button b = a.button(R.string.add, false, v -> {
             tap.run();
             chips();
@@ -395,9 +623,9 @@ final class PlanPages {
         b.setTextSize(15);
         b.setMinHeight(a.dp(48));
         b.setPadding(a.dp(14), 0, a.dp(14), 0);
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(MainActivity.WRAP, a.dp(48));
-        place.setMargins(0, a.dp(4), a.dp(6), 0);
-        chips.addView(b, place);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(MainActivity.WRAP, a.dp(48));
+        at.setMargins(0, a.dp(4), a.dp(6), 0);
+        to.addView(b, at);
     }
 
     /** Its name, how much, and where it is in the shop. It learns the place for the next time. */
@@ -457,23 +685,28 @@ final class PlanPages {
         return t;
     }
 
-    private String about(Task t) {
+    private String about(Place at, Task t) {
         List<String> s = new ArrayList<>();
-        if (t.who() != 0) s.add(name(t.who()));
-        if (t.day() != 0) s.add(date(t.day()));
+        if (t.who() != 0) s.add(at.name(t.who(), a));
+        if (t.day() != 0) s.add(date(t.day()) + (t.hour() < 0 ? "" : "  " + hour(t.hour())));
         if (t.cost() != null) s.add(Costs.show(t.cost().cents));
-        if (t.lent() != 0) s.add(a.getString(R.string.recovered, name(t.lent())));
+        if (t.lent() != 0) s.add(a.getString(R.string.recovered, at.name(t.lent(), a)));
         return String.join("  \u00b7  ", s);
     }
 
     private String name(int person) {
-        return hearth() != null && person == hearth().me ? a.getString(R.string.me) : Radio.on == null ? "?" : Radio.on.called(person);
+        return place.name(person, a);
     }
 
     private String names(Iterable<Integer> all) {
-        List<String> s = new ArrayList<>();
-        for (int p : all) s.add(name(p));
-        return String.join(", ", s);
+        return place.names(all, a);
+    }
+
+    /** As this phone writes the hours. */
+    private String hour(int minutes) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(2027, 0, 15, minutes / 60, minutes % 60);
+        return android.text.format.DateFormat.getTimeFormat(a).format(c.getTime());
     }
 
     private static LocalDate at(int day) {
@@ -493,7 +726,7 @@ final class PlanPages {
 
     // ---------------------------------------------------------------- the calendar
 
-    private void days(List<Task> all) {
+    private void days(List<Agenda.Row> all) {
         Locale here = Locale.getDefault();
         LinearLayout head = new LinearLayout(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -506,14 +739,17 @@ final class PlanPages {
                 t.setContentDescription(a.getString(step < 0 ? R.string.month_before : R.string.month_after));
                 t.setOnClickListener(v -> {
                     month = month.plusMonths(step);
+                    day = 0;
+                    past = 0;
                     refresh();
                 });
             }
             head.addView(t, new LinearLayout.LayoutParams(step == 0 ? 0 : a.dp(56), MainActivity.WRAP, step == 0 ? 1 : 0));
         }
         body.addView(head);
-        Set<Integer> busy = new TreeSet<>();
-        for (Task t : all) if (t.day() != 0 && !t.done()) busy.add(t.day());
+        int today = number(LocalDate.now());
+        Set<Integer> busy = new TreeSet<>(), over = new TreeSet<>(); // what is over stays, but fainter
+        for (Agenda.Row r : all) if (r.first().day() != 0) (over(r, today) ? over : busy).add(r.first().day());
         java.time.DayOfWeek first = java.time.temporal.WeekFields.of(here).getFirstDayOfWeek();
         LinearLayout week = week();
         for (int k = 0; k < 7; k++) week.addView(cell(first.plus(k).getDisplayName(TextStyle.NARROW, here), SOFT));
@@ -524,10 +760,10 @@ final class PlanPages {
             for (int k = 0; k < 7; k++, d = d.plusDays(1)) {
                 int n = number(d);
                 boolean in = d.getMonthValue() == month.getMonthValue();
-                TextView t = cell(in ? "" + d.getDayOfMonth() : "", n == day ? MainActivity.INK : busy.contains(n) ? GOLD : WHITE);
+                TextView t = cell(in ? "" + d.getDayOfMonth() : "", n == day ? MainActivity.INK : busy.contains(n) || over.contains(n) ? GOLD : WHITE);
                 if (busy.contains(n)) t.setTypeface(Typeface.DEFAULT_BOLD);
                 if (n == day) t.setBackground(a.round(MainActivity.FLAME, 22));
-                else if (in && busy.contains(n)) t.setBackground(a.round(0x40FFD08A, 22));
+                else if (in && (busy.contains(n) || over.contains(n))) t.setBackground(a.round(busy.contains(n) ? 0x40FFD08A : 0x18FFD08A, 22));
                 if (in) {
                     if (d.equals(LocalDate.now())) t.setPaintFlags(t.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
                     t.setContentDescription(d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)));
@@ -539,13 +775,26 @@ final class PlanPages {
                 week.addView(t);
             }
         } while (d.getMonthValue() == month.getMonthValue());
-        body.addView(text(day == 0 ? a.getString(R.string.coming) : date(day), 16, GOLD), a.wide(12));
-        int shown = 0, today = number(LocalDate.now());
-        for (Task t : all) if (t.day() != 0 && !t.shop() && !t.text().isEmpty() && (day != 0 ? t.day() == day : t.day() >= today || !t.done())) {
-            body.addView(row(t));
-            shown++;
+        boolean now = month.equals(YearMonth.now()); // in another month one wants to see that one, whole
+        String title = day != 0 ? date(day) : now ? a.getString(R.string.coming) : month.getMonth().getDisplayName(TextStyle.FULL_STANDALONE, here) + " " + month.getYear();
+        body.addView(text(title, 16, GOLD), a.wide(12));
+        List<Agenda.Row> before = new ArrayList<>();
+        int shown = 0;
+        for (Agenda.Row r : all) {
+            int on = r.first().day();
+            if (on == 0) continue;
+            if (day != 0 ? on == day : now ? !over(r, today) : on / 100 == month.getYear() * 100 + month.getMonthValue()) {
+                body.addView(row(r));
+                shown++;
+            } else if (day == 0 && now) before.add(r);
         }
-        if (shown == 0) body.addView(a.words(day == 0 ? R.string.no_days : R.string.free_day, 16, false), a.wide(12));
+        if (shown == 0) body.addView(a.words(day != 0 ? R.string.free_day : now ? R.string.no_days : R.string.free_month, 16, false), a.wide(12));
+        over(R.string.earlier_plans, before);
+    }
+
+    /** An event is over with its day. A task, once it is also done. */
+    private static boolean over(Agenda.Row r, int today) {
+        return r.first().day() < today && (r.first().event() || r.done());
     }
 
     private LinearLayout week() {
@@ -564,7 +813,7 @@ final class PlanPages {
     // ---------------------------------------------------------------- money
 
     private void money(Hearth h, List<Task> all) {
-        List<Tasks.Account> accounts = h.tasks.accounts(circle);
+        List<Tasks.Account> accounts = h.tasks.accounts(place.circle);
         for (Tasks.Account one : accounts) {
             if (accounts.size() > 1) {
                 List<Integer> who = new ArrayList<>();
@@ -592,11 +841,11 @@ final class PlanPages {
                 if (p != null) body.addView(line("\u2713 " + name(p.from) + " \u2192 " + name(p.to) + "  " + Costs.show(p.cents), a.getString(R.string.is_paid), false, v -> drop(t, R.string.paid_undo)));
                 if (t.cost() == null) continue;
                 String who = t.cost().who.size() == t.list.length ? a.getString(R.string.everybody) : names(t.cost().who);
-                body.addView(line(t.text() + "  " + Costs.show(t.cost().cents), a.getString(R.string.paid_for, name(t.cost().payer), who), false, v -> edit(t, t.text(), true)));
+                body.addView(line(t.text() + "  " + Costs.show(t.cost().cents), a.getString(R.string.paid_for, name(t.cost().payer), who), false, v -> edit(place, t, t.text(), true, false)));
             }
         }
         if (accounts.isEmpty()) body.addView(a.words(R.string.no_costs, 17, false), a.wide(32));
-        Task now = h.tasks.add(people);
+        Task now = h.tasks.add(place.people);
         if (now == null) return;
         Map<Task, Costs.Purse> purses = Tasks.purses(all, now.list);
         if (now.list.length < 3) return; // between two there is nothing to put together
@@ -619,7 +868,7 @@ final class PlanPages {
         Set<Integer> free = new TreeSet<>();
         for (int p : t.list) free.add(p);
         for (Costs.Purse p : taken.values()) free.removeAll(p.who);
-        several(R.string.purse_who, free, new TreeSet<>(), 2, who -> one(R.string.purse_keeper, who, false, keeper -> {
+        several(place, R.string.purse_who, free, new TreeSet<>(), 2, who -> one(place, R.string.purse_keeper, who, false, keeper -> {
             String[] ways = {a.getString(R.string.count_each), a.getString(R.string.count_one)};
             new AlertDialog.Builder(a).setTitle(R.string.purse_count).setItems(ways, (d, i) -> {
                 if (hearth() != null) hearth().tasks.write(t, Task.PURSE, Task.purse(keeper, i == 1, who));
@@ -627,10 +876,10 @@ final class PlanPages {
         }));
     }
 
-    private void one(int title, Set<Integer> from, boolean nobody, java.util.function.IntConsumer then) {
+    private void one(Place at, int title, Set<Integer> from, boolean nobody, java.util.function.IntConsumer then) {
         List<Integer> all = new ArrayList<>(from);
         List<String> names = new ArrayList<>();
-        for (int p : all) names.add(name(p));
+        for (int p : all) names.add(at.name(p, a));
         if (nobody) {
             all.add(0, 0);
             names.add(0, a.getString(R.string.nobody));
@@ -638,12 +887,12 @@ final class PlanPages {
         new AlertDialog.Builder(a).setTitle(title).setItems(names.toArray(new String[0]), (d, i) -> then.accept(all.get(i))).show();
     }
 
-    private void several(int title, Set<Integer> from, Set<Integer> had, int least, java.util.function.Consumer<Set<Integer>> then) {
+    private void several(Place at, int title, Set<Integer> from, Set<Integer> had, int least, java.util.function.Consumer<Set<Integer>> then) {
         List<Integer> all = new ArrayList<>(from);
         String[] names = new String[all.size()];
         boolean[] on = new boolean[names.length];
         for (int i = 0; i < names.length; i++) {
-            names[i] = name(all.get(i));
+            names[i] = at.name(all.get(i), a);
             on[i] = had.contains(all.get(i));
         }
         new AlertDialog.Builder(a).setTitle(title).setMultiChoiceItems(names, on, (d, i, yes) -> on[i] = yes)
@@ -657,36 +906,38 @@ final class PlanPages {
     // ---------------------------------------------------------------- one task
 
     /** Everything about it in one place. Only what is changed here is written, so nobody treads on what others change meanwhile. */
-    private void edit(Task t, String words, boolean money) {
-        Hearth h = hearth();
-        if (h == null) return;
+    private void edit(Place at, Task t, String words, boolean money, boolean event) {
+        Hearth h = at.camp.hearth;
+        boolean fresh = t.fields[Task.TEXT] == null && t.cost() == null;
         Set<Integer> all = new TreeSet<>();
         for (int p : t.list) if (h.tribe.get(p) != null && !h.tribe.get(p).gone) all.add(p);
         Costs.Cost was = t.cost();
-        int[] who = {t.who()}, when = {t.day()}, payer = {was == null ? h.me : was.payer};
+        int[] who = {t.who()}, when = {t.day() != 0 || !event ? t.day() : day != 0 ? day : number(LocalDate.now())}, hour = {t.hour()}, payer = {was == null ? h.me : was.payer};
         Set<Integer> share = new TreeSet<>(was == null ? all : was.who);
 
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(8));
         box.setBackgroundColor(MainActivity.DEEP);
-        EditText text = a.field(a.getString(money ? R.string.what_cost : R.string.what_task), words);
+        EditText text = a.field(a.getString(money ? R.string.what_cost : event ? R.string.what_event : R.string.what_task), words);
         text.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         box.addView(text);
-        Button does = a.button(R.string.who_does, false, null), on = a.button(R.string.which_day, false, null), paid = a.button(R.string.who_paid, false, null), split = a.button(R.string.who_shares, false, null);
+        Button does = a.button(R.string.who_does, false, null), on = a.button(R.string.which_day, false, null), clock = a.button(R.string.which_hour, false, null), paid = a.button(R.string.who_paid, false, null), split = a.button(R.string.who_shares, false, null);
         EditText price = a.field(a.getString(R.string.price), was == null ? "" : Costs.show(was.cents));
         price.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         price.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789.,"));
         Runnable say = () -> {
-            does.setText(a.getString(R.string.who_does) + ": " + (who[0] == 0 ? a.getString(R.string.nobody) : name(who[0])));
+            does.setText(a.getString(R.string.who_does) + ": " + (who[0] == 0 ? a.getString(R.string.nobody) : at.name(who[0], a)));
             on.setText(a.getString(R.string.which_day) + ": " + (when[0] == 0 ? "\u2013" : date(when[0])));
-            paid.setText(a.getString(R.string.who_paid) + ": " + name(payer[0]));
-            split.setText(a.getString(R.string.who_shares) + ": " + (share.containsAll(all) ? a.getString(R.string.everybody) : names(share)));
+            clock.setText(a.getString(R.string.which_hour) + ": " + (hour[0] < 0 ? "\u2013" : hour(hour[0])));
+            clock.setVisibility(when[0] == 0 ? View.GONE : View.VISIBLE);
+            paid.setText(a.getString(R.string.who_paid) + ": " + at.name(payer[0], a));
+            split.setText(a.getString(R.string.who_shares) + ": " + (share.containsAll(all) ? a.getString(R.string.everybody) : at.names(share, a)));
             int seen = price.getText().length() > 0 ? View.VISIBLE : View.GONE;
             paid.setVisibility(seen);
             split.setVisibility(seen);
         };
-        does.setOnClickListener(v -> one(R.string.who_does, all, true, p -> {
+        does.setOnClickListener(v -> one(at, R.string.who_does, all, true, p -> {
             who[0] = p;
             say.run();
         }));
@@ -696,30 +947,47 @@ final class PlanPages {
                 when[0] = year * 10_000 + (m + 1) * 100 + one;
                 say.run();
             }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth());
-            pick.setButton(AlertDialog.BUTTON_NEUTRAL, a.getString(R.string.no_day), (x, w) -> {
+            if (!event) pick.setButton(AlertDialog.BUTTON_NEUTRAL, a.getString(R.string.no_day), (x, w) -> {
                 when[0] = 0;
                 say.run();
             });
             pick.show();
         });
-        paid.setOnClickListener(v -> one(R.string.who_paid, all, false, p -> {
+        clock.setOnClickListener(v -> {
+            android.app.TimePickerDialog pick = new android.app.TimePickerDialog(a, (x, one, minute) -> {
+                hour[0] = one * 60 + minute;
+                say.run();
+            }, hour[0] < 0 ? 12 : hour[0] / 60, hour[0] < 0 ? 0 : hour[0] % 60, android.text.format.DateFormat.is24HourFormat(a));
+            pick.setButton(AlertDialog.BUTTON_NEUTRAL, a.getString(R.string.no_hour), (x, w) -> {
+                hour[0] = -1;
+                say.run();
+            });
+            pick.show();
+        });
+        paid.setOnClickListener(v -> one(at, R.string.who_paid, all, false, p -> {
             payer[0] = p;
             say.run();
         }));
-        split.setOnClickListener(v -> several(R.string.who_shares, all, share, 1, s -> {
+        split.setOnClickListener(v -> several(at, R.string.who_shares, all, share, 1, s -> {
             share.clear();
             share.addAll(s);
             say.run();
         }));
         price.addTextChangedListener(MainActivity.watch(x -> say.run()));
-        View[] order = money ? new View[]{price, paid, split, does, on} : new View[]{does, on, price, paid, split};
+        View[] order = money ? new View[]{price, paid, split, does, on, clock} : event ? new View[]{on, clock, price, paid, split} : new View[]{does, on, clock, price, paid, split};
         for (View v : order) box.addView(v, a.wide(10));
         say.run();
+        AlertDialog[] me = {null};
+        if (!fresh && h.tasks.narrow(t)) box.addView(a.button(R.string.widen, false, v -> {
+            h.tasks.widen(t);
+            me[0].dismiss();
+        }), a.wide(10));
         ScrollView scroll = new ScrollView(a);
         scroll.addView(box);
         AlertDialog.Builder b = new AlertDialog.Builder(a).setView(scroll).setNegativeButton(android.R.string.cancel, null).setPositiveButton(android.R.string.ok, null);
         if (t.fields[Task.TEXT] != null || was != null) b.setNeutralButton(R.string.throw_away, (d, w) -> h.tasks.write(t, Task.DROP, Task.flag(true)));
         AlertDialog d = b.show();
+        me[0] = d;
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String s = price.getText().toString().trim();
             long cents = s.isEmpty() ? 0 : Costs.read(s);
@@ -728,8 +996,10 @@ final class PlanPages {
             if (wrong) price.setError(a.getString(R.string.need_price));
             if (nameless || wrong) return;
             change(h, t, Task.TEXT, Tasks.text(text.getText().toString()));
+            if (event) change(h, t, Task.EVENT, Task.flag(true));
             change(h, t, Task.WHO, Task.number(who[0]));
             change(h, t, Task.DAY, Task.number(when[0]));
+            change(h, t, Task.HOUR, Task.hour(when[0] == 0 ? -1 : hour[0]));
             change(h, t, Task.COST, cents == 0 ? new byte[0] : Task.cost(cents, payer[0], share));
             d.dismiss();
         });

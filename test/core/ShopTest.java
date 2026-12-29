@@ -109,7 +109,7 @@ final class ShopTest {
         ana.h.tasks.need(Hearth.nobody(), "leche");
         pass(900_000);
         check(get(eva, "leche") != null && get(eva, "leche").needed && get(eva, "leche").every() == 7 && list(ana).stream().filter(p -> p.key.equals("leche")).findFirst().get().all.size() == 1, "but as soon as it is needed again, she does");
-        check(ana.h.tasks.mine(0) == 0, "and it is nobody's task");
+        check(ana.h.tasks.mine(ana.h.tasks.of(0)) == 0, "and it is nobody's task");
         Task t = get(ana, "leche").all.get(0);
         for (byte[] bad : new byte[][]{{1, 2, 3}, Shop.days(new int[]{5, 5}), Shop.days(new int[]{-1}), Shop.days(new int[]{1 << 30}), new byte[4 * Shop.KEEP + 4]}) check(!t.sane(Task.BOUGHT, bad), "no such days");
         check(!t.sane(Task.SHOP, new byte[]{Shop.OTHER + 1}) && !t.sane(Task.SHOP, new byte[]{-1}) && !t.sane(Task.AMOUNT, new byte[Task.MUCH + 1]), "nor sections, nor amounts");

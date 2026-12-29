@@ -77,7 +77,9 @@ turn it on, it is counted from then on and only on your phone, and turning it of
 to each one. A family is never like that: this is decided when the tribe begins, and nobody can change it afterwards.
 
 **Plans and shared costs.** Every conversation has a drawer, half hidden at the right edge: pull it to the middle, or tap it. In it are tasks,
-each with a person, a day and a price if you like; a calendar of those that have a day; and who pays whom, with as few payments as possible and exact to the cent.
+each with a person, a day and a price if you like; a calendar with events and with the tasks that have a day; and who pays whom, with as few payments as possible and exact to the cent.
+The drawer at the fire shows everything: the tasks and the calendar of all your tribes and people together. The same event in several places is one line, only on your phone.
+Tap a tribe or a person to see only what is theirs, and `Everything` to go up again. Whoever wrote something can show it to those who joined later.
 The shopping list takes several things at once (`2 milk, bread, 1 kg tomatoes`), puts them in the order of the shop, and remembers: it suggests what you buy and,
 once it has seen something bought three times, tells when it must be running out. Also from the conversation: `bring: milk, bread` or `/bring [milk, bread]` (or `buy`, `compra`); the word lights up, and the message goes to the list.
 That memory is shared by the people of the conversation and never leaves their phones.
@@ -227,7 +229,7 @@ After changing the code on purpose, refresh the list:
 `Hearth` all the decisions · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
-`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond`, `Days` screens · `Download` the web · `Updates`, `Update` in `github/`, `Approval` updates · `Boot` start
+`Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Agenda`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `TribePages`, `TribeMap`, `MainActivity`, `FireView`, `RoundButton`, `Animal`, `Bond`, `Days` screens · `Download` the web · `Updates`, `Update` in `github/`, `Approval` updates · `Boot` start
 
 ## Licence
 

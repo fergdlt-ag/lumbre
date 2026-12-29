@@ -60,7 +60,7 @@ final class TasksTest {
         ana.h.tasks.write(bread, Task.WHO, Task.number(ben.h.me));
         ana.h.tasks.write(bread, Task.DAY, Task.number(2027_01_31));
         pass(600_000);
-        check(get(ben, bread) != null && get(ben, bread).text().equals("pan") && get(ben, bread).day() == 2027_01_31 && ben.h.tasks.mine(0) == 1, "Ben sees what there is to do, and that it is for him");
+        check(get(ben, bread) != null && get(ben, bread).text().equals("pan") && get(ben, bread).day() == 2027_01_31 && ben.h.tasks.mine(ben.h.tasks.of(0)) == 1, "Ben sees what there is to do, and that it is for him");
         check(ben.news.contains("asked pan") && !eva.news.contains("asked pan"), "and he is told, and nobody else");
 
         // The three of them write in the same task without hearing each other.
@@ -164,6 +164,61 @@ final class TasksTest {
         check(Task.day(2028_02_29), "a leap day");
         chaos(new Phone[]{ben, leo, eva2}, luck);
         lost();
+        together();
+    }
+
+    private static Task made(Phone p, Set<Integer> to, String text, int day, int hour, boolean event) {
+        Task t = add(p, text, to);
+        p.h.tasks.write(t, Task.DAY, Task.number(day));
+        p.h.tasks.write(t, Task.HOUR, Task.hour(hour));
+        if (event) p.h.tasks.write(t, Task.EVENT, Task.flag(true));
+        return t;
+    }
+
+    /** Everything on one page, and nothing twice. */
+    private static void together() throws Exception {
+        TribeTest.air.clear();
+        TribeTest.plans.clear();
+        Phone ana = new Phone("Ana", null, 0), ben = TribeTest.join(ana, "Ben", 1, 0), hike = new Phone("Ana", null, 0);
+        pass(600_000);
+        Task lunch = made(ana, Hearth.nobody(), "Comida en casa", 2027_01_02, 14 * 60, true);
+        made(ana, to(ben), "comida  en casa", 2027_01_02, 14 * 60, true);
+        made(hike, Hearth.nobody(), "comida en casa ", 2027_01_02, 14 * 60, true);
+        made(hike, Hearth.nobody(), "Comida en casa", 2027_01_02, 15 * 60, true); // at another hour
+        made(hike, Hearth.nobody(), "Comida en casa", 2027_01_02, 14 * 60, false); // to be done
+        made(hike, Hearth.nobody(), "Pasear", 2027_01_02, -1, true);
+        made(hike, Hearth.nobody(), "Pasear", 2027_01_02, -1, true); // twice in one place
+        made(ana, Hearth.nobody(), "Cena", 2027_01_02, 20 * 60, true);
+        made(hike, Hearth.nobody(), "Cena", 2027_01_02, 21 * 60, true);
+        add(ana, "llamar", Hearth.nobody());
+        add(hike, "llamar", Hearth.nobody());
+        ana.h.tasks.need(Hearth.nobody(), "pan");
+        List<Agenda.Row> all = Agenda.of(Arrays.asList(ana.h.tasks.everything(), hike.h.tasks.everything()));
+        StringBuilder s = new StringBuilder();
+        for (Agenda.Row r : all) s.append(r.first().text().trim()).append(r.first().hour()).append('x').append(r.all.size()).append(r.tribes).append(' ');
+        check(s.toString().equals("Pasear-1x1[1] Pasear-1x1[1] Comida en casa840x3[0, 0, 1] Comida en casa840x1[1] Comida en casa900x1[1] Cena1200x1[0] Cena1260x1[1] llamar-1x1[0] llamar-1x1[1] ")
+                || s.toString().equals("Pasear-1x1[1] Pasear-1x1[1] comida  en casa840x3[0, 0, 1] Comida en casa840x1[1] Comida en casa900x1[1] Cena1200x1[0] Cena1260x1[1] llamar-1x1[0] llamar-1x1[1] "), "one line for what is the same, in order: " + s);
+        Agenda.Row row = null;
+        for (Agenda.Row r : Agenda.of(Arrays.asList(java.util.Collections.singletonList(lunch), java.util.Collections.singletonList(lunch.copy())))) row = r;
+        check(row.all.size() == 2 && !row.done(), "in two tribes, once");
+        row.all.get(0).write(Task.DONE, new Task.Field(Task.flag(true), TribeTest.now, 1));
+        check(row.all.get(0) == lunch && !row.done(), "done only when it is done everywhere");
+
+        // Somebody comes later.
+        pass(600_000);
+        check(!ana.h.tasks.narrow(get(ana, lunch)), "everybody sees it");
+        Phone leo = TribeTest.join(ana, "Leo", 3, 0);
+        pass(600_000);
+        check(leo.h.tasks.of(0).isEmpty() && ana.h.tasks.narrow(get(ana, lunch)), "Leo does not see it");
+        check(!ben.h.tasks.narrow(get(ben, lunch)), "and that is not for Ben to decide");
+        ben.h.tasks.widen(get(ben, lunch));
+        pass(600_000);
+        check(leo.h.tasks.of(0).isEmpty(), "whatever his phone tries");
+        ana.h.tasks.widen(get(ana, lunch));
+        pass(600_000);
+        List<Task> leos = leo.h.tasks.of(0);
+        check(leos.size() == 1 && leos.get(0).event() && leos.get(0).day() == 2027_01_02 && leos.get(0).hour() == 14 * 60 && leos.get(0).text().equals("Comida en casa"), "Ana wants him to come");
+        check(get(ana, lunch) == null && get(ben, lunch) == null && ben.h.tasks.of(0).stream().filter(t -> t.event()).count() == 1, "and it stands there once");
     }
 
     /** As if an envelope had never arrived. */

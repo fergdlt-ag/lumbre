@@ -28,6 +28,7 @@ final class Tasks extends Part {
     private final Map<Long, Long> compared = new HashMap<>();   // when we last told each phone what we have
     private final Map<Integer, Set<Integer>> lack = new HashMap<>(); // the parts in which somebody lacks something, also of others
     private boolean dirty;
+    volatile int changes; // so that a screen knows whether it has to look again
 
     Tasks(Hearth h) {
         super(h);
@@ -37,12 +38,44 @@ final class Tasks extends Part {
 
     /** Those of one conversation: first what has a day, in order, then the rest as they came. */
     List<Task> of(long circle) {
+        List<Task> out = everything();
+        out.removeIf(t -> t.circle() != circle);
+        return out;
+    }
+
+    /** Those of all conversations in this tribe. */
+    List<Task> everything() {
         synchronized (h) {
             List<Task> out = new ArrayList<>();
-            for (Task t : all().values()) if (!t.dropped() && t.circle() == circle) out.add(t.copy());
-            out.sort((a, b) -> a.day() != b.day() ? Integer.compare(a.day() == 0 ? Integer.MAX_VALUE : a.day(), b.day() == 0 ? Integer.MAX_VALUE : b.day())
-                    : born(a) != born(b) ? Long.compare(born(a), born(b)) : Long.compare(a.id, b.id));
+            for (Task t : all().values()) if (!t.dropped()) out.add(t.copy());
+            out.sort((a, b) -> sooner(a, b) != 0 ? sooner(a, b) : born(a) != born(b) ? Long.compare(born(a), born(b)) : Long.compare(a.id, b.id));
             return out;
+        }
+    }
+
+    /** What has no day comes last, and what has no hour comes first on its day. */
+    static int sooner(Task a, Task b) {
+        int one = a.day() == 0 ? Integer.MAX_VALUE : a.day(), two = b.day() == 0 ? Integer.MAX_VALUE : b.day();
+        return one != two ? Integer.compare(one, two) : Integer.compare(a.hour(), b.hour());
+    }
+
+    /** Is it ours, and are there people now who were not there then? Only whoever wrote it decides whether they see it too. */
+    boolean narrow(Task t) {
+        synchronized (h) {
+            Task.Field f = t.fields[t.event() ? Task.EVENT : Task.TEXT];
+            if (!t.family || f == null || f.by != h.me || t.cost() != null || t.paid() != null || t.purse() != null || t.shop()) return false;
+            for (Tribe.Person p : h.others()) if (!t.isFor(p.id)) return true;
+            return false;
+        }
+    }
+
+    /** The same once more, for all who are here now. Whom it is for never changes, so the old one goes. */
+    void widen(Task t) {
+        synchronized (h) {
+            Task now = narrow(t) ? add(new TreeSet<>()) : null;
+            if (now == null) return;
+            for (int k : new int[]{Task.TEXT, Task.EVENT, Task.DAY, Task.HOUR, Task.WHO, Task.DONE}) if (t.fields[k] != null) write(now, k, t.fields[k].value);
+            write(t, Task.DROP, Task.flag(true));
         }
     }
 
@@ -59,10 +92,10 @@ final class Tasks extends Part {
         return time;
     }
 
-    /** How many are ours to do. */
-    int mine(long circle) {
+    /** How many of these are ours to do. */
+    int mine(List<Task> of) {
         int n = 0;
-        for (Task t : of(circle)) if (t.who() == h.me && !t.done()) n++;
+        for (Task t : of) if (t.who() == h.me && !t.done()) n++;
         return n;
     }
 
@@ -216,6 +249,7 @@ final class Tasks extends Part {
     // ---------------------------------------------------------------- between phones
 
     private void changed() {
+        changes++;
         dirty = true;
         h.keep();
         h.world.changed();
