@@ -40,7 +40,7 @@ final class PlanPages {
     private final MainActivity a;
     private FrameLayout screen;       // where the handle is
     private TextView handle;
-    private LinearLayout panel, tribes, people, body, chips;
+    private LinearLayout panel, first, tribes, people, body, chips;
     private View second;              // the line with the people of a tribe
     private Button whose;             // who will see what one writes
     private Map<String, Integer> usual; // products that everybody buys, and where they are
@@ -140,6 +140,7 @@ final class PlanPages {
 
     private void forget() {
         panel = null;
+        first = null;
         tribes = null;
         people = null;
         second = null;
@@ -271,9 +272,10 @@ final class PlanPages {
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(a.backArrow());
+        first = new LinearLayout(a);
+        top.addView(first);
         tribes = new LinearLayout(a);
         LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1);
-        rest.setMargins(a.dp(8), 0, 0, 0);
         top.addView(along(tribes), rest);
         panel.addView(top);
         people = new LinearLayout(a);
@@ -350,9 +352,11 @@ final class PlanPages {
     /** What we see, always in sight: everything, one tribe, or what we share with somebody in it. */
     private void head() {
         boolean many = TribePages.many();
+        first.removeAllViews();
+        first.setPadding(a.dp(8), 0, 0, 0);
         tribes.removeAllViews();
         people.removeAllViews();
-        mark(chip(tribes, a.getString(R.string.everything), a.getString(R.string.everything), () -> go(null, null)), WHITE, only == null && (camp == null || !many));
+        mark(chip(first, a.getString(R.string.everything), a.getString(R.string.everything), () -> go(null, null)), WHITE, only == null && (camp == null || !many));
         if (many) for (Camp c : camps()) mark(chip(tribes, c.name(), c.name(), () -> go(c, null)), colour(new Place(c, 0, new TreeSet<>())), camp == c);
         Camp one = many ? camp : Radio.on.here;
         second.setVisibility(many && one != null ? View.VISIBLE : View.GONE);
@@ -871,7 +875,7 @@ final class PlanPages {
         for (int c : colours) if (n++ < 4) {
             s.append("\u25cf");
             s.setSpan(new android.text.style.ForegroundColorSpan(chosen ? MainActivity.INK : c), s.length() - 1, s.length(), 0);
-            s.setSpan(new android.text.style.RelativeSizeSpan(.6f), s.length() - 1, s.length(), 0);
+            s.setSpan(new android.text.style.RelativeSizeSpan(.9f), s.length() - 1, s.length(), 0);
         }
         day.setText(s);
         day.setTypeface(Typeface.DEFAULT_BOLD);
@@ -886,7 +890,8 @@ final class PlanPages {
     private TextView cell(String s, int color) {
         TextView t = text(s, 16, color);
         t.setGravity(Gravity.CENTER);
-        t.setLayoutParams(new LinearLayout.LayoutParams(0, a.dp(44), 1));
+        t.setLineSpacing(0, .75f); // the dots close under the number
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, a.dp(38), 1));
         return t;
     }
 

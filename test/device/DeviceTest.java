@@ -1391,6 +1391,29 @@ public final class DeviceTest extends Instrumentation {
             sees("para ti");
             check(radio().here.name().equals("Fútbol"), "his face takes us to what he said to us alone");
             home();
+            plan(radio().camps.get(0), Hearth.nobody(), "regar las plantas", 0);
+            plan(radio().camps.get(0), Collections.singleton(luna.h.me), "regalo de Ben", 0);
+            plan(radio().camps.get(1), Hearth.nobody(), "lavar las camisetas", 0);
+            plan(radio().camps.get(1), Collections.singleton(leo.h.me), "devolver el balon", 0);
+            plan(radio().camps.get(0), Hearth.nobody(), "comida", 2);
+            plan(radio().camps.get(1), Hearth.nobody(), "comida", 2);
+            plan(radio().camps.get(1), Collections.singleton(leo.h.me), "cine", 1);
+            clickStart(app.getString(R.string.plans));
+            click(R.string.tasks);
+            sees("regar las plantas");
+            shot("two-tribes-tasks");
+            below("devolver el balon");
+            sees(R.string.whom_for); // with several tribes one has to say it
+            click(R.string.calendar);
+            until("what stands in both is there once, with both names", () -> find(root(), "cine", 0) != null || scroll(root()) && false);
+            shot("two-tribes-calendar");
+            click("Fútbol");
+            click(R.string.tasks);
+            sees("lavar las camisetas");
+            sees("devolver el balon"); // also what is only between Leo and us
+            check(find(root(), "regar las plantas", 0) == null, "and nothing of the other tribe");
+            shot("one-tribe-tasks");
+            shut();
             click(R.string.more);
             click(R.string.this_tribe);
             clickStart(app.getString(R.string.ears_when));
@@ -2240,6 +2263,16 @@ public final class DeviceTest extends Instrumentation {
 
     private void sees(String text) throws Exception {
         wait(text, 1);
+    }
+
+    /** Something to do, or in so many days something that happens. */
+    private static void plan(Camp c, java.util.Set<Integer> people, String text, int days) {
+        Task t = c.hearth.tasks.add(people);
+        c.hearth.tasks.write(t, Task.TEXT, Tasks.text(text));
+        if (days == 0) return;
+        java.time.LocalDate d = java.time.LocalDate.now().plusDays(days);
+        c.hearth.tasks.write(t, Task.EVENT, Task.flag(true));
+        c.hearth.tasks.write(t, Task.DAY, Task.number(d.getYear() * 10_000 + d.getMonthValue() * 100 + d.getDayOfMonth()));
     }
 
     private void shut() throws Exception {
