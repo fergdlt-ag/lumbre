@@ -6,7 +6,7 @@ A new feature starts with a new line here.
 
 | Test | Feature |
 |---|---|
-| `start-family` | Start a family: name, animal, own relay |
+| `start-family` | Start a family: name, animal, own relay. All eight animals fit at 320, 360 and 412 dp |
 | `alone-first` | Reopen at the fire while alone |
 | `family-first` | Reopen with the family conversation in front |
 | `chat-back` | Drawn arrow and system Back both return to the fire |

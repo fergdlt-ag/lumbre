@@ -93,6 +93,24 @@ public final class DeviceTest extends Instrumentation {
         test("start-family", () -> {
             open();
             click(R.string.light);
+            sees(R.string.pick);
+            runOnMainSync(() -> {
+                View owl = view(screen.getWindow().getDecorView(), "Owl");
+                ViewGroup grid = (ViewGroup) owl.getParent();
+                float density = app.getResources().getDisplayMetrics().density;
+                for (int width : new int[]{288, 328, 356}) {
+                    int pixels = Math.round(width * density);
+                    grid.measure(View.MeasureSpec.makeMeasureSpec(pixels, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    grid.layout(0, 0, pixels, grid.getMeasuredHeight());
+                    for (int i = 0; i < grid.getChildCount(); i++) {
+                        View animal = grid.getChildAt(i);
+                        check(animal.getLeft() >= 0 && animal.getRight() <= pixels
+                                && animal.getWidth() >= Math.round(48 * density), "every animal fits at " + width);
+                    }
+                }
+                grid.requestLayout();
+            });
             type(R.string.your_name, "Ana");
             click("Owl");
             click(R.string.own_relay);

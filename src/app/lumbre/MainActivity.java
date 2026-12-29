@@ -276,14 +276,17 @@ public final class MainActivity extends Activity {
         LinearLayout page = page();
         ImageView mark = new ImageView(this);
         mark.setImageResource(R.mipmap.icon);
-        LinearLayout.LayoutParams big = new LinearLayout.LayoutParams(dp(150), dp(150));
+        android.content.res.Configuration config = getResources().getConfiguration();
+        boolean compact = config.screenHeightDp < 740 || config.fontScale > 1.15f;
+        int side = dp(compact ? 96 : 150);
+        LinearLayout.LayoutParams big = new LinearLayout.LayoutParams(side, side);
         big.gravity = Gravity.CENTER_HORIZONTAL;
-        big.setMargins(0, dp(48), 0, dp(20));
+        big.setMargins(0, dp(compact ? 4 : 48), 0, dp(compact ? 12 : 20));
         page.addView(mark, big);
         page.addView(words(R.string.app_name, 40, true));
         page.addView(words(R.string.hello, 21, false), wide(4));
         page.addView(words(R.string.hello_more, 16, false), wide(10));
-        page.addView(button(R.string.join, true, v -> scan()), wide(40));
+        page.addView(button(R.string.join, true, v -> scan()), wide(compact ? 20 : 40));
         page.addView(button(R.string.light, false, v -> who(null)), wide(12));
     }
 
@@ -319,7 +322,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams centered() {
-        LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(WRAP, WRAP);
+        LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(FILL, WRAP);
         center.gravity = Gravity.CENTER_HORIZONTAL;
         center.setMargins(0, dp(20), 0, dp(16));
         return center;
@@ -341,7 +344,10 @@ public final class MainActivity extends Activity {
             });
             choose(v, i == animal);
             GridLayout.LayoutParams g = new GridLayout.LayoutParams();
-            g.width = g.height = dp(68);
+            g.columnSpec = GridLayout.spec(i % 4, GridLayout.FILL, 1f);
+            g.rowSpec = GridLayout.spec(i / 4);
+            g.width = 0;
+            g.height = dp(68);
             g.setMargins(dp(3), dp(3), dp(3), dp(3));
             grid.addView(v, g);
         }
@@ -440,6 +446,8 @@ public final class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.addView(fire, new FrameLayout.LayoutParams(FILL, FILL));
         root.addView(foot, new FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM));
+        FireView scene = fire;
+        foot.addOnLayoutChangeListener((v, l, top, right, bottom, a, b, c, d) -> scene.controls(bottom - top));
         more = new RoundButton(this, RoundButton.MORE);
         more.onChange = x -> more();
         root.addView(more, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP | Gravity.RIGHT));
@@ -1303,7 +1311,9 @@ public final class MainActivity extends Activity {
         box.addView(animals(), centered());
         box.addView(f, wide(0));
         box.addView(new View(this), wide(16));
-        AlertDialog dialog = rename.setView(box)
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        AlertDialog dialog = rename.setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
                     if (!introduce(f) || Radio.on == null) return;
@@ -1400,9 +1410,13 @@ public final class MainActivity extends Activity {
         swap.run();
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(plus, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        // Leave room to read the draft on a narrow phone, also with larger type.
+        boolean compact = getResources().getConfiguration().screenWidthDp < 380
+                || getResources().getConfiguration().fontScale > 1.15f;
+        int add = dp(compact ? 48 : 60), talk = dp(compact ? 72 : 100);
+        bar.addView(plus, new LinearLayout.LayoutParams(add, add));
         bar.addView(line, new LinearLayout.LayoutParams(0, WRAP, 1));
-        bar.addView(big, new LinearLayout.LayoutParams(dp(100), dp(100)));
+        bar.addView(big, new LinearLayout.LayoutParams(talk, talk));
         root.addView(bar);
         says = small(R.string.hold);
         says.setGravity(Gravity.END);
@@ -2107,7 +2121,8 @@ public final class MainActivity extends Activity {
     LinearLayout page() {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(28), dp(32), dp(28), dp(28));
+        int margin = dp(getResources().getConfiguration().screenWidthDp < 380 ? 16 : 28);
+        page.setPadding(margin, dp(24), margin, dp(24));
         ScrollView root = new ScrollView(this);
         root.setBackgroundColor(DEEP);
         root.setFillViewport(true);

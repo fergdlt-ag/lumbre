@@ -69,11 +69,23 @@ final class FireView extends View {
     }
 
     private float unit() {
-        return Math.min(getWidth(), (getHeight() - foot - head) * .74f);
+        return Math.max(1f, Math.min(getWidth(), (getHeight() - foot - head) * .74f));
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
+        sky();
+    }
+
+    /** The invite button, missing messages and navigation bar all change the available space. */
+    void controls(int height) {
+        if (foot == height) return;
+        foot = height;
+        sky();
+        invalidate();
+    }
+
+    private void sky() {
         float line = fireY() - unit() * .5f;
         sky = new LinearGradient(0, 0, 0, line * 1.16f, new int[]{0xFF17405A, 0xFF5B6B86, 0xFFD98C6B, 0xFFF4BE7E},
                 new float[]{0, .5f, .85f, 1}, Shader.TileMode.CLAMP);
