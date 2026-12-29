@@ -283,6 +283,14 @@
     <string name="pin_goal">Voy aquí</string>
     <string name="pin_end">Acabo aquí</string>
     <string name="gpx">Ruta GPX</string>
+    <string name="garmin">Garmin</string>
+    <string name="waypoint_name">Nombre del punto (opcional)</string>
+    <string name="waypoint_help">Guarda este punto en un GPX para Garmin Explore. Solo incluye las coordenadas y el nombre. Elige una carpeta local para evitar que se copie en la nube.</string>
+    <string name="waypoint_invalid">Elige un punto dentro del mapa.</string>
+    <string name="waypoint_failed">No se pudo guardar el punto. Prueba en otra carpeta.</string>
+    <string name="waypoint_saved">Punto guardado. Ábrelo en Garmin Explore y sincroniza el reloj. Garmin también puede guardarlo en tu cuenta.</string>
+    <string name="open_explore">Abrir Explore</string>
+    <string name="waypoint_import">En Garmin Explore, ve a Biblioteca → Añadir → Importar archivo GPX y elige el archivo guardado. Después sincroniza el reloj.</string>
     <string name="gpx_bad">Lumbre no sabe leer una ruta en este archivo. Tiene que ser un GPX</string>
     <string name="gpx_flat">Esta ruta no trae alturas, así que no hay perfil</string>
     <string name="climb_all">%1$s km, %2$d m de subida</string>

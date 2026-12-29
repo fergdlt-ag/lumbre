@@ -284,6 +284,14 @@
     <string name="pin_goal">I\'m going here</string>
     <string name="pin_end">I end here</string>
     <string name="gpx">GPX route</string>
+    <string name="garmin">Garmin</string>
+    <string name="waypoint_name">Point name (optional)</string>
+    <string name="waypoint_help">Save this point as a GPX file for Garmin Explore. It contains only the coordinates and name. Choose a local folder to keep it off cloud storage.</string>
+    <string name="waypoint_invalid">Choose a point within the map.</string>
+    <string name="waypoint_failed">Could not save this point. Try another folder.</string>
+    <string name="waypoint_saved">Point saved. Open it in Garmin Explore and sync your watch. Garmin may also sync it to your account.</string>
+    <string name="open_explore">Open Explore</string>
+    <string name="waypoint_import">Open Garmin Explore, choose Library → Add → Import GPX File and select the saved file. Then sync your watch.</string>
     <string name="gpx_bad">Lumbre cannot read a route in this file. It has to be a GPX file</string>
     <string name="gpx_flat">This route has no heights, so there is no profile</string>
     <string name="climb_all">%1$s km, %2$d m to climb</string>
