@@ -297,7 +297,7 @@ public final class MainActivity extends Activity {
 
     void scan() {
         if (allowed(Manifest.permission.CAMERA)) scanner();
-        else requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
+        else ask(2, R.string.why_scan, Manifest.permission.CAMERA);
     }
 
     /** A name and an animal, and in. With a QR we join a family, without one we start it. */
@@ -396,12 +396,12 @@ public final class MainActivity extends Activity {
     }
 
     private void enter(Keys invitation, EditText[] names) {
+        boolean firstFamily = !Vault.any(this);
         tribes.enter(invitation, relay, names);
         home();
         Radio.start(this);
-        if (Build.VERSION.SDK_INT >= 33)
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 1);
-        else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        if (firstFamily && Build.VERSION.SDK_INT >= 33 && !allowed(Manifest.permission.POST_NOTIFICATIONS))
+            ask(1, R.string.why_notices, Manifest.permission.POST_NOTIFICATIONS);
     }
 
     // ---------------------------------------------------------------- 2. the fire
@@ -1070,7 +1070,7 @@ public final class MainActivity extends Activity {
     private void hold(boolean yes) {
         if (Radio.on == null) return;
         if (yes && !allowed(Manifest.permission.RECORD_AUDIO)) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
+            ask(3, R.string.why_talk, Manifest.permission.RECORD_AUDIO);
             return;
         }
         Radio.on.talk(yes, new TreeSet<>(chosen));
@@ -1149,7 +1149,7 @@ public final class MainActivity extends Activity {
         Radio r = Radio.on;
         if (r == null || r.recording || r.speaking != null) return;
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9);
+            ask(9, R.string.why_sound, Manifest.permission.RECORD_AUDIO);
             return;
         }
         audible();
@@ -1249,7 +1249,7 @@ public final class MainActivity extends Activity {
                 ? new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT}
                 : new String[]{Manifest.permission.ACCESS_FINE_LOCATION}; // older Androids file Bluetooth search under location
         if (blue) for (String n : needs) if (!allowed(n)) {
-            requestPermissions(needs, 4);
+            ask(4, R.string.why_blue, needs);
             return;
         }
         if (how != ONCE && how != MEET) prefs.edit().putInt("reach", how).commit();
@@ -1534,7 +1534,7 @@ public final class MainActivity extends Activity {
         returnChat = chat != null;
         if (Radio.on == null || Radio.on.hearth.me == 0) return;
         if (!allowed(Manifest.permission.CAMERA) || !allowed(Manifest.permission.RECORD_AUDIO)) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 5);
+            ask(5, R.string.why_camera, Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO);
             return;
         }
         Set<Integer> to = new TreeSet<>(chosen);
@@ -2040,22 +2040,37 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(R.string.allow, (d, w) -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))).show();
     }
 
+    /** Ask only when the person wants the feature. Android calls Bluetooth scans location on older phones. */
+    void ask(int code, int why, String... needs) {
+        String reason = getString(why);
+        if ((code == 4 || code == 11) && Build.VERSION.SDK_INT < 31)
+            reason += "\n\n" + getString(R.string.why_old_location);
+        new AlertDialog.Builder(this).setMessage(reason).setNegativeButton(R.string.later, null)
+                .setPositiveButton(R.string.next_permission, (d, w) -> requestPermissions(needs, code)).show();
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] granted) {
-        if (code == 2 && allowed(Manifest.permission.CAMERA)) scanner();
-        else if (code == 11) plugins.allowed();
-        else if (code == 7) {
-            if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)) outings.outing();
-            else toast(R.string.need_place);
-        } else if (code == 5 && allowed(Manifest.permission.CAMERA) && allowed(Manifest.permission.RECORD_AUDIO)) camera();
-        else if (code == 4) {
-            boolean all = granted.length > 0;
-            for (int g : granted) all &= g == PackageManager.PERMISSION_GRANTED;
-            if (all) reach(wish);
-            else toast(R.string.blue_denied);
-        } else if (code == 3 && !allowed(Manifest.permission.RECORD_AUDIO)) toast(R.string.need_mic);
-        else if (code == 1 && !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))
-            asleep();
+        if (code == 11) {
+            plugins.allowed();
+            return;
+        }
+        if (granted.length == 0) return;
+        for (int result : granted) if (result != PackageManager.PERMISSION_GRANTED) {
+            if (code == 1) return; // the weekly reminder offers notification settings
+            int why = code == 7 ? R.string.need_place : code == 4 ? R.string.blue_denied
+                    : code == 2 ? R.string.why_scan : code == 5 ? R.string.why_camera : R.string.need_mic;
+            new AlertDialog.Builder(this).setMessage(why).setNegativeButton(R.string.later, null)
+                    .setPositiveButton(R.string.app_settings, (d, w) -> startActivity(new Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))).show();
+            return;
+        }
+        if (code == 2) scanner();
+        else if (code == 4) reach(wish);
+        else if (code == 5) camera();
+        else if (code == 7) outings.outing();
+        else if (code == 9) sound();
+        else if (code == 3) toast(R.string.press_again); // never start recording after a permission dialog
     }
 
     // ---------------------------------------------------------------- small helpers

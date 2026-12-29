@@ -119,7 +119,7 @@ final class PluginPages {
     /** After Android has asked. */
     void allowed() {
         if (waiting != null && may(waiting)) add(waiting);
-        else a.toast(R.string.blue_denied);
+        else a.toast(R.string.why_sensor);
         waiting = null;
     }
 
@@ -133,7 +133,7 @@ final class PluginPages {
         if (r == null) return;
         if (!may(p)) {
             waiting = p;
-            a.requestPermissions(p.needs(), 11);
+            a.ask(11, R.string.why_sensor, p.needs());
             return;
         }
         android.bluetooth.BluetoothAdapter blue = a.getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
