@@ -374,7 +374,31 @@ final class TribeTest {
         check(clara.h.outings.outing() == null && ben.h.outings.late(true).isEmpty(), "whoever forgets to say it is not followed for ever");
     }
 
+    /** The list comes in pieces. Our own entry may get here before the admin's. */
+    static void inPieces() throws Exception {
+        AttackTest.fresh();
+        loss = 0;
+        Phone ana = new Phone("Ana", null, 1);
+        ana.opens = false; // send the two parts ourselves, in a known order
+        Phone ben = new Phone("Ben", ana.h.invite(0), 2);
+        pass(30_000);
+        long device = ben.h.peers.me;
+        Tribe piece = new Tribe();
+        Tribe.Person self = piece.draft(Tribe.number(device), now);
+        self.device = device;
+        self.name = "Ben";
+        piece.merge(self, now);
+        ana.h.post(device, Hearth.inside(4, piece.toBytes()), 0, true);
+        pass(1000);
+        ana.h.post(device, Hearth.inside(4, ana.h.tribe.toBytes()), 0, true);
+        pass(1000);
+        check(ben.number() == self.id && ben.h.others().size() == 1 && ben.h.others().get(0).admin
+                && ben.h.others().get(0).id == ana.number(), "our entry before the admin's still gives us both");
+        AttackTest.fresh();
+    }
+
     static void run() throws Exception {
+        inPieces();
         Phone ana = new Phone("Ana", null, 1);
         check(ana.h.admin() && ana.h.me != 0, "whoever lights the fire is an admin");
         Phone luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0), eva = join(ana, "Eva", 3, 0);

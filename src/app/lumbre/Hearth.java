@@ -1263,7 +1263,11 @@ final class Hearth {
         else if (kind == TRIBE && boss) {
             byte[] list = new byte[b.remaining()];
             b.get(list);
-            for (Tribe.Person p : Tribe.read(list)) absorb(p, false);
+            List<Tribe.Person> people = Tribe.read(list);
+            // Once we know who we are, only a known admin may send the rest of the list.
+            // Wait for the inviter's part first. settle below then reads the waiting parts.
+            if (from == null && people.stream().noneMatch(p -> p.device == inviter && p.admin && !p.gone)) return false;
+            for (Tribe.Person p : people) absorb(p, false);
             if (offered != null && !closed) consider((Keys) offered[0], (Long) offered[1]);
             settle(n.from);
             hello();
