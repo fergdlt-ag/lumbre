@@ -826,7 +826,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.take_where);
             sees(R.string.take_lock); // no lock, no export
             click(android.R.string.ok);
-            check(shell("ls /sdcard/Pictures").indexOf("Lumbre\n") < 0 || shell("find /sdcard/Pictures/Lumbre -name '*.html'").isEmpty(), "nothing has left");
+            check(shell("ls /sdcard/Pictures").indexOf("Lumbre\n") < 0 || shell("find /sdcard/Pictures/Lumbre -name *.html").isEmpty(), "nothing has left");
             shell("locksettings set-pin 1234");
             try {
                 export(luna);
@@ -1931,20 +1931,18 @@ public final class DeviceTest extends Instrumentation {
         String all = shell("find /sdcard/Pictures/Lumbre -type f");
         check(all.contains("/" + app.getString(R.string.take_words_folder) + "/" + app.getString(R.string.everybody) + ".html") && all.contains(".m4a") && all.contains(".jpg") && all.contains(".mp4"), "all of it:\n" + all);
         int files = all.split("\n").length;
-        String voice = all.substring(all.lastIndexOf("\n", all.indexOf(".m4a")) + 1, all.indexOf(".m4a") + 4);
+        shell("find /sdcard/Pictures/Lumbre -name *.m4a -exec cp {} /data/local/tmp/voice.m4a ;"); // no shell reads this: nothing needs quotes
         File copy = new File(dir("export"), "voice.m4a");
-        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("cat " + voice.replace(" ", "\\ "))); FileOutputStream out = new FileOutputStream(copy)) {
+        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand("cat /data/local/tmp/voice.m4a")); FileOutputStream out = new FileOutputStream(copy)) {
             byte[] b = new byte[8192];
             for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
         }
-        if (copy.length() > 0) { // the shell of tests does not like spaces everywhere
-            android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
-            m.setDataSource(copy.getPath());
-            long ms = Long.parseLong(m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
-            m.release();
-            say("   a voice of " + ms + " ms in " + copy.length() + " bytes");
-            check(ms > 900 && copy.length() < ms * 7 + 4000, "it can be heard, and is small");
-        }
+        android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
+        m.setDataSource(copy.getPath());
+        long ms = Long.parseLong(m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+        m.release();
+        say("   a voice of " + ms + " ms in " + copy.length() + " bytes");
+        check(ms > 900 && copy.length() < ms * 7 + 4000, "it can be heard, and is small");
         click(R.string.more);
         click(R.string.take);
         take();
