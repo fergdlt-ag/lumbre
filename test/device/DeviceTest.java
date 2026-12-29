@@ -324,16 +324,52 @@ public final class DeviceTest extends Instrumentation {
             until("ticked for everybody", () -> luna.h.tasks.of(0).get(0).done());
             click(R.string.calendar);
             sees(R.string.no_days);
+            sees(R.string.see_tribe);
             String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG));
             click(today);
             sees(R.string.free_day);
-            type(R.string.new_task, "dentista");
+            type(R.string.new_event, "dentista");
             click(R.string.add);
-            until("with its day", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("dentista") && Task.number(t.day()).length == 4));
+            clickStart(app.getString(R.string.which_hour));
+            click(android.R.string.ok); // noon
+            until("the clock is gone", () -> find(root(), app.getString(R.string.which_hour) + ": 12", 1) != null);
+            click(android.R.string.ok);
+            until("with its day and hour", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("dentista") && t.event() && t.day() != 0 && t.hour() == 12 * 60));
             back();
             sees(R.string.write);
             home();
             until("the drawer is also at the fire", () -> find(root(), app.getString(R.string.plans), 1) != null);
+            Task old = luna.h.tasks.add(Hearth.nobody()), secret = luna.h.tasks.add(java.util.Collections.singleton(radio().hearth.me));
+            for (Task one : new Task[]{old, secret}) {
+                java.time.LocalDate d = java.time.LocalDate.now().plusDays(one == old ? -40 : 0);
+                luna.h.tasks.write(one, Task.TEXT, Tasks.text(one == old ? "fiesta" : "regalo"));
+                luna.h.tasks.write(one, Task.EVENT, Task.flag(true));
+                luna.h.tasks.write(one, Task.DAY, Task.number(d.getYear() * 10_000 + d.getMonthValue() * 100 + d.getDayOfMonth()));
+            }
+            clickStart(app.getString(R.string.plans));
+            sees(R.string.see_all);
+            click(R.string.calendar);
+            shot("everything");
+            below("regalo");
+            below("dentista");
+            click(R.string.earlier_plans);
+            below("fiesta"); // what is over stays
+            click("Luna");
+            sees(app.getString(R.string.see_these, "Luna"));
+            below("regalo");
+            shot("one-place");
+            until("only what is between the two", () -> find(root(), "dentista", 0) == null);
+            click(R.string.everything);
+            sees(R.string.see_all);
+            type(R.string.new_event, "cena");
+            click(R.string.add);
+            sees(R.string.whom_for);
+            click("Luna");
+            click(android.R.string.ok);
+            until("only for Luna", () -> luna.h.tasks.everything().stream().anyMatch(t -> t.text().equals("cena") && !t.family && t.list.length == 2));
+            shot("everything-again");
+            back();
+            until("closed", () -> find(root(), app.getString(R.string.see_all), 0) == null);
             away();
             Task t = luna.h.tasks.add(Hearth.nobody());
             luna.h.tasks.write(t, Task.TEXT, Tasks.text("regar"));
@@ -370,7 +406,7 @@ public final class DeviceTest extends Instrumentation {
             until("one tap, and it is on the list again", () -> luna.h.tasks.of(0).stream().anyMatch(t -> t.text().equals("milk") && !t.done()));
             click(R.string.tasks);
             until("and not among the tasks", () -> find(root(), "milk", 0) == null);
-            back();
+            shut();
         });
         test("bring", () -> {
             chat();
@@ -444,8 +480,7 @@ public final class DeviceTest extends Instrumentation {
             click("Luna");
             click(R.string.count_one);
             until("they pay together", () -> Tasks.purses(ben.h.tasks.of(0), all.list).size() == 1);
-            back();
-            sees(R.string.more);
+            shut();
         });
         test("talk", () -> {
             home();
@@ -2158,6 +2193,20 @@ public final class DeviceTest extends Instrumentation {
 
     private void sees(String text) throws Exception {
         wait(text, 1);
+    }
+
+    /** From one place "back" goes up first, and only then out. */
+    private void shut() throws Exception {
+        back();
+        sees(R.string.see_all);
+        back();
+        until("the drawer is closed", () -> find(root(), app.getString(R.string.see_all), 0) == null);
+        sees(R.string.more);
+    }
+
+    /** It may be further down. */
+    private void below(String text) throws Exception {
+        until("\"" + text + "\" further down", () -> find(root(), text, 1) != null || scroll(root()) && false);
     }
 
     private static boolean press(AccessibilityNodeInfo n, int action) {

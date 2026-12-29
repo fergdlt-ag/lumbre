@@ -197,7 +197,7 @@ public final class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (plans.isOpen()) plans.close();
+        if (plans.isOpen()) plans.back();
         else if (scan != null || naming || tribes.mapped() || plugins.isOpen()) begin();
         else if (viewing) {
             film().delete();
@@ -457,7 +457,7 @@ public final class MainActivity extends Activity {
         root.addView(more, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP | Gravity.RIGHT));
         below(more, -8);
         tribes.row(root, fire);
-        plans.handle(root, 0, Hearth.nobody());
+        plans.handle(root);
         show(root, foot);
         refresh();
         arrive();
