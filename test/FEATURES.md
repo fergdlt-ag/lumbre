@@ -62,7 +62,7 @@ A new feature starts with a new line here.
 | `survives-update` | Nothing is lost in an update |
 | `sealed-files` | No file on the phone can be read |
 | `switch-off` | Switch off, and on again |
-| `plans` | The drawer at the edge of a conversation: tasks that all see, tick and give to somebody, a day in the calendar, and a notice for whoever has something to do |
+| `plans` | The drawer at the edge of a conversation: tasks that all see, tick and give to somebody, a day in the calendar, and a notice for whoever has something to do. That what is lost comes back is in `test/core/TasksTest.java` |
 | `shopping` | Several things in one line with how much of each, in the order of the shop; it completes what we write, everybody sees what is bought, and what must be running out comes back with one tap |
 | `bring` | `bring: eggs, 2 juice` in a message lights up, goes to the shopping list, and is seen in the conversation |
 | `plugins` | Off until somebody turns one on; what a thing at home says is seen by all, too much radon gives a notice, and it goes when its phone takes it away. Reading a real sensor is tried by hand |

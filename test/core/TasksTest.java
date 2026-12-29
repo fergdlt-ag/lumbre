@@ -163,7 +163,65 @@ final class TasksTest {
         for (int day : new int[]{0, 2027_02_29, 2027_13_01, 2027_00_10, 2027_04_31, 1999_01_01, -5}) check(!Task.day(day), "no such day " + day);
         check(Task.day(2028_02_29), "a leap day");
         chaos(new Phone[]{ben, leo, eva2}, luck);
+        lost();
+    }
 
+    /** As if an envelope had never arrived. */
+    private static void lose(Phone p, Task t) throws Exception {
+        java.lang.reflect.Field all = Tasks.class.getDeclaredField("tasks");
+        all.setAccessible(true);
+        synchronized (p.h) {
+            check(((Map<?, ?>) all.get(p.h.tasks)).remove(t.id) != null, "it had it");
+        }
+    }
+
+    /** What is lost comes back, also when whoever wrote it is not there. */
+    private static void lost() throws Exception {
+        TribeTest.air.clear();
+        TribeTest.plans.clear();
+        Phone ana = new Phone("Ana", null, 0), ben = TribeTest.join(ana, "Ben", 1, 0), eva = TribeTest.join(ana, "Eva", 2, 0);
+        pass(600_000);
+        Task party = add(ana, "cumpleaños", Hearth.nobody()), secret = add(ana, "regalo", to(ben));
+        ana.h.tasks.write(party, Task.EVENT, Task.flag(true));
+        ana.h.tasks.write(party, Task.DAY, Task.number(2027_01_31));
+        ana.h.tasks.write(party, Task.HOUR, Task.hour(17 * 60 + 30));
+        pass(3 * 3_600_000L);
+        check(get(eva, party).event() && get(eva, party).hour() == 17 * 60 + 30 && get(eva, party).day() == 2027_01_31, "an event with its hour");
+        check(get(ana, secret).hour() == -1 && !get(ana, secret).event(), "and a task without");
+        lose(ben, party);
+        pass(Keys.DAY + 3_600_000L);
+        check(all(ben, 0).equals(all(ana, 0)) && get(ben, party).lent() == 0, "whoever wrote it notices that it is missing, and says it again");
+
+        ana.on = false;
+        lose(eva, party);
+        pass(Keys.DAY + 3_600_000L);
+        check(all(eva, 0).equals(all(ben, 0)) && get(eva, party).text().equals("cumpleaños"), "without Ana, Ben gives it");
+        check(get(eva, party).lent() == ben.h.me && get(ben, party).lent() == 0, "and it says that it is from Ben");
+        check(eva.h.tasks.of(ana.h.circle(to(ben))).isEmpty() && eva.h.tasks.of(secret.circle()).isEmpty(), "what was not for Eva is not given to her");
+        for (Phone p : new Phone[]{ana, ben}) for (Task.Field f : get(p, secret).fields) check(f == null || !f.told.contains(eva.h.me), "nor even sent");
+        eva.restart();
+        check(get(eva, party).lent() == ben.h.me, "also after a restart");
+        ana.on = true;
+        pass(Keys.DAY + 3_600_000L);
+        check(get(eva, party).lent() == 0 && all(eva, 0).equals(all(ana, 0)), "until Ana says it herself");
+
+        // Lent, but not everything.
+        ByteBuffer b = ByteBuffer.allocate(Note.INSIDE - 1).putLong(party.id).put((byte) 1).put((byte) party.list.length);
+        for (int p : party.list) b.putInt(p);
+        int at = b.position();
+        for (int by : new int[]{ana.h.me, 12345}) {
+            ((ByteBuffer) b.position(at)).put((byte) Task.TEXT).putLong(TribeTest.now).putInt(by).put((byte) 3).put("lie".getBytes());
+            ben.h.post(ana.h.peers.me, Hearth.inside(29, b.array().clone()), 0, false);
+        }
+        pass(600_000);
+        check(get(ana, party).text().equals("cumpleaños"), "nobody tells us what we wrote ourselves, nor what a stranger did");
+        for (Phone p : new Phone[]{ana, ben, eva}) p.said.clear();
+        long notes = 0;
+        pass(4 * Keys.DAY);
+        for (Phone p : new Phone[]{ana, ben, eva}) notes += p.said.getOrDefault(Packet.NOTE, 0);
+        check(notes > 0 && notes < 3 * 2 * 4 * 3, "when nothing is missing it costs an envelope a day: " + notes);
+        for (int minutes : new int[]{-5, 24 * 60}) check(!party.sane(Task.HOUR, ByteBuffer.allocate(2).putShort((short) minutes).array()), "no such hour");
+        check(!party.sane(Task.EVENT, new byte[]{0}) && party.sane(Task.EVENT, new byte[0]), "an event, or not");
     }
 
     /** Whatever they do, in whatever order it arrives, in the end all of them see the same, and the money adds up. */

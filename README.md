@@ -88,6 +88,8 @@ once it has seen something bought three times, tells when it must be running out
 That memory is shared by the people of the conversation and never leaves their phones.
 Say who each cost is for. Some can pay together, like a parent with three children among friends, as one or each counting. Only the people of that conversation see it,
 everybody can change it, also without coverage, and in the end it is the same on every phone. Whoever joins later sees neither the earlier tasks nor the earlier costs.
+Nothing of it is deleted because its day is over. And nothing stays lost: once a day two phones that hear each other compare in one envelope what both should have, and say again
+what is missing, also what a third person wrote, if they are not there. It then says from whom it was recovered, until it comes from whoever wrote it.
 
 **Plugins.** In the menu of a tribe. Things at home that say how they are: off until somebody turns them on, for one tribe and on one phone, the one that stays near the thing.
 It reads it and tells the others, sealed like everything else; there is no account, no cloud and no history. A plugin is given neither messages, nor keys, nor who is in the tribe.

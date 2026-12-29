@@ -339,6 +339,7 @@
     <string name="add">Add</string>
     <string name="for_you">%1$d for you</string>
     <string name="for_us">%1$s gave you something to do</string>
+    <string name="recovered">recovered from %1$s</string>
     <string name="no_tasks">Nothing to do. Write the first task below: everybody in this conversation sees it.</string>
     <string name="me">Me</string>
     <string name="nobody">Nobody</string>
