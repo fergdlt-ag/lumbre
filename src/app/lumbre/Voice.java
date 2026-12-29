@@ -23,7 +23,8 @@ import java.util.function.Consumer;
  */
 final class Voice {
     private static final String CODEC = "audio/amr-wb";
-    private static final int RATE = 16000, FRAME = 61, PCM = 640; // 20 ms: 61 bytes coded, 640 raw
+    static final int RATE = 16000;
+    private static final int FRAME = 61, PCM = 640; // 20 ms: 61 bytes coded, 640 raw
 
     /** How loud the voice is right now, 0 to 1. The fire and the animals follow it. */
     static volatile float level;
@@ -257,6 +258,52 @@ final class Voice {
             for (int k = 0; k < 50 && !drain(codec, info, out, 20_000); k++) ;
         } finally {
             codec.release();
+        }
+    }
+
+    /** Sound as nearly every device and browser plays it, in some 4 kB a second. */
+    static void aac(byte[] raw, java.io.File file) throws IOException {
+        android.media.MediaMuxer out = new android.media.MediaMuxer(file.getPath(), android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        MediaCodec codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+        try {
+            MediaFormat f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1);
+            f.setInteger(MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+            f.setInteger(MediaFormat.KEY_BIT_RATE, 32_000);
+            codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            codec.start();
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            int at = 0, track = -1;
+            boolean fed = false;
+            for (long quiet = System.nanoTime(); (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) == 0; ) {
+                if (System.nanoTime() - quiet > 5_000_000_000L) throw new IOException("the encoder says nothing");
+                int i = fed ? -1 : codec.dequeueInputBuffer(5_000);
+                if (i >= 0) {
+                    ByteBuffer b = codec.getInputBuffer(i);
+                    int n = Math.min(b.remaining(), raw.length - at) & ~1;
+                    b.put(raw, at, n);
+                    fed = n == 0;
+                    codec.queueInputBuffer(i, 0, n, at / 2 * 1_000_000L / RATE, fed ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+                    at += n;
+                }
+                int o = codec.dequeueOutputBuffer(info, 5_000);
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    track = out.addTrack(codec.getOutputFormat());
+                    out.start();
+                }
+                if (o < 0) {
+                    info.flags = 0;
+                    continue;
+                }
+                quiet = System.nanoTime();
+                if (info.size > 0 && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) out.writeSampleData(track, codec.getOutputBuffer(o), info);
+                codec.releaseOutputBuffer(o, false);
+            }
+            out.stop();
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw new IOException(e);
+        } finally {
+            codec.release();
+            out.release();
         }
     }
 
