@@ -274,6 +274,7 @@ public final class MainActivity extends Activity {
         leaveAll();
         chosen.clear();
         LinearLayout page = page();
+        page.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark = new ImageView(this);
         mark.setImageResource(R.mipmap.icon);
         android.content.res.Configuration config = getResources().getConfiguration();
@@ -281,7 +282,7 @@ public final class MainActivity extends Activity {
         int side = dp(compact ? 96 : 150);
         LinearLayout.LayoutParams big = new LinearLayout.LayoutParams(side, side);
         big.gravity = Gravity.CENTER_HORIZONTAL;
-        big.setMargins(0, dp(compact ? 4 : 48), 0, dp(compact ? 12 : 20));
+        big.setMargins(0, 0, 0, dp(compact ? 12 : 20));
         page.addView(mark, big);
         page.addView(words(R.string.app_name, 40, true));
         page.addView(words(R.string.hello, 21, false), wide(4));
@@ -1077,8 +1078,8 @@ public final class MainActivity extends Activity {
     /** The button to talk, or the keys. */
     private void hold(boolean yes) {
         if (Radio.on == null) return;
-        if (yes && !allowed(Manifest.permission.RECORD_AUDIO)) {
-            ask(3, R.string.why_talk, Manifest.permission.RECORD_AUDIO);
+        if (!allowed(Manifest.permission.RECORD_AUDIO)) {
+            if (yes) ask(3, R.string.why_talk, Manifest.permission.RECORD_AUDIO);
             return;
         }
         Radio.on.talk(yes, new TreeSet<>(chosen));
