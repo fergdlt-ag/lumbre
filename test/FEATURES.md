@@ -6,8 +6,8 @@ A new feature starts with a new line here.
 
 | Test | Feature |
 |---|---|
-| `start-family` | Start a family: name, animal, own relay. All eight animals fit at 320, 360 and 412 dp |
-| `alone-first` | Reopen at the fire while alone |
+| `start-family` | Pick a point on the personal map offline before joining, then start a family: name, animal, own relay. All eight animals fit at 320, 360 and 412 dp |
+| `alone-first` | Reopen at the fire while alone and access the personal map from More |
 | `family-first` | Reopen with the family conversation in front |
 | `chat-back` | Drawn arrow and system Back both return to the fire |
 | `unread-badge` | Draw 1, 12 and 99+ within a round badge at 200% font scale and announce the full count |
@@ -30,7 +30,7 @@ A new feature starts with a new line here.
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
-| `outing` | Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. Garmin offers one point via Connect or Maps (both intercepted in tests), or GPX. Cancel before sharing. The profile stays over the conversation until it is put away; "I'm back" ends it |
+| `outing` | Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. The personal map opened from + sends only the selected pin to Maps (intercepted in tests), without starting a shared outing. Garmin also offers GPX. Cancel before sharing. The profile stays over the conversation until it is put away; "I'm back" ends it |
 | `mountain-guide` | On an outing, coming close to water, a hut, a pass or a peak gives one notice; the open map shows us with an arrow, what is around, the nearest of each with its distance, and the others who are out |
 | `update-tribe` | An admin sends the version they run to the tribe, only if it is the published file; a member is offered it when Lumbre opens |
 | `stop-sharing` | While somebody sees where we are, every screen and the notification say who, with a button to stop; the way is deleted from their phone |
@@ -96,4 +96,4 @@ The last tap in Android's own installer and what happens when a permission is re
 In a pull request that adds or changes something people can do, name the line of the table that proves it, or say how it was tried by hand.
 
 
-On a paired fēnix 7 Pro, try Connect with a public landmark, then share the same pin from Maps. Verify which links Connect accepts and compare the coordinates on the watch. With either app missing, verify that nothing else opens automatically. For GPX, save a named destination and a different finish separately. Import each in Garmin Explore, sync over Bluetooth with mobile data and Wi-Fi off, and compare the saved coordinates on the watch. Disconnect the phone and check native navigation to the saved point. A simulator cannot establish Bluetooth delivery, battery life or real navigation.
+On a paired fēnix 7 Pro, share a public landmark from Google Maps to Garmin Connect and compare the coordinates on the watch. With Maps missing, verify that GPX is offered without automatically opening another app. For GPX, save a named destination and a different finish separately. Import each in Garmin Explore, sync over Bluetooth with mobile data and Wi-Fi off, and compare the saved coordinates on the watch. Disconnect the phone and check native navigation to the saved point. A simulator cannot establish Bluetooth delivery, battery life or real navigation.

@@ -91,7 +91,12 @@ final class OutingPages {
                     .setPositiveButton(android.R.string.ok, (d, w) -> a.startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))).show();
             return;
         }
-        plan();
+        plan(new TreeSet<>(a.chosen), true);
+    }
+
+    /** A map without recipients, even before joining a family. No GPS or outing. */
+    void personal(boolean fromChat) {
+        plan(null, fromChat);
     }
 
     private int[] goal, end; // of the outing that we are planning
@@ -170,17 +175,14 @@ final class OutingPages {
         return at < 0 ? a.getString(R.string.climb_all, all, p.climb(0)) : a.getString(R.string.climb_left, km.format(p.far[at] / 1000), all, p.climb(at));
     }
 
-    private void plan() {
-        Set<Integer> to = new TreeSet<>(a.chosen);
+    private void plan(Set<Integer> to, boolean fromChat) {
+        boolean personal = to == null; // an empty set means the whole family
         a.leaveAll();
-        a.chosen.addAll(to);
-        a.viewing = a.returnChat = true;
+        a.viewing = true;
+        a.returnChat = fromChat;
         goal = end = null;
         plan = null;
         ending = false;
-        java.util.Calendar back = java.util.Calendar.getInstance();
-        back.add(java.util.Calendar.HOUR_OF_DAY, 4);
-        back.set(java.util.Calendar.MINUTE, 0);
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(MainActivity.DEEP);
@@ -200,7 +202,7 @@ final class OutingPages {
         map.setContentDescription(a.getString(R.string.pick_place));
         LinearLayout which = new LinearLayout(a);
         Button there = a.button(R.string.pin_goal, false, null), here = a.button(R.string.pin_end, false, null);
-        Button garmin = a.button(R.string.garmin, false, v -> a.waypoint.choose(goal, end));
+        Button garmin = a.button(R.string.garmin, personal, v -> a.waypoint.choose(goal, end));
         garmin.setTextSize(15);
         garmin.setMinHeight(a.dp(48));
         garmin.setVisibility(View.GONE);
@@ -240,7 +242,7 @@ final class OutingPages {
         LinearLayout tips = new LinearLayout(a);
         tips.setGravity(Gravity.CENTER_VERTICAL);
         tips.addView(hint, new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
-        tips.addView(garmin);
+        if (!personal) tips.addView(garmin);
         root.addView(tips, a.wide(4));
         ProfileView hill = new ProfileView(a);
         hill.setVisibility(View.GONE);
@@ -267,7 +269,7 @@ final class OutingPages {
             hint.setText(p.steep() ? progress(p, -1) : a.getString(R.string.gpx_flat));
             if (place.getText().toString().trim().isEmpty() && !p.name.isEmpty()) named.accept(p.name);
         };
-        int[] near = near();
+        int[] near = personal ? null : near();
         if (near != null) map.go(near[0] / 1e6, near[1] / 1e6, 12);
         Runnable[] look = {null};
         place.addTextChangedListener(a.watch(words -> {
@@ -310,6 +312,17 @@ final class OutingPages {
             }, "places").start(), 400);
         }));
 
+        mark.run();
+        if (personal) {
+            root.addView(a.words(R.string.personal_hint, 14, false), a.wide(6));
+            root.addView(garmin, a.wide(6));
+            a.show(root, root);
+            return;
+        }
+
+        java.util.Calendar back = java.util.Calendar.getInstance();
+        back.add(java.util.Calendar.HOUR_OF_DAY, 4);
+        back.set(java.util.Calendar.MINUTE, 0);
         LinearLayout foot = new LinearLayout(a);
         Button hour = a.button(R.string.back_at, false, null);
         hour.setText(a.getString(R.string.back_at, Radio.when(a, back.getTimeInMillis())));
@@ -335,7 +348,6 @@ final class OutingPages {
                     a.sent();
                 }).show()), go);
         root.addView(foot, a.wide(8));
-        mark.run();
         a.show(root, root);
     }
 
