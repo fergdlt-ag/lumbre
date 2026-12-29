@@ -59,6 +59,7 @@ public final class Radio extends Service {
     private WifiManager.MulticastLock nearby;
     private ConnectivityManager.NetworkCallback networks;
     private final java.util.concurrent.atomic.AtomicBoolean telling = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final int COVERAGE = 11, RETURNED = 12; // independent of update approvals (5)
     private int beats;
     private volatile long active;       // when somebody last used the channel
     private volatile boolean hush;      // stop the voice that is playing
@@ -435,7 +436,7 @@ public final class Radio extends Service {
 
     void back(Camp c, Item i) {
         getSystemService(NotificationManager.class).cancel(String.valueOf(i.id), 9);
-        if (!screen) tell(5, "notes", c.title(getString(R.string.app_name)), getString(R.string.is_back, c.called(i.author)), "notes " + i.circle() + "@" + c.id);
+        if (!screen) tell(RETURNED, "notes", c.title(getString(R.string.app_name)), getString(R.string.is_back, c.called(i.author)), "notes " + i.circle() + "@" + c.id);
     }
 
     private PendingIntent service(int code, String action) {
@@ -491,7 +492,12 @@ public final class Radio extends Service {
         changed();
         boolean heard = linked || blueCount() > 0 || (screen || lost) && near(); // is there anybody to talk to?
         if (beats++ % 3 == 0 && heard) hello();
-        if (beats % 300 == 1) for (Camp c : camps) work.post(c.hearth::daily);
+        // Each return to the screen resets beats. It need not scan all the recordings again.
+        long now = SystemClock.elapsedRealtime();
+        for (Camp c : camps) if (now >= c.nextCleanup) {
+            c.nextCleanup = now + 300 * BEAT;
+            work.post(c.hearth::daily);
+        }
         rest();
         walk(false);
         worry();
@@ -528,6 +534,7 @@ public final class Radio extends Service {
 
     /** Called when the screen shows or hides the app. */
     void visible(boolean yes) {
+        main.removeCallbacks(lookout);
         sender.execute(() -> {
             Blue b = blue;
             if (b != null && b.open()) b.search(!yes);
@@ -708,7 +715,7 @@ public final class Radio extends Service {
         boolean lost = reach.lost(now);
         if (lost) nearby.acquire(); // Wi-Fi without internet still joins those who are on it
         else if (!screen) nearby.release();
-        if (!lost) getSystemService(NotificationManager.class).cancel(5);
+        if (!lost) getSystemService(NotificationManager.class).cancel(COVERAGE);
         changed();
         if (!lost || screen || Build.VERSION.SDK_INT < 29 || !apart()) return;
         main.postDelayed(() -> { // a longer wait before disturbing somebody who is not looking
@@ -718,7 +725,7 @@ public final class Radio extends Service {
             if (!ask && !blocked || blueCount() > 0 || told) return;
             told = true;
             if (ask) p.edit().putLong("reach.asked", now()).apply();
-            tell(5, "notes", getString(R.string.no_cover), getString(blocked ? R.string.blue_enable : R.string.reach_tap), "reach");
+            tell(COVERAGE, "notes", getString(R.string.no_cover), getString(blocked ? R.string.blue_enable : R.string.reach_tap), "reach");
         }, 40_000);
     }
 

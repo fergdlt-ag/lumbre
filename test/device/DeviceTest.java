@@ -945,6 +945,9 @@ public final class DeviceTest extends Instrumentation {
             until("our own phone worries", () -> late().contains(app.getString(R.string.late, "Ben")));
             away();
             ben.h.outings.back(ben.h.outings.outing(), trip.due, true);
+            until("we hear Ben is back", () -> notified(12).contains(app.getString(R.string.is_back, "Ben")));
+            radio().news(radio().here, Hearth.APPROVED, radio().hearth.tribe.get(ben.h.me));
+            until("an update leaves the return notice in place", () -> !notified(5).isEmpty() && notified(12).contains(app.getString(R.string.is_back, "Ben")));
             until("until he is back", () -> late().isEmpty() && mine(trip.id) != null && radio().hearth.outings.walk(mine(trip.id)).over);
             open();
         });

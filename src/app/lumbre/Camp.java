@@ -16,6 +16,7 @@ final class Camp implements Hearth.World {
     final Roads roads = new Roads();  // how its people reach us. Nobody of another tribe can say that they are near
     final List<byte[]> follows = new CopyOnWriteArrayList<>();
     final Hearth hearth;
+    long nextCleanup;                 // elapsed time, on the main thread
     volatile long mute, glance;       // none of its own places answers since then, or 0. Looking at the spare until
 
     Camp(Radio radio, int id, Keys keys) {
