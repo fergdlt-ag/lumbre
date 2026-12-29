@@ -329,7 +329,7 @@ public final class MainActivity extends Activity {
         return center;
     }
 
-    private GridLayout animals() {
+    GridLayout animals() {
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(4);
         String[] names = getResources().getStringArray(R.array.animals);

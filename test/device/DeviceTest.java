@@ -95,8 +95,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.light);
             sees(R.string.pick);
             runOnMainSync(() -> {
-                View owl = view(screen.getWindow().getDecorView(), "Owl");
-                ViewGroup grid = (ViewGroup) owl.getParent();
+                ViewGroup grid = ((MainActivity) screen).animals(); // leave the live screen at its actual size
                 float density = app.getResources().getDisplayMetrics().density;
                 for (int width : new int[]{288, 328, 356}) {
                     int pixels = Math.round(width * density);
@@ -109,7 +108,6 @@ public final class DeviceTest extends Instrumentation {
                                 && animal.getWidth() >= Math.round(48 * density), "every animal fits at " + width);
                     }
                 }
-                grid.requestLayout();
             });
             type(R.string.your_name, "Ana");
             click("Owl");
