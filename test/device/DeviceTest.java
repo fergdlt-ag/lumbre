@@ -1958,15 +1958,27 @@ public final class DeviceTest extends Instrumentation {
     /** Through Android's own screens: first the lock, then where the person chooses the folder. */
     private void take() throws Exception {
         click(R.string.take_where);
-        until("Android asks who we are", 60, () -> {
-            if (!shell("dumpsys window").contains("mCurrentFocus") || find(root(), app.getString(R.string.take_where), 0) != null) return false;
-            Thread.sleep(2500);
-            shell("input text 1234");
-            Thread.sleep(500);
-            shell("input keyevent 66");
-            Thread.sleep(2500);
-            return true;
-        });
+        long[] typed = {0};
+        String[] seen = {""};
+        try {
+            until("Android asks who we are, and then where", 90, () -> {
+                AccessibilityNodeInfo now = root();
+                String who = now == null ? "nobody" : String.valueOf(now.getPackageName());
+                if (!seen[0].endsWith(who)) seen[0] += " " + who;
+                if (who.contains("documentsui")) return true;
+                if (now != null && !who.equals(app.getPackageName()) && SystemClock.elapsedRealtime() - typed[0] > 8000) {
+                    Thread.sleep(1500); // it is there, and still moving
+                    shell("input text 1234");
+                    Thread.sleep(500);
+                    shell("input keyevent 66");
+                    typed[0] = SystemClock.elapsedRealtime();
+                }
+                return false;
+            });
+        } catch (AssertionError e) {
+            say("   the screens were:" + seen[0]);
+            throw e;
+        }
         String done = app.getString(R.string.take_done, 1, 2, 3).split("\n")[0];
         until("the copy is there", 120, () -> {
             for (String w : new String[]{"USE THIS FOLDER", "Use this folder", "ALLOW", "Allow", "SELECT", "Select"}) {
