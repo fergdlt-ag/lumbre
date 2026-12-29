@@ -50,11 +50,19 @@ restart() { # the phone goes off and on again
     adb wait-for-device
     for i in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
     adb shell input keyevent 82
+    # sys.boot_completed can precede delivery of BOOT_COMPLETED to apps.
     sleep 25
+    if ! running; then
+        for elapsed in $(seq 30 5 90); do
+            sleep 5
+            if running; then echo "Radio appeared after $elapsed seconds"; return; fi
+        done
+    fi
 }
 running() { adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; }
 echo "== restart"
 restart
+adb logcat -d -b system -b main -b crash | grep -E 'app.lumbre|BOOT_COMPLETED|[[:space:]]lumbre[[:space:]]*:' | tail -35 || true
 if running; then echo "ok wakes-after-restart"; else echo "FAILED wakes-after-restart"; fi | tee $O/restart.txt
 phase off
 restart
