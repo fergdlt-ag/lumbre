@@ -261,6 +261,7 @@ final class TribePages {
             if (Radio.on.here == c) a.plugins.page();
         });
         items.put(a.getString(R.string.tribe_name), () -> rename(c));
+        items.put(a.getString(R.string.take), () -> a.take.ask(c, 0));
         items.put(a.getString(R.string.leave), () -> new AlertDialog.Builder(a).setMessage(a.getString(R.string.leave_one, c.name()))
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave, (x, y) -> drop(c)).show());
         a.menu(c.name() + (c.hearth.passing ? "\n" + a.getString(R.string.is_passing) : ""), items);
