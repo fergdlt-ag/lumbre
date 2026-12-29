@@ -12,7 +12,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * coverage. So each field remembers when it was last written and by whom, and the later one counts, on every phone the same.
  */
 final class Task {
-    static final int TEXT = 1, WHO = 2, DAY = 3, DONE = 4, COST = 5, DROP = 6, PURSE = 7, PAID = 8, SHOP = 9, AMOUNT = 10, BOUGHT = 11, FIELDS = 12; // never used twice
+    static final int TEXT = 1, WHO = 2, DAY = 3, DONE = 4, COST = 5, DROP = 6, PURSE = 7, PAID = 8, SHOP = 9, AMOUNT = 10, BOUGHT = 11, HOUR = 12, EVENT = 13, FIELDS = 14; // never used twice
     static final int LONGEST = 100; // bytes of text
     static final int MUCH = 24;     // and of how much of it
 
@@ -21,6 +21,7 @@ final class Task {
         final long time;
         final int by;
         final Set<Integer> told = new TreeSet<>(); // who has it, as far as this phone knows
+        int lent; // who gave it to us, if it was not whoever wrote it. 0: we have it from themselves
 
         Field(byte[] value, long time, int by) {
             this.value = value;
@@ -54,6 +55,18 @@ final class Task {
 
     boolean isFor(int person) {
         return Arrays.binarySearch(list, person) >= 0;
+    }
+
+    /** The same words, of the same person at the same moment. */
+    boolean has(int field, Field f) {
+        Field o = fields[field];
+        return o != null && o.time == f.time && o.by == f.by && Arrays.equals(o.value, f.value);
+    }
+
+    /** Who says so, if we cannot be sure who wrote it. 0: everything comes from whoever wrote it. */
+    int lent() {
+        for (Field f : fields) if (f != null && f.lent != 0) return f.lent;
+        return 0;
     }
 
     /** True if it says something new. What has been thrown away stays away, and nothing of it is kept. */
@@ -92,6 +105,16 @@ final class Task {
     /** Year, month and day, as in 20270131: it is the same day wherever one is. 0: none. */
     int day() {
         return read(DAY) == null ? 0 : read(DAY).getInt();
+    }
+
+    /** Minutes since midnight, wherever one is, or -1. */
+    int hour() {
+        return read(HOUR) == null ? -1 : read(HOUR).getShort();
+    }
+
+    /** It takes place, and nobody has to do it. */
+    boolean event() {
+        return read(EVENT) != null;
     }
 
     boolean done() {
@@ -151,6 +174,10 @@ final class Task {
         return n == 0 ? new byte[0] : ByteBuffer.allocate(4).putInt(n).array();
     }
 
+    static byte[] hour(int minutes) {
+        return minutes < 0 ? new byte[0] : ByteBuffer.allocate(2).putShort((short) minutes).array();
+    }
+
     static byte[] flag(boolean yes) {
         return new byte[]{(byte) (yes ? 1 : 0)};
     }
@@ -182,6 +209,8 @@ final class Task {
         if (v.length == 0) return field > 0 && field < FIELDS;
         ByteBuffer b = ByteBuffer.wrap(v);
         if (field == SHOP) return v.length == 1 && v[0] >= 0 && v[0] <= Shop.OTHER;
+        if (field == EVENT) return v.length == 1 && v[0] == 1;
+        if (field == HOUR) return v.length == 2 && b.getShort(0) >= 0 && b.getShort(0) < 24 * 60;
         if (field == BOUGHT) {
             if (v.length % 4 != 0 || v.length > 4 * Shop.KEEP) return false;
             for (int last = 0; b.hasRemaining(); ) {

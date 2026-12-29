@@ -3,6 +3,7 @@ package app.lumbre;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,11 +17,16 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 /** What there is to do, which day, and who owes whom, in each conversation. */
 final class Tasks extends Part {
     private static final int TASK = 23, ALL = 24; // envelopes: something written, and "tell me everything, I have nothing"
-    static final int MOST = 3000;
-    private static final int HEAD = 1 + 8 + 1 + 1, FIELD = 1 + 8 + 4 + 1;
+    private static final int SUM = 28, LENT = 29; // what I have, in short; and something that a third person wrote
+    static final int MOST = 10_000; // what is over stays, so this has to last for many years
+    private static final int PARTS = 64, SHORT = 3; // the short of it: so many parts, and so many bytes for each
+    private static final long HOUR = 3_600_000L;    // what is newer than this may still be on its way
+    private static final int HEAD = 1 + 8 + 1 + 1, FIELD = 1 + 8 + 4 + 1, FROM = 64; // on the disk: this field was lent
 
     private Map<Long, Task> tasks; // read from the disk when somebody first asks
     private final Set<Long> asked = new HashSet<>(); // phones that we have asked for everything
+    private final Map<Long, Long> compared = new HashMap<>();   // when we last told each phone what we have
+    private final Map<Integer, Set<Integer>> lack = new HashMap<>(); // the parts in which somebody lacks something, also of others
     private boolean dirty;
 
     Tasks(Hearth h) {
@@ -219,24 +225,86 @@ final class Tasks extends Part {
         return p != null && p.id != h.me && !p.gone && !h.unproven.contains(p.device) && h.peers.ready(p.device);
     }
 
-    /** What this person does not have yet. Each of us says only what we wrote ourselves, and gives back to others what was theirs. */
+    /**
+     * What this person does not have yet. Each of us says what we wrote ourselves, and gives back to others what was theirs.
+     * What a third person wrote, only if it turns out to be missing: and then as what it is, lent.
+     */
     private void tell(Tribe.Person p) {
         if (h.me == 0 || h.closed || !trusted(p)) return;
+        Set<Integer> lacks = lack.getOrDefault(p.id, java.util.Collections.emptySet());
         for (Task t : all().values()) {
             if (!t.isFor(p.id)) continue;
-            ByteBuffer b = null;
-            for (int k = 1; k < Task.FIELDS; k++) {
+            ByteBuffer[] b = {null, null}; // ours or theirs, and what is lent
+            boolean full = false;
+            for (int k = 1; k < Task.FIELDS && !full; k++) {
                 Task.Field f = t.fields[k];
-                if (f == null || f.by != h.me && f.by != p.id || f.told.contains(p.id)) continue;
-                if (b != null && b.remaining() < FIELD + f.value.length) b = post(p, b);
-                if (h.mail.pending(p.device) >= Mail.EACH) return; // the rest goes when we meet again
-                if (b == null) b = head(t);
-                b.put((byte) k).putLong(f.time).putInt(f.by).put((byte) f.value.length).put(f.value);
+                if (f == null || f.told.contains(p.id)) continue;
+                int way = f.by == h.me || f.by == p.id ? 0 : 1;
+                if (way == 1 && (!lacks.contains(part(t)) || f.time > h.world.now() - HOUR)) continue;
+                if (b[way] != null && b[way].remaining() < FIELD + f.value.length) b[way] = post(p, b[way], way);
+                full = h.mail.pending(p.device) >= Mail.EACH;
+                if (full) continue; // the rest goes when we meet again
+                if (b[way] == null) b[way] = head(t);
+                b[way].put((byte) k).putLong(f.time).putInt(f.by).put((byte) f.value.length).put(f.value);
                 f.told.add(p.id);
                 dirty = true;
             }
-            if (b != null) post(p, b);
+            for (int way = 0; way < 2; way++) if (b[way] != null) post(p, b[way], way);
+            if (full) return;
         }
+        lack.remove(p.id);
+    }
+
+    // An envelope may be lost: it waits for a month and no longer. So now and then two phones tell each other in short what they have,
+    // and whoever sees a difference says it all again. That costs one envelope a day, and finds what nobody knew to be missing.
+
+    private static int part(Task t) {
+        return (int) (t.id >>> 58);
+    }
+
+    /** What both of us should have, in short. What we only have from a third person counts as missing for whoever wrote it: so they confirm it. */
+    private byte[] sum(int person) {
+        byte[] out = new byte[PARTS * SHORT];
+        for (Task t : all().values()) {
+            if (!t.isFor(person)) continue;
+            for (int k = 1; k < Task.FIELDS; k++) {
+                Task.Field f = t.fields[k];
+                if (f == null || f.lent != 0 && f.by == person) continue;
+                byte[] one = sha(ByteBuffer.allocate(8 + FIELD + f.value.length).putLong(t.id).put((byte) k).putLong(f.time).putInt(f.by).put((byte) f.value.length).put(f.value).array());
+                for (int i = 0; i < SHORT; i++) out[part(t) * SHORT + i] ^= one[i];
+            }
+        }
+        return out;
+    }
+
+    private static byte[] sha(byte[] b) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256").digest(b);
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void compare(Tribe.Person p, boolean answer) {
+        compared.put(p.device, h.world.now());
+        byte[] sum = sum(p.id);
+        if (!answer && java.util.Arrays.equals(sum, new byte[sum.length])) return; // whoever has something will begin
+        h.post(p.device, Hearth.inside(SUM, ByteBuffer.allocate(1 + sum.length).put((byte) (answer ? 1 : 0)).put(sum).array()), 0, false);
+    }
+
+    private void compared(Tribe.Person p, ByteBuffer b) {
+        if (!trusted(p) || b.remaining() < 1 + PARTS * SHORT) return;
+        boolean answer = b.get() == 1;
+        byte[] theirs = Hearth.read(b, new byte[PARTS * SHORT]), ours = sum(p.id);
+        Set<Integer> other = new TreeSet<>();
+        for (int i = 0; i < ours.length; i++) if (ours[i] != theirs[i]) other.add(i / SHORT);
+        if (other.isEmpty()) return;
+        for (Task t : all().values()) if (t.isFor(p.id) && other.contains(part(t))) for (Task.Field f : t.fields) if (f != null && f.time < h.world.now() - HOUR) f.told.remove(p.id);
+        lack.put(p.id, other);
+        dirty = true;
+        tell(p);
+        if (!answer) compare(p, true); // perhaps it is us who lack something
+        h.keep();
     }
 
     private static ByteBuffer head(Task t) {
@@ -245,8 +313,8 @@ final class Tasks extends Part {
         return b;
     }
 
-    private ByteBuffer post(Tribe.Person p, ByteBuffer b) {
-        h.post(p.device, Hearth.inside(TASK, b.array()), 0, false);
+    private ByteBuffer post(Tribe.Person p, ByteBuffer b, int way) {
+        h.post(p.device, Hearth.inside(way == 1 ? LENT : TASK, b.array()), 0, false);
         return null;
     }
 
@@ -256,21 +324,28 @@ final class Tasks extends Part {
         all();
         if (asked.add(p.device)) { // this phone is new, or had a version that knew nothing of this
             h.post(p.device, Hearth.inside(ALL, new byte[0]), 0, false);
+            compared.put(p.device, h.world.now() - Keys.DAY + HOUR); // first let it all arrive
             dirty = true;
         }
         tell(p);
+        if (h.world.now() - compared.getOrDefault(p.device, 0L) >= Keys.DAY) compare(p, false);
         if (dirty) h.keep();
     }
 
     @Override
     boolean knows(int kind) {
-        return kind == TASK || kind == ALL;
+        return kind == TASK || kind == ALL || kind == SUM || kind == LENT;
     }
 
     @Override
     boolean hear(int kind, Tribe.Person from, ByteBuffer b) {
         if (from == null) return true;
-        boolean known = !h.unproven.contains(from.device);
+        boolean known = !h.unproven.contains(from.device), lent = kind == LENT;
+        if (!known && (lent || kind == SUM)) return true;
+        if (kind == SUM) {
+            compared(from, b);
+            return true;
+        }
         if (kind == ALL || !known) {
             all();
             if (!known && !asked.remove(from.device) && kind == TASK) return true;
@@ -301,16 +376,23 @@ final class Tasks extends Part {
             int by = b.getInt(), size = b.get() & 255;
             if (size > b.remaining()) break;
             byte[] value = Hearth.read(b, new byte[size]);
-            // Nobody speaks for others. Only what we wrote ourselves, on a phone that we no longer have, may come from somebody else.
+            // Nobody speaks for others, unless they say that they do. It gives them no power, since everybody here may write the same in their own name;
+            // but we show whose word it is until we have it from whoever wrote it. And only what we wrote ourselves, on a phone that we no longer have, may come from somebody else.
             boolean back = by == h.me && h.first.returning() && time < h.welcomed;
-            if (field < 0 || field >= Task.FIELDS || by != from.id && !back || time > h.world.now() + Keys.SKEW || !t.sane(field, value)) continue;
+            if (field < 0 || field >= Task.FIELDS || (lent ? by == from.id || by == h.me || !t.isFor(by) : by != from.id && !back) || time > h.world.now() + Keys.SKEW || !t.sane(field, value)) continue;
             Task.Field f = new Task.Field(value, time, by);
             f.told.add(from.id);
+            if (lent) f.lent = from.id;
+            else if (t.has(field, f) && t.fields[field].lent != 0) { // now we have it from themselves
+                t.fields[field].lent = 0;
+                t.fields[field].told.add(from.id);
+                changed();
+            }
             news |= t.write(field, f);
         }
         if (!news) return true;
         all().put(id, t);
-        if (!ours && t.who() == h.me && !t.text().isEmpty() && !t.done()) h.world.asked(from, t);
+        if (!lent && !ours && t.who() == h.me && !t.text().isEmpty() && !t.done()) h.world.asked(from, t);
         changed();
         return true;
     }
@@ -332,6 +414,8 @@ final class Tasks extends Part {
                 long time = b.getLong();
                 int by = b.getInt();
                 Task.Field f = new Task.Field(Hearth.read(b, new byte[b.get() & 255]), time, by);
+                if ((k & FROM) != 0) f.lent = b.getInt();
+                k &= ~FROM;
                 for (int p : people(b)) f.told.add(p);
                 if (k > 0 && k < Task.FIELDS) t.fields[k] = f;
             }
@@ -358,7 +442,7 @@ final class Tasks extends Part {
         int size = 4 + 8 * asked.size();
         for (Task t : tasks.values()) {
             size += 11 + 4 * t.list.length;
-            for (Task.Field f : t.fields) if (f != null) size += FIELD + 1 + f.value.length + 4 * f.told.size();
+            for (Task.Field f : t.fields) if (f != null) size += FIELD + 5 + f.value.length + 4 * f.told.size();
         }
         ByteBuffer b = ByteBuffer.allocate(size).putInt(asked.size());
         for (long d : asked) b.putLong(d);
@@ -368,11 +452,12 @@ final class Tasks extends Part {
             for (int k = 1; k < Task.FIELDS; k++) {
                 Task.Field f = t.fields[k];
                 if (f == null) continue;
-                b.put((byte) k).putLong(f.time).putInt(f.by).put((byte) f.value.length).put(f.value);
+                b.put((byte) (f.lent == 0 ? k : k | FROM)).putLong(f.time).putInt(f.by).put((byte) f.value.length).put(f.value);
+                if (f.lent != 0) b.putInt(f.lent);
                 people(b, f.told);
             }
             b.put((byte) 0);
         }
-        h.disk.save("tasks", b.array());
+        h.disk.save("tasks", java.util.Arrays.copyOf(b.array(), b.position()));
     }
 }

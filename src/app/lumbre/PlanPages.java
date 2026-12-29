@@ -242,7 +242,7 @@ final class PlanPages {
         if (panel == null) return;
         List<Task> all = h.tasks.of(circle);
         StringBuilder now = new StringBuilder().append(tab).append(month).append(day).append(LocalDate.now());
-        for (Task t : all) for (Task.Field f : t.fields) now.append(f == null ? "-" : f.time + "/" + f.by).append(' ');
+        for (Task t : all) for (Task.Field f : t.fields) now.append(f == null ? "-" : f.time + "/" + f.by + "/" + f.lent).append(' ');
         for (Tribe.Person p : h.tribe.people()) now.append(p.name);
         if (drawn.contentEquals(now)) return;
         drawn = now.toString();
@@ -462,6 +462,7 @@ final class PlanPages {
         if (t.who() != 0) s.add(name(t.who()));
         if (t.day() != 0) s.add(date(t.day()));
         if (t.cost() != null) s.add(Costs.show(t.cost().cents));
+        if (t.lent() != 0) s.add(a.getString(R.string.recovered, name(t.lent())));
         return String.join("  \u00b7  ", s);
     }
 

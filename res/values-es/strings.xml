@@ -330,6 +330,7 @@
     <string name="add">Añadir</string>
     <string name="for_you">%1$d para ti</string>
     <string name="for_us">%1$s te ha puesto una tarea</string>
+    <string name="recovered">recuperado de %1$s</string>
     <string name="no_tasks">Nada pendiente. Escribe abajo la primera tarea: la verán todos los de esta conversación.</string>
     <string name="me">Yo</string>
     <string name="nobody">Nadie</string>
