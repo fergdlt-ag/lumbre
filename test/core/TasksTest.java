@@ -218,7 +218,7 @@ final class TasksTest {
         pass(600_000);
         List<Task> leos = leo.h.tasks.of(0);
         check(leos.size() == 1 && leos.get(0).event() && leos.get(0).day() == 2027_01_02 && leos.get(0).hour() == 14 * 60 && leos.get(0).text().equals("Comida en casa"), "Ana wants him to come");
-        check(get(ana, lunch) == null && get(ben, lunch) == null && ben.h.tasks.of(0).stream().filter(t -> t.event()).count() == 1, "and it stands there once");
+        check(get(ana, lunch) == null && get(ben, lunch) == null && ben.h.tasks.of(0).stream().filter(t -> t.text().equals("Comida en casa")).count() == 1, "and it stands there once");
     }
 
     /** As if an envelope had never arrived. */
