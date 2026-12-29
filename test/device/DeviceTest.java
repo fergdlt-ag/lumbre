@@ -1977,6 +1977,7 @@ public final class DeviceTest extends Instrumentation {
             });
         } catch (AssertionError e) {
             say("   the screens were:" + seen[0]);
+            for (String l : shell("logcat -d -t 6000").split("\n")) if (l.contains("documentsui") || l.contains("ConfirmLock") || l.contains("take_") || l.contains("AndroidRuntime") || l.contains("START u0")) say("   " + l);
             throw e;
         }
         String done = app.getString(R.string.take_done, 1, 2, 3).split("\n")[0];
