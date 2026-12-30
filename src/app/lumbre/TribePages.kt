@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams
@@ -24,6 +25,7 @@ class TribePages(a: MainActivity) : Pages(a) {
     private var drawn = ""
     private var passing = false                // the one that we are about to light is for a trip
     private var valley: TribeMap? = null
+    private var relay = RELAY                  // for the one that we are about to light
 
     /** Somebody who has something only for us, in a tribe that is not on the screen. */
     private class Alone(val camp: Camp, val person: Tribe.Person)
@@ -257,17 +259,17 @@ class TribePages(a: MainActivity) : Pages(a) {
     /** One tribe leaves this phone. With the last one everything goes. */
     fun drop(c: Camp?) {
         if (c != null && Radio.on?.leave(c) == true) a.home()
-        else a.startOver()
+        else a.joins.startOver()
     }
 
     // ---------------------------------------------------------------- one more
 
     fun add() {
         val menu = Menu(a)
-        menu.add("🔳", R.string.join) { a.scan() }
-        menu.add("🔥", R.string.light) { a.who(null) }
+        menu.add("🔳", R.string.join) { a.joins.scan() }
+        menu.add("🔥", R.string.light) { a.joins.who(null) }
         menu.add("🎒", R.string.light_passing) {
-            a.who(null)
+            a.joins.who(null)
             passing = true
         }
         menu.show(a.getString(R.string.add_tribe))
@@ -295,8 +297,47 @@ class TribePages(a: MainActivity) : Pages(a) {
         return false
     }
 
+    /** Where one writes a server. */
+    private fun address(now: String): EditText {
+        val f = a.field("host:port", now)
+        f.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        return f
+    }
+
+    /** What is written there, or null after saying that it is no server. */
+    private fun address(f: EditText): String? {
+        val place = f.text.toString().trim { it <= ' ' }
+        if (place.matches(Regex(Keys.RELAY))) return place
+        a.toast(R.string.relay_bad)
+        return null
+    }
+
+    /** The family goes to another server. Only the one who does it has anything to do. */
+    fun move() {
+        val r = Radio.on ?: return
+        val s = r.hearth.server()
+        val f = address(s.now)
+        val more = if (s.done) "" else "\n\n" + a.getString(R.string.moving, s.before)
+        AlertDialog.Builder(a).setTitle(R.string.move).setMessage(a.getString(R.string.move_help) + more).setView(f)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val place = address(f)
+                if (place != null && place != r.hearth.server().now) {
+                    a.toast(R.string.up_wait)
+                    r.move(place) { ok -> if (!a.isFinishing) a.tell(if (ok) R.string.move_ok else R.string.move_bad) }
+                }
+            }.show()
+    }
+
+    fun askRelay() {
+        val f = address(relay)
+        AlertDialog.Builder(a).setTitle(R.string.own_relay).setMessage(R.string.relay_help).setView(f)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> address(f)?.let { relay = it } }.show()
+    }
+
     /** A place for it on this phone. We come in as somebody new, with keys of our own: nothing said in one tribe means anything in another. */
-    fun enter(invitation: Keys?, relay: String, names: Array<EditText?>) {
+    fun enter(invitation: Keys?, names: Array<EditText?>) {
         val more = Vault.any(a)
         if (!more) Vault.sweep(a)
         val id = Vault.fresh(a)
@@ -314,6 +355,9 @@ class TribePages(a: MainActivity) : Pages(a) {
 
     companion object {
         private const val ROW = 88
+
+        /** A public test relay, so the app works on first launch. Any MQTT server can replace it. */
+        private val RELAY = Server.OURS.last()
 
         private fun all(): List<Camp> = Radio.on?.camps ?: emptyList()
 

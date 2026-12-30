@@ -1,36 +1,17 @@
 package app.lumbre
 
 import android.Manifest
-import android.app.AlertDialog
-import android.app.NotificationManager
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.media.AudioManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
-import android.text.InputType
-import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -49,14 +30,16 @@ class MainActivity : Screen() {
     val photos = PhotoPages(this)
     val chats = ChatPages(this)
     val people = PeoplePages(this)
+    @JvmField val joins = JoinPages(this)
+    val more = MorePages(this)
     val volume = Volume(this)
-    private val pages = listOf(plans, outings, photos, chats, tribes, plugins, take, volume, people) // Back goes to the first that wants it
+    private val pages = listOf(plans, outings, photos, chats, tribes, plugins, take, volume, joins, more, people) // Back goes to the first that wants it
 
     // On the fire, while it is there
     private var fire: FireView? = null
     private lateinit var first: Button
     private lateinit var warning: Button
-    private lateinit var more: RoundButton
+    private lateinit var dots: RoundButton
     private lateinit var badge: RoundButton.Badge
     private lateinit var inbox: View
 
@@ -74,22 +57,17 @@ class MainActivity : Screen() {
 
     val chosen: MutableSet<Int> = TreeSet()   // who hears us; nobody named means everybody
     var returnChat = false
-    private var naming = false
-    private var scan: ScanView? = null
-    private var animal = 0
-    private var relay = RELAY
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys are for the voices, also while nobody speaks
-        animal = prefs.getInt("animal", 0)
         photos.clean()
         if (b != null) {
             for (p in pages) p.restore(b)
             b.getIntArray("chosen")?.let { chosen.addAll(it.asIterable()) }
         }
         if (!Vault.any(this)) {
-            welcome()
+            joins.welcome()
             return
         }
         home()
@@ -134,8 +112,8 @@ class MainActivity : Screen() {
         } else if (updates.obey(a) || r == null) return
         else if (a == "listen") r.listen(if (pendingCamp < 0) r.here else r.camp(pendingCamp))
         else if (a == "reach") {
-            if (r.mode() == Reach.ASK) offer()
-            else reach(r.mode())
+            if (r.mode() == Reach.ASK) more.offer()
+            else more.reach(r.mode())
         }
     }
 
@@ -166,24 +144,19 @@ class MainActivity : Screen() {
             it.visible(false)
         }
         for (p in pages) p.pause()
-        if (scan != null) welcome()
         super.onPause()
     }
 
     @Deprecated("The way back on every Android that we know")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (pages.any { it.back() }) return
-        if (scan != null || naming) begin()
-        else super.onBackPressed()
+        if (pages.none { it.back() }) super.onBackPressed()
     }
 
     override fun onDestroy() {
         for (p in pages) p.end()
         super.onDestroy()
     }
-
-    // ---------------------------------------------------------------- 1. welcome, and who are you
 
     /** From a picture or a map to where we were. */
     fun goBack() {
@@ -194,7 +167,7 @@ class MainActivity : Screen() {
     /** The first screen: the fire, or the welcome if there is none. */
     fun begin() {
         if (Vault.any(this)) home()
-        else welcome()
+        else joins.welcome()
     }
 
     @Suppress("DEPRECATION")
@@ -225,146 +198,9 @@ class MainActivity : Screen() {
             p.leave()
             p.viewing = false
         }
-        closeScan()
         fire = null
         speaker = null
         talk = null
-        naming = false
-    }
-
-    private fun welcome() {
-        leaveAll()
-        chosen.clear()
-        val page = page()
-        page.gravity = Gravity.CENTER_VERTICAL
-        val mark = ImageView(this)
-        mark.setImageResource(R.mipmap.icon)
-        val config = resources.configuration
-        val compact = config.screenHeightDp < 740 || config.fontScale > 1.15f
-        val side = dp(if (compact) 96 else 150)
-        val big = LinearLayout.LayoutParams(side, side)
-        big.gravity = Gravity.CENTER_HORIZONTAL
-        big.setMargins(0, 0, 0, dp(if (compact) 12 else 20))
-        page.addView(mark, big)
-        page.addView(words(R.string.app_name, 40, true))
-        page.addView(words(R.string.hello, 21, false), wide(4))
-        page.addView(words(R.string.hello_more, 16, false), wide(10))
-        page.addView(button(R.string.join, true) { scan() }, wide(if (compact) 20 else 40))
-        page.addView(button(R.string.light, false) { who(null) }, wide(12))
-        page.addView(quiet(R.string.personal_map) { personalMap() }, wide(8))
-    }
-
-    fun scan() {
-        if (allowed(Manifest.permission.CAMERA)) scanner()
-        else ask(Allow.SCAN, R.string.why_scan, Manifest.permission.CAMERA)
-    }
-
-    /** A name and an animal, and in. With a QR we join a family, without one we start it. */
-    fun who(invitation: Keys?) {
-        leaveAll()
-        naming = true
-        val page = page()
-        if (Vault.any(this)) page.addView(backArrow())
-        page.addView(words(R.string.who, 30, true))
-        page.addView(words(R.string.pick, 17, false), wide(4))
-        page.addView(animals(), centered())
-        val name = field(getString(R.string.your_name), ourName())
-        page.addView(name, wide(8))
-        val names = tribes.names(page)
-        page.addView(button(R.string.enter, true) { if (tribes.named(names) && introduce(name)) enter(invitation, names) }, wide(16))
-        if (invitation == null) page.addView(button(R.string.own_relay, false) { askRelay() }, wide(12))
-    }
-
-    private fun ourName() = prefs.getString("name", null) ?: ""
-
-    private fun centered(): LinearLayout.LayoutParams {
-        val center = LinearLayout.LayoutParams(FILL, WRAP)
-        center.gravity = Gravity.CENTER_HORIZONTAL
-        center.setMargins(0, dp(20), 0, dp(16))
-        return center
-    }
-
-    fun animals(): GridLayout {
-        val grid = GridLayout(this)
-        grid.columnCount = 4
-        val names = resources.getStringArray(R.array.animals)
-        val cells = List(Animal.COUNT) { ImageView(this) }
-        for ((i, v) in cells.withIndex()) {
-            v.setImageBitmap(Animal.portrait(dp(68), i))
-            v.contentDescription = names[i]
-            v.setOnClickListener {
-                animal = i
-                for ((k, one) in cells.withIndex()) choose(one, k == i)
-            }
-            choose(v, i == animal)
-            val g = GridLayout.LayoutParams()
-            g.columnSpec = GridLayout.spec(i % 4, GridLayout.FILL, 1f)
-            g.rowSpec = GridLayout.spec(i / 4)
-            g.width = 0
-            g.height = dp(68)
-            g.setMargins(dp(3), dp(3), dp(3), dp(3))
-            grid.addView(v, g)
-        }
-        return grid
-    }
-
-    private fun introduce(name: EditText): Boolean {
-        val n = Packet.fit(name.text.toString())
-        if (n.isEmpty()) {
-            name.error = getString(R.string.need_name)
-            name.requestFocus()
-            return false
-        }
-        prefs.edit().putString("name", n).putInt("animal", animal).commit()
-        return true
-    }
-
-    /** Where one writes a server. */
-    private fun address(now: String): EditText {
-        val f = field("host:port", now)
-        f.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        return f
-    }
-
-    /** What is written there, or null after saying that it is no server. */
-    private fun address(f: EditText): String? {
-        val place = f.text.toString().trim { it <= ' ' }
-        if (place.matches(Regex(Keys.RELAY))) return place
-        toast(R.string.relay_bad)
-        return null
-    }
-
-    /** The family goes to another server. Only the one who does it has anything to do. */
-    fun move() {
-        val r = Radio.on ?: return
-        val s = r.hearth.server()
-        val f = address(s.now)
-        val more = if (s.done) "" else "\n\n" + getString(R.string.moving, s.before)
-        AlertDialog.Builder(this).setTitle(R.string.move).setMessage(getString(R.string.move_help) + more).setView(f)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val place = address(f)
-                if (place != null && place != r.hearth.server().now) {
-                    toast(R.string.up_wait)
-                    r.move(place) { ok -> if (!isFinishing) tell(if (ok) R.string.move_ok else R.string.move_bad) }
-                }
-            }.show()
-    }
-
-    private fun askRelay() {
-        val f = address(relay)
-        AlertDialog.Builder(this).setTitle(R.string.own_relay).setMessage(R.string.relay_help).setView(f)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ -> address(f)?.let { relay = it } }.show()
-    }
-
-    private fun enter(invitation: Keys?, names: Array<EditText?>) {
-        val firstFamily = !Vault.any(this)
-        tribes.enter(invitation, relay, names)
-        home()
-        Radio.start(this)
-        if (firstFamily && Build.VERSION.SDK_INT >= 33 && !allowed(Manifest.permission.POST_NOTIFICATIONS))
-            ask(Allow.NOTICES, R.string.why_notices, Manifest.permission.POST_NOTIFICATIONS)
     }
 
     // ---------------------------------------------------------------- 2. the fire
@@ -406,15 +242,15 @@ class MainActivity : Screen() {
         root.addView(fire, FrameLayout.LayoutParams(FILL, FILL))
         root.addView(foot, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM))
         foot.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> fire.controls(bottom - top) }
-        more = RoundButton(this, RoundButton.MORE)
-        more.onChange = Consumer { more() }
-        root.addView(more, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP or Gravity.RIGHT))
-        below(more, -8)
+        dots = RoundButton(this, RoundButton.MORE)
+        dots.onChange = Consumer { more.show() }
+        root.addView(dots, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP or Gravity.RIGHT))
+        below(dots, -8)
         tribes.row(root, fire)
         plans.handle(root)
         show(root, foot)
         refresh()
-        arrive()
+        more.arrive()
     }
 
     private fun someoneElse(person: Int): Boolean {
@@ -478,23 +314,12 @@ class MainActivity : Screen() {
         return people.filter { it != r.hearth.me }.joinToString(", ") { r.called(it) }
     }
 
-    /** Forgets everything on this phone, and begins again. */
-    fun startOver() {
-        Radio.on?.let { r ->
-            for (c in r.camps) c.hearth.forgotten = true
-            r.stop()
-        }
-        Vault.clear(this)
-        welcome()
-    }
-
     // ---------------------------------------------------------------- what the radio knows
 
     /** Paints it. Called whenever anything changes. */
     fun refresh() {
         val r = Radio.on
         if (r != null && (elsewhere(r) || opened(r.hearth))) return
-        if (r != null && Radio.screen && (inChat() || fire != null) && !r.recording && r.offer(false)) offer()
         fire?.let { drawFire(it, r) }
         for (p in pages) p.refresh()
     }
@@ -549,15 +374,15 @@ class MainActivity : Screen() {
         first.visibility = if (h == null || company) View.GONE else View.VISIBLE
         inbox.visibility = if (company) View.VISIBLE else View.INVISIBLE
         val (title, detail) = if (r == null) {
-            seat(fire, 0, ourName(), animal, false)
+            seat(fire, 0, joins.ourName(), prefs.getInt("animal", 0), false)
             getString(R.string.off) to getString(R.string.off_help)
         } else if (r.hearth.me == 0) {
-            seat(fire, 0, ourName(), animal, true)
+            seat(fire, 0, joins.ourName(), prefs.getInt("animal", 0), true)
             atTheDoor(r, r.hearth)
         } else atTheFire(fire, r, r.hearth)
         fire.talking = r != null && r.recording
         fire.listening = r?.sounding() == true
-        more.show(updates.ready(), getString(R.string.more))
+        dots.show(updates.ready(), getString(R.string.more))
         val lost = h?.missing() ?: 0
         warning.visibility = if (lost > 0) View.VISIBLE else View.GONE
         warning.text = "\u26a0  " + getString(R.string.missing, lost)
@@ -670,223 +495,12 @@ class MainActivity : Screen() {
 
     fun inChat() = chats.isOpen()
 
-    // ---------------------------------------------------------------- the menu of the fire
-
-    /** What the small signs above the faces mean. */
-    private fun signs() {
-        val all = LinearLayout(this)
-        all.orientation = LinearLayout.VERTICAL
-        all.setPadding(dp(24), dp(16), dp(24), 0)
-        fun note(text: Int, size: Float): TextView {
-            val t = plain(getString(text), size)
-            t.setPadding(0, 0, 0, dp(10))
-            all.addView(t)
-            return t
-        }
-        for ((k, says) in resources.getStringArray(R.array.signs).take(Symbol.ALL).withIndex()) {
-            if (k == Symbol.HUNGRY) { // from here on it is no longer about the phones
-                val cut = View(this)
-                cut.setBackgroundColor(0x33000000)
-                val thin = LinearLayout.LayoutParams(FILL, dp(1))
-                thin.setMargins(0, dp(16), 0, dp(16))
-                all.addView(cut, thin)
-                val care = note(R.string.care, 20f)
-                care.typeface = Typeface.DEFAULT_BOLD
-                care.setTextColor(0xFF1F1B24.toInt())
-                note(R.string.care_help, 16f)
-            }
-            val sign = ImageView(this)
-            sign.setImageBitmap(symbol(k))
-            val t = plain(says, 16f)
-            t.setPadding(dp(14), dp(8), 0, dp(8))
-            val line = LinearLayout(this)
-            line.gravity = Gravity.CENTER_VERTICAL
-            line.addView(sign)
-            line.addView(t)
-            all.addView(line)
-        }
-        val grow = CheckBox(this)
-        grow.setText(R.string.grow)
-        grow.textSize = 16f
-        grow.isChecked = prefs.getBoolean("grow", true)
-        grow.setOnCheckedChangeListener { _, yes ->
-            prefs.edit().putBoolean("grow", yes).apply()
-            Radio.on?.let { for (c in it.camps) c.hearth.days.on(yes) }
-            refresh()
-        }
-        all.addView(grow)
-        note(R.string.grow_help, 14f)
-        val v = ScrollView(this)
-        v.addView(all)
-        AlertDialog.Builder(this).setTitle(R.string.signs).setView(v).setPositiveButton(android.R.string.ok, null).show()
-    }
-
-    private fun symbol(k: Int): Bitmap {
-        val half = dp(17).toFloat()
-        val b = Bitmap.createBitmap(dp(34), dp(34), Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = FireView.CREAM
-        c.drawCircle(half, half, half, p)
-        p.color = (if (k <= Symbol.NOTE) 0xFFB3261E else 0xFF3A3640).toInt()
-        Symbol.draw(c, p, k, half, half, dp(20).toFloat())
-        return b
-    }
-
-    /** Tries the loudspeaker, the microphone and the codec, one after the other. */
-    private fun sound() {
-        val r = Radio.on
-        if (r == null || r.recording || r.speaking != null) return
-        if (!allowed(Manifest.permission.RECORD_AUDIO)) {
-            ask(Allow.SOUND, R.string.why_sound, Manifest.permission.RECORD_AUDIO)
-            return
-        }
-        volume.audible()
-        val d = AlertDialog.Builder(this).setTitle(R.string.sound).setMessage(getString(R.string.sound_wait)).setCancelable(false).show()
-        val a = getSystemService(AudioManager::class.java)
-        val volume = "${Build.MODEL} ${Build.VERSION.RELEASE} · volume ${Loud.get(this)}/${Loud.MOST}, phone ${a.getStreamVolume(AudioManager.STREAM_MUSIC)}/${a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}"
-        Thread({
-            Loud.begin(r)
-            val report = try {
-                volume + " · " + Voice.check { runOnUiThread { d.setMessage(getString(R.string.sound_say)) } }
-            } finally {
-                Loud.end(r)
-            }
-            Log.i("lumbre", report)
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    d.dismiss()
-                    val t = TextView(this)
-                    t.text = getString(R.string.sound_done, report)
-                    t.setTextIsSelectable(true)
-                    t.setPadding(dp(24), dp(16), dp(24), 0)
-                    AlertDialog.Builder(this).setTitle(R.string.sound).setView(t).setPositiveButton(android.R.string.ok, null).show()
-                }
-            }
-        }, "sound").start()
-    }
-
-    private fun more() {
-        val r = Radio.on
-        val inside = r?.takeIf { it.hearth.me != 0 }
-        val h = inside?.hearth
-        val menu = Menu(this)
-        updates.menu(h, menu)
-        menu.add("🗺", R.string.personal_map) { personalMap() }
-        if (r != null && r.last != null && r.speaking == null && !r.recording) menu.add("🔁", R.string.replay) {
-            volume.audible()
-            Radio.on?.replay()
-        }
-        if (inside != null && h != null) {
-            if (h.admin()) menu.add("➕", R.string.invite) { people.invite(0) }
-            if (h.others().isNotEmpty()) menu.add("👪", R.string.family) { people.family(inside) }
-            if (TribePages.many()) menu.add("⛺", R.string.this_tribe) { tribes.settings(inside.here) }
-            else menu.add("🔌", R.string.plugins) { plugins.page() }
-            menu.add("🔥", R.string.add_tribe) { tribes.add() }
-        }
-        menu.add("📡", R.string.reach) { reachMenu() }
-        if (h != null) menu.add("✏\uFE0F", R.string.rename) { rename() }
-        menu.add("🔊", R.string.loud) { volume.show() }
-        if (inside != null) {
-            menu.add("🎧", R.string.sound) { sound() }
-            menu.add("❓", R.string.signs) { signs() }
-            menu.add("💾", R.string.take) { take.ask(inside.here, 0) }
-        }
-        menu.add("🔋", R.string.sleep_ok) { asleep() }
-        menu.add("🌙", R.string.stop) {
-            Radio.on?.stop()
-            finish()
-        }
-        menu.add("ℹ\uFE0F", getString(R.string.channel, Vault.version(this))) { tell(R.string.channel_help) }
-        if (!TribePages.many()) menu.add("🚪", R.string.leave) {
-            AlertDialog.Builder(this).setMessage(R.string.leave_sure)
-                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave) { _, _ -> startOver() }.show()
-        }
-        menu.show()
-    }
-
-    private var wish = Reach.ASK // what was being chosen when Android asked for permission
-
-    /** What to do without coverage: planes, mountains and blackouts. */
-    fun reach(how: Int) {
-        val blue = how != Reach.ASK && how != Reach.NEVER
-        if (blue && Build.VERSION.SDK_INT < 29) {
-            toast(R.string.blue_old)
-            return
-        }
-        wish = how
-        val needs = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
-            else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION) // older Androids file Bluetooth search under location
-        if (blue && !needs.all { allowed(it) }) {
-            ask(Allow.BLUE, R.string.why_blue, *needs)
-            return
-        }
-        if (how != ONCE && how != MEET) prefs.edit().putInt("reach", how).commit()
-        val r = Radio.on
-        val now = how != Reach.AUTO || r == null || !r.linked // with coverage there is no hurry
-        val a: BluetoothAdapter? = getSystemService(BluetoothManager::class.java).adapter
-        if (blue && now && a != null && !a.isEnabled) startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), Bring.BLUE)
-        if (r == null) return
-        if (how == ONCE) r.only()
-        else if (how == MEET) r.meet()
-        else r.openBlue()
-        refresh()
-    }
-
-    private var offer: AlertDialog? = null
-
-    /** There is no coverage. The person decides once, and does not have to remember anything. */
-    private fun offer() {
-        if (offer?.isShowing == true) return
-        offer = AlertDialog.Builder(this).setTitle(R.string.no_cover).setMessage(R.string.reach_ask)
-            .setPositiveButton(R.string.reach_always) { _, _ -> reach(Reach.AUTO) }
-            .setNeutralButton(R.string.reach_once) { _, _ -> reach(ONCE) }
-            .setNegativeButton(R.string.reach_no, null).show()
-    }
-
-    private fun reachMenu() {
-        val now = Radio.on?.mode() ?: prefs.getInt("reach", Reach.ASK)
-        AlertDialog.Builder(this).setTitle(R.string.reach).setSingleChoiceItems(resources.getStringArray(R.array.reach), now) { d, i ->
-            d.dismiss()
-            reach(i)
-        }.show()
-    }
-
     /** After sending anything: did it have a way out? */
     fun sent() {
         val r = Radio.on ?: return
         r.wrote()
         tribes.said()
-        if (r.offer(true)) offer()
-    }
-
-    private fun rename() {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(16), dp(8), dp(16), 0)
-        box.setBackgroundColor(DEEP)
-        val f = field(getString(R.string.your_name), ourName())
-        val arrow = RoundButton.Back(this, null)
-        box.addView(arrow, LinearLayout.LayoutParams(dp(48), dp(48)))
-        box.addView(animals(), centered())
-        box.addView(f, wide(0))
-        box.addView(View(this), wide(16))
-        val scroll = ScrollView(this)
-        scroll.addView(box)
-        val dialog = AlertDialog.Builder(this).setView(scroll)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val r = Radio.on
-                if (introduce(f) && r != null) {
-                    for (c in r.camps) {
-                        c.hearth.name = ourName()
-                        c.hearth.animal = animal
-                        r.later({ c.hearth.hello() }, 0)
-                    }
-                    refresh()
-                }
-            }.show()
-        arrow.setOnClickListener { dialog.cancel() }
+        if (r.offer(true)) more.offer()
     }
 
     fun messages(with: Set<Int>) = chats.messages(with)
@@ -900,83 +514,11 @@ class MainActivity : Screen() {
     public override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         val u = if (result == RESULT_OK) data?.data else null
         for (p in pages) p.brought(code, result == RESULT_OK, u)
-        if (code == Bring.BLUE) Radio.on?.openBlue() // it is on, or not
-        if (code == Bring.CODE && u != null) away { // a photo of the invitation, taken with any camera
-            val raw = Pictures.invitation(Pictures.fromGallery(this, u))
-            val k = Keys.fromBytes(raw)
-            Runnable { if (k != null) scanned(k) else tell(if (Keys.ours(raw)) R.string.scan_old else R.string.scan_none) }
-        }
     }
 
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
         if (focused) chats.focused()
-    }
-
-    // ---------------------------------------------------------------- 4. the scanner
-
-    private fun scanner() {
-        val view = ScanView(this) { scanned(it) }
-        scan = view
-        val hint = words(R.string.scan_help, 18, false)
-        hint.setPadding(0, 0, 0, dp(12))
-        view.onOld = Runnable { hint.setText(R.string.scan_old) }
-        view.onSlow = Runnable { hint.text = getString(R.string.scan_slow, view.looks) }
-        val foot = LinearLayout(this)
-        foot.orientation = LinearLayout.VERTICAL
-        foot.setBackgroundColor(0xCC17405A.toInt())
-        foot.setPadding(dp(24), dp(16), dp(24), dp(16))
-        foot.addView(hint)
-        foot.addView(button(R.string.scan_photo, false) { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), Bring.CODE) })
-        val root = FrameLayout(this)
-        root.addView(view, FrameLayout.LayoutParams(FILL, FILL))
-        root.addView(foot, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM))
-        overlayArrow(root)
-        show(root, foot)
-    }
-
-    /** The camera has read an invitation. */
-    fun scanned(k: Keys) {
-        window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        if (TribePages.inside(k)) {
-            home()
-            tell(R.string.same_tribe)
-        } else if (!k.returning() || Vault.any(this)) who(k)
-        else enter(k, arrayOfNulls(2))
-    }
-
-    private fun closeScan() {
-        scan?.close()
-        scan = null
-    }
-
-    // ---------------------------------------------------------------- what Android has to allow
-
-    /** Something in Android keeps messages from arriving. We say it once a week, until it is right or they say no more. */
-    private fun arrive() {
-        val r = Radio.on
-        val asked = prefs.getLong("asked.sleep", 0)
-        val now = System.currentTimeMillis()
-        if (asked == 0L) prefs.edit().putLong("asked.sleep", now - 6 * Keys.DAY).apply() // tomorrow, not on the first day
-        if (r == null || r.hearth.me == 0 || r.recording || asked == 0L || now - asked < 7 * Keys.DAY) return
-        if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
-            prefs.edit().putLong("asked.sleep", now).apply()
-            AlertDialog.Builder(this).setMessage(R.string.notices_off).setNegativeButton(R.string.later, null)
-                .setPositiveButton(R.string.allow) { _, _ -> noticeSettings() }.show()
-        } else if (!sleepless()) asleep()
-    }
-
-    private fun sleepless() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-
-    /** Android's own question does not say what it is for. So we say it before. */
-    private fun asleep() {
-        if (sleepless()) {
-            tell(R.string.sleep_done)
-            return
-        }
-        prefs.edit().putLong("asked.sleep", System.currentTimeMillis()).apply()
-        AlertDialog.Builder(this).setTitle(R.string.sleep_title).setMessage(R.string.battery_help).setNegativeButton(R.string.later, null)
-            .setPositiveButton(R.string.allow) { _, _ -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }.show()
     }
 
     override fun onRequestPermissionsResult(code: Int, p: Array<String>, granted: IntArray) {
@@ -988,24 +530,7 @@ class MainActivity : Screen() {
             }
         }
         for (one in pages) one.granted(code)
-        when (code) {
-            Allow.SCAN -> scanner()
-            Allow.TALK -> toast(R.string.press_again) // never start recording after a permission dialog
-            Allow.BLUE -> reach(wish)
-            Allow.SOUND -> sound()
-        }
-    }
-
-    private fun refused(code: Int) {
-        val why = when (code) {
-            Allow.SCAN -> R.string.why_scan
-            Allow.BLUE -> R.string.blue_denied
-            Allow.CAMERA -> R.string.why_camera
-            Allow.PLACE -> R.string.need_place
-            else -> R.string.need_mic
-        }
-        AlertDialog.Builder(this).setMessage(why).setNegativeButton(R.string.later, null)
-            .setPositiveButton(R.string.app_settings) { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }.show()
+        if (code == Allow.TALK) toast(R.string.press_again) // never start recording after a permission dialog
     }
 
     // ---------------------------------------------------------------- small helpers
@@ -1042,17 +567,7 @@ class MainActivity : Screen() {
         return page
     }
 
-    private fun choose(v: ImageView, yes: Boolean) {
-        v.background = round(if (yes) 0x59F99A2E else 0, 20)
-        v.isSelected = yes
-    }
-
     companion object {
-        /** A public test relay, so the app works on first launch. Any MQTT server can replace it. */
-        private val RELAY = Server.OURS.last()
-        const val ONCE = -1 // ways to be reached that are not kept
-        const val MEET = -2
-
         /** Only our own notifications know this word, so no other app can give us orders. */
         fun pass(c: Context): String {
             val p = Vault.prefs(c)
@@ -1062,6 +577,5 @@ class MainActivity : Screen() {
             p.edit().putString("pass", s).commit()
             return s
         }
-
     }
 }

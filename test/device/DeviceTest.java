@@ -112,7 +112,7 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.light);
             sees(R.string.pick);
             runOnMainSync(() -> {
-                ViewGroup grid = ((MainActivity) screen).animals(); // leave the live screen at its actual size
+                ViewGroup grid = ((MainActivity) screen).joins.animals(); // leave the live screen at its actual size
                 float density = app.getResources().getDisplayMetrics().density;
                 for (int width : new int[]{288, 328, 356}) {
                     int pixels = Math.round(width * density);
@@ -1531,7 +1531,7 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.light);
             back();
             Keys qr = Keys.fromBytes(leo.h.invite(0).toBytes());
-            runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
+            runOnMainSync(() -> ((MainActivity) screen).joins.scanned(qr));
             sees(R.string.add_help);
             type(R.string.tribe_name, "Fútbol");
             type(R.string.tribe_first, "Casa");
@@ -1630,7 +1630,7 @@ public final class DeviceTest extends Instrumentation {
             back();
             sees(app.getString(R.string.hold_tribe, "Casa")); // a slow phone needs a moment
             Keys again = Keys.fromBytes(leo.h.invite(0).toBytes());
-            runOnMainSync(() -> ((MainActivity) screen).scanned(again));
+            runOnMainSync(() -> ((MainActivity) screen).joins.scanned(again));
             sees(R.string.same_tribe);
             click(android.R.string.ok);
             home();
@@ -1826,10 +1826,8 @@ public final class DeviceTest extends Instrumentation {
         test("scanner", () -> {
             open();
             click(R.string.join);
-            java.lang.reflect.Field f = MainActivity.class.getDeclaredField("scan");
-            f.setAccessible(true);
             ScanView[] eye = {null};
-            until("it looks at pictures, or has read it already", 20, () -> (eye[0] = (ScanView) f.get(screen)) != null && eye[0].looks > 0 || find(app.getString(R.string.who)) != null);
+            until("it looks at pictures, or has read it already", 20, () -> (eye[0] = ((MainActivity) screen).joins.getScan()) != null && eye[0].looks > 0 || find(app.getString(R.string.who)) != null);
             until("it reads the invitation on the wall", 40, () -> {
                 if (find(app.getString(R.string.who)) != null) return true;
                 Bitmap b = eye[0].getBitmap(24, 32);
@@ -1851,7 +1849,7 @@ public final class DeviceTest extends Instrumentation {
         open();
         test("join", () -> {
             Keys qr = Keys.fromBytes(luna.h.invite(0).toBytes());
-            runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
+            runOnMainSync(() -> ((MainActivity) screen).joins.scanned(qr));
             sees(R.string.who);
             click(R.string.enter);
             check(radio() == null, "not without a name");
@@ -1965,7 +1963,7 @@ public final class DeviceTest extends Instrumentation {
         });
         test("come-back", () -> {
             Keys qr = Keys.fromBytes(luna.h.invite(0).toBytes());
-            runOnMainSync(() -> ((MainActivity) screen).scanned(qr));
+            runOnMainSync(() -> ((MainActivity) screen).joins.scanned(qr));
             type(R.string.your_name, "Eva");
             click(R.string.enter);
             until("in again", 90, () -> radio() != null && radio().hearth.me != 0);
@@ -1979,7 +1977,7 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.light);
             luna.near = false; // and is far from home
             Keys back = Keys.fromBytes(luna.h.invite(eva).toBytes());
-            runOnMainSync(() -> ((MainActivity) screen).scanned(back));
+            runOnMainSync(() -> ((MainActivity) screen).joins.scanned(back));
             sees(R.string.door);
             sees(R.string.door_far);
             check(radio().hearth.me == 0, "nobody comes back from far away");

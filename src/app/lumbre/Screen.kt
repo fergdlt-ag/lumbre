@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.text.Editable
@@ -113,6 +114,18 @@ abstract class Screen : Activity() {
         val old = (code == Allow.BLUE || code == Allow.SENSOR) && Build.VERSION.SDK_INT < 31
         AlertDialog.Builder(this).setMessage(getString(why) + (if (old) "\n\n" + getString(R.string.why_old_location) else "")).setNegativeButton(R.string.later, null)
             .setPositiveButton(R.string.next_permission) { _, _ -> requestPermissions(needs, code) }.show()
+    }
+
+    protected fun refused(code: Int) {
+        val why = when (code) {
+            Allow.SCAN -> R.string.why_scan
+            Allow.BLUE -> R.string.blue_denied
+            Allow.CAMERA -> R.string.why_camera
+            Allow.PLACE -> R.string.need_place
+            else -> R.string.need_mic
+        }
+        AlertDialog.Builder(this).setMessage(why).setNegativeButton(R.string.later, null)
+            .setPositiveButton(R.string.app_settings) { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }.show()
     }
 
     fun noticeSettings() = startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
