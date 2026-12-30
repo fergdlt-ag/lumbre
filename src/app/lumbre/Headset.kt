@@ -1,6 +1,7 @@
 package app.lumbre
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Intent
@@ -293,7 +294,7 @@ class Headset(private val radio: Radio, @JvmField val trip: Item, private val de
 
         /** Separate foreground-only diagnostic. It never has a Radio or an AudioRecord. */
         @JvmStatic
-        fun probe(activity: MainActivity, dialog: AlertDialog): MediaSession {
+        fun probe(activity: Activity, dialog: AlertDialog): MediaSession {
             val probe = MediaSession(activity, "Lumbre key test")
             probe.setCallback(object : MediaSession.Callback() {
                 private var count = 0
