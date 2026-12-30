@@ -62,6 +62,7 @@ final class TasksTest {
         pass(600_000);
         check(get(ben, bread) != null && get(ben, bread).text().equals("pan") && get(ben, bread).day() == 2027_01_31 && ben.h.tasks.mine(ben.h.tasks.of(0)) == 1, "Ben sees what there is to do, and that it is for him");
         check(ben.news.contains("asked pan") && !eva.news.contains("asked pan"), "and he is told, and nobody else");
+        CoreTest.without("SUN", () -> ben.h.tasks.hear(28, ben.h.tribe.get(ana.h.me), java.nio.ByteBuffer.allocate(Note.INSIDE - 1))); // "what I have, in short"
 
         // The three of them write in the same task without hearing each other.
         for (Phone p : new Phone[]{ana, ben, eva}) p.can = Collections.emptySet();

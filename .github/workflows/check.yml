@@ -42,10 +42,14 @@ jobs:
     if: needs.what.outputs.core == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3] # all three, or some protection has not had its turn
     steps:
       - *get
       - name: Do the tests notice when a protection is missing?
-        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" python3 test/mutants.py
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" python3 test/mutants.py ${{ matrix.part }}
   features:
     needs: what
     if: needs.what.outputs.phone == 'true'
