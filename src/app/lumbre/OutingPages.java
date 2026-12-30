@@ -531,6 +531,12 @@ final class OutingPages {
         FrameLayout.LayoutParams other1 = new FrameLayout.LayoutParams(MainActivity.WRAP, a.dp(44), Gravity.TOP | Gravity.START);
         other1.setMargins(a.dp(8), a.dp(8), 0, 0);
         frame.addView(details, other1);
+        Button buds = a.button(R.string.buds, false, v -> headset(r, i));
+        buds.setTextSize(14);
+        buds.setMinHeight(a.dp(48));
+        FrameLayout.LayoutParams audio = new FrameLayout.LayoutParams(MainActivity.WRAP, MainActivity.WRAP, Gravity.BOTTOM | Gravity.END);
+        audio.setMargins(0, 0, a.dp(8), a.dp(8));
+        frame.addView(buds, audio);
         root.addView(frame, rest);
         LinearLayout ahead = new LinearLayout(a);
         ahead.setVisibility(View.GONE);
@@ -606,9 +612,42 @@ final class OutingPages {
                 hill.show(w.plan, at);
             }
             mineOnly.setVisibility(mine ? View.VISIBLE : View.GONE);
+            Headset h = r.headset;
+            boolean armed = h != null && h.trip == i;
+            buds.setVisibility(android.os.Build.VERSION.SDK_INT >= 31 && mine && r.now() < w.due && i.list.length > 1
+                    && (armed || !large[0]) ? View.VISIBLE : View.GONE);
+            buds.setText(!armed ? R.string.buds : h.live() ? R.string.buds_cut : R.string.buds_off);
+            buds.setBackground(a.round(armed ? 0xFF9A2C22 : 0xE6305468, 24));
         };
         path.run();
         a.show(root, root);
+    }
+
+    private void headset(Radio r, Item trip) {
+        if (r.headset != null) {
+            r.headset.close();
+            return;
+        }
+        if (r.hearth.outings.outing() != trip || r.out() != r.here) return;
+        android.media.AudioDeviceInfo device = Headset.find(a.getSystemService(android.media.AudioManager.class));
+        if (device == null) {
+            a.tell(R.string.buds_missing);
+            return;
+        }
+        if (!a.allowed(Manifest.permission.RECORD_AUDIO)) {
+            a.ask(3, R.string.buds_mic, Manifest.permission.RECORD_AUDIO);
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !a.allowed(Manifest.permission.POST_NOTIFICATIONS)) {
+            a.ask(1, R.string.buds_notice, Manifest.permission.POST_NOTIFICATIONS);
+            return;
+        }
+        new AlertDialog.Builder(a).setTitle(R.string.buds)
+                .setMessage(a.getString(R.string.buds_help, r.watchers(), Radio.when(a, r.hearth.outings.walk(trip).due)))
+                .setNegativeButton(R.string.later, null)
+                .setPositiveButton(R.string.buds_arm, (d, w) -> {
+                    if (!r.arm(trip, device)) a.tell(R.string.buds_failed);
+                }).show();
     }
 
     /** Everybody else who is out there, on the same map. */

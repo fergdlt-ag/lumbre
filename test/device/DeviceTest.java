@@ -945,6 +945,17 @@ public final class DeviceTest extends Instrumentation {
             clickStart("Al monte");
             click(R.string.details);
             sees(R.string.on_map);
+            if (Build.VERSION.SDK_INT >= 31) {
+                check(radio().headset == null, "an outing alone cannot arm the microphone");
+                sees(R.string.buds);
+                headsetKeys();
+                if (Headset.find(app.getSystemService(android.media.AudioManager.class)) == null) {
+                    click(R.string.buds);
+                    sees(R.string.buds_missing);
+                    click(app.getString(android.R.string.ok));
+                    check(!radio().recording && radio().headset == null, "no fallback to phone microphone");
+                }
+            }
             click(R.string.strip_on);
             back();
             until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
@@ -2035,6 +2046,22 @@ public final class DeviceTest extends Instrumentation {
     /** What the campfire shows above somebody. */
     private static String spot(String type, String name, double lat, double lon) {
         return "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[" + lon + "," + lat + "]},\"properties\":{\"tipo\":\"" + type + "\",\"etiqueta\":\"" + name + "\"}}";
+    }
+
+    private static void headsetKeys() {
+        Headset.Buttons b = new Headset.Buttons();
+        int play = android.view.KeyEvent.KEYCODE_MEDIA_PLAY, pause = android.view.KeyEvent.KEYCODE_MEDIA_PAUSE;
+        int toggle = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        check(b.command(10123, toggle, 2000, 2000, false) == 0, "an app cannot start a transmission");
+        check(b.command(1000, toggle, 2000, 5000, false) == 0, "old press");
+        check(b.command(1000, pause, 5000, 5000, false) == 0, "pause cannot start");
+        check(b.command(1000, play, 6000, 6000, false) == Headset.Buttons.CONFIRM, "autoplay cannot start");
+        check(b.command(1000, play, 6100, 6110, false) == 0, "duplicate press");
+        check(b.command(1000, play, 9500, 9500, false) == Headset.Buttons.CONFIRM, "confirmation expired");
+        check(b.command(1000, play, 10400, 10400, false) == Headset.Buttons.BEGIN, "confirm play");
+        check(b.command(1000, pause, 11000, 11000, true) == Headset.Buttons.END, "stop");
+        check(b.command(1002, toggle, 12000, 12000, false) == Headset.Buttons.BEGIN, "Bluetooth toggle");
+        check(b.command(1002, toggle, 13000, 13000, true) == Headset.Buttons.END, "second gesture stops");
     }
 
     /** On the mountain, with the map open. The satellites have just said that we are at 40.85, -3.95. */

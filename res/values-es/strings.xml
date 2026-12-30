@@ -496,4 +496,15 @@
     <string name="why_sensor">El Bluetooth permite encontrar sensores de aire cercanos y leer sus mediciones.</string>
     <string name="why_old_location">Esta versión de Android pide permiso de ubicación para buscar dispositivos Bluetooth. La búsqueda no comparte tu posición GPS.</string>
     <string name="why_outing">La ubicación precisa permite mostrar tu recorrido a las personas de esta conversación durante una salida, incluso con la pantalla apagada. Solo se comparte al iniciar la salida y puedes dejar de compartirla cuando quieras.</string>
+    <string name="buds">Walkie con auriculares</string>
+    <string name="buds_arm">Activar en esta salida</string>
+    <string name="buds_off">Desactivar walkie</string>
+    <string name="buds_cut">Cortar voz</string>
+    <string name="buds_ready">Walkie con auriculares activo</string>
+    <string name="buds_live">Enviando voz · Máximo 15 s</string>
+    <string name="buds_missing">Conecta un solo auricular Bluetooth o un par con el audio de llamadas activado.</string>
+    <string name="buds_mic">El micrófono de los auriculares envía tu voz a las personas de esta salida al usar el control multimedia, incluso con la pantalla bloqueada. Dar permiso no inicia la grabación.</string>
+    <string name="buds_notice">Las notificaciones muestran si el walkie está activo o enviando voz y permiten apagarlo sin abrir Lumbre.</string>
+    <string name="buds_failed">Revisa los auriculares, el micrófono y la notificación permanente. El walkie está desactivado.</string>
+    <string name="buds_help">Enviarás voz en directo a %1$s hasta las %2$s, incluso con la pantalla bloqueada. Lumbre usa el micrófono y el audio de llamadas Bluetooth. Al hablar también activas la escucha de respuestas.\n\nUsa el gesto de reproducir o pausar para empezar. Si oyes un pitido simple, repite el gesto antes de 3 segundos. Espera al tono de inicio. Repite para cortar o se cortará a los 15 segundos.\n\nOtros controles multimedia también pueden activarlo. Otra app puede quedarse con el botón. Desactívalo aquí o en la notificación.</string>
 </resources>

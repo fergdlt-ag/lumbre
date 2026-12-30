@@ -160,6 +160,7 @@ public final class Radio extends Service {
         else if ("beat".equals(a) && on == this) beat();
         else if ("listen".equals(a) && on == this) listen(true);
         else if (a != null && a.startsWith("listen@") && on == this) listen(camp(Integer.parseInt(a.substring(7))));
+        else if ("headsetOff".equals(a) && on == this) disarm();
         else if ("rest".equals(a) && on == this) listen(false);
         else if ("walk".equals(a) && on == this) walk(true);
         else if ("unshare".equals(a) && on == this) unshare();
@@ -174,6 +175,7 @@ public final class Radio extends Service {
     @Override
     public void onDestroy() {
         if (on != this) return;
+        disarm();
         on = null;
         held = false;
         for (Camp c : camps) c.hearth.save();
@@ -199,6 +201,7 @@ public final class Radio extends Service {
     }
 
     void stop() {
+        disarm();
         Vault.prefs(this).edit().putBoolean("off", true).apply();
         if (on == this) for (Camp c : camps) c.hearth.bye();
         stopSelf();
@@ -232,6 +235,7 @@ public final class Radio extends Service {
     /** To another tribe. We hear the one where we are, and those that we always want to hear. */
     void go(Camp c) {
         if (c == null || c == here || recording) return;
+        disarm();
         here = c;
         hearth = c.hearth;
         Vault.prefs(this).edit().putInt("here", c.id).apply();
@@ -253,6 +257,7 @@ public final class Radio extends Service {
     /** One tribe leaves this phone. False if it was the last one: then everything goes. */
     boolean leave(Camp c) {
         if (camps.size() < 2) return false;
+        if (here == c) disarm();
         c.hearth.bye();
         c.hearth.forgotten = true;
         camps.remove(c);
@@ -337,6 +342,7 @@ public final class Radio extends Service {
 
     /** Follows us only while we are on an outing, and only by satellite, which needs no coverage. "Seen": the person is looking, so Android lets us. */
     private void walk(boolean seen) {
+        if (headset != null) headset.check();
         boolean want = out() != null && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (want == walking && !(want && seen)) return;
         walking = want;
@@ -458,12 +464,18 @@ public final class Radio extends Service {
                 .setContentTitle(seen == null ? getString(listening ? R.string.listening : R.string.resting) : getString(R.string.share_on, seen))
                 .setContentIntent(screen(0, "open"));
         if (seen != null) b.addAction(action(getString(R.string.share_off), service(8, "unshare")));
-        Notification n = b
-                .addAction(listening ? action(getString(R.string.rest), service(5, "rest")) : action(getString(R.string.listen), service(4, "listen")))
-                .addAction(action(getString(R.string.stop), service(1, "stop"))).build();
+        Headset h = headset;
+        if (h != null) {
+            b.setContentText(getString(h.live() ? R.string.buds_live : R.string.buds_ready));
+            b.addAction(action(getString(R.string.buds_off), service(11, "headsetOff")));
+        } else b.addAction(listening ? action(getString(R.string.rest), service(5, "rest")) : action(getString(R.string.listen), service(4, "listen")));
+        Notification n = b.addAction(action(getString(R.string.stop), service(1, "stop"))).build();
         try {
-            if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    | (listening ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0) | (walking ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0));
+            if (Build.VERSION.SDK_INT >= 30) startForeground(1, n,
+                    (Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0)
+                    | (listening ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0)
+                    | (walking ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0)
+                    | (h != null ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0));
             else startForeground(1, n);
             return true;
         } catch (RuntimeException e) {
@@ -843,8 +855,40 @@ public final class Radio extends Service {
 
     // ---------------------------------------------------------------- talking
 
+    volatile Headset headset;
+
+    boolean arm(Item trip, android.media.AudioDeviceInfo device) {
+        if (!screen || recording || headset != null || on != this || device == null) return false;
+        Headset h = new Headset(this, trip, device);
+        headset = h;
+        try {
+            if (!foreground()) h.close();
+            else h.start();
+        } catch (RuntimeException e) {
+            h.close();
+        }
+        changed();
+        return headset == h;
+    }
+
+    private void disarm() {
+        Headset h = headset;
+        if (h != null) h.close();
+    }
+
+    void headsetChanged() {
+        if (on != this) return;
+        if (!foreground()) disarm();
+        changed();
+    }
+
     /** Talks to some people, or to everybody if none is named, for as long as the button is held. It also opens our ears. */
     void talk(boolean yes, Set<Integer> to) {
+        Headset h = headset;
+        if (h != null && h.live()) {
+            if (yes) h.finish();
+            return;
+        }
         if (yes && hearth.me == 0) return;
         Hearth hearth = this.hearth; // also if we go elsewhere meanwhile
         held = yes;
@@ -1263,6 +1307,7 @@ public final class Radio extends Service {
         if (telling.getAndSet(true)) return; // many changes at once are painted once
         main.post(() -> {
             telling.set(false);
+            if (headset != null) headset.check();
             Runnable w = watcher;
             if (w != null) w.run();
         });
