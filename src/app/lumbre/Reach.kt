@@ -66,7 +66,7 @@ class Reach(now: Long) {
     @Synchronized
     fun blue(mode: Int, now: Long, needed: Boolean): Boolean {
         if (now < meet) return true
-        if (mode == NEVER) return false
+        if (mode == NEVER || mode == DIRECT) return false
         if (mode == ALWAYS) return true
         if (mode == ASK && !once) return false
         if (lost(now) || needed) look(now, STAY)
@@ -87,9 +87,29 @@ class Reach(now: Long) {
         const val AUTO = 1
         const val ALWAYS = 2
         const val NEVER = 3
+        const val DIRECT = 4 // Wi-Fi from phone to phone
+
+        // what to do in a turn of direct Wi-Fi
+        const val REST = 0
+        const val OPEN = 1
+        const val SEEK = 2
+        const val TURN = 20_000L
         const val CALM = 20_000L
         const val STAY = 2 * 60_000L
         const val TRY = 10 * 60_000L
         const val PEEK = 30_000L
+        private const val ROUND = 9L // turns: every three minutes
+
+        /**
+         * Who opens the direct Wi-Fi in this turn, and who looks for it? One at a time, so that any two that are there find each other
+         * before everybody has had a turn. All phones count the turns by the clock, so they also rest at the same time, and wake up
+         * together. "Place": ours among the people of the tribe, which is the same list everywhere.
+         */
+        @JvmStatic
+        fun turn(n: Long, place: Int, people: Int, hurry: Boolean): Int {
+            val all = max(2, people).toLong()
+            if (!hurry && n % max(ROUND, all) >= all) return REST
+            return if (n % max(ROUND, all) % all == place.toLong()) OPEN else SEEK
+        }
     }
 }

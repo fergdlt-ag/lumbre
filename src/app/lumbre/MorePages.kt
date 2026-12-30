@@ -6,12 +6,14 @@ import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -35,7 +37,7 @@ class MorePages(a: MainActivity) : Pages(a) {
     }
 
     override fun granted(what: Int) {
-        if (what == Allow.BLUE) reach(wish)
+        if (what == Allow.BLUE || what == Allow.DIRECT) reach(wish)
         if (what == Allow.SOUND) sound()
     }
 
@@ -82,8 +84,9 @@ class MorePages(a: MainActivity) : Pages(a) {
         menu.show()
     }
 
-    /** What to do without coverage: planes, mountains and blackouts. */
+    /** How to reach each other, also without coverage: planes, mountains and blackouts. */
     fun reach(how: Int) {
+        if (how == Reach.DIRECT) return direct()
         val blue = how != Reach.ASK && how != Reach.NEVER
         if (blue && Build.VERSION.SDK_INT < 29) {
             a.toast(R.string.blue_old)
@@ -104,15 +107,34 @@ class MorePages(a: MainActivity) : Pages(a) {
         if (r == null) return
         if (how == ONCE) r.nearby.only()
         else if (how == MEET) r.nearby.meet()
-        else r.nearby.openBlue()
+        else r.nearby.chosen()
+        a.refresh()
+    }
+
+    /** Wi-Fi from phone to phone. */
+    private fun direct() {
+        if (Build.VERSION.SDK_INT < 29 || !a.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)) {
+            a.toast(R.string.direct_none)
+            return
+        }
+        wish = Reach.DIRECT
+        val needs = Nearby.needs(Build.VERSION.SDK_INT)
+        if (!needs.all { a.allowed(it) }) {
+            a.ask(Allow.DIRECT, R.string.why_direct, *needs)
+            return
+        }
+        a.prefs.edit().putInt("reach", Reach.DIRECT).commit()
+        if (!a.getSystemService(WifiManager::class.java).isWifiEnabled) a.startActivity(Intent(Settings.Panel.ACTION_WIFI)) // no app may switch it on
+        Radio.on?.nearby?.chosen()
         a.refresh()
     }
 
     private fun reachMenu() {
         val now = Radio.on?.nearby?.mode() ?: a.prefs.getInt("reach", Reach.ASK)
-        AlertDialog.Builder(a).setTitle(R.string.reach).setSingleChoiceItems(a.resources.getStringArray(R.array.reach), now) { d, i ->
+        val says = a.resources.getStringArray(R.array.reach)
+        AlertDialog.Builder(a).setTitle(R.string.reach).setSingleChoiceItems(WAYS.map { says[it] }.toTypedArray(), WAYS.indexOf(now)) { d, i ->
             d.dismiss()
-            reach(i)
+            reach(WAYS[i])
         }.show()
     }
 
@@ -247,6 +269,7 @@ class MorePages(a: MainActivity) : Pages(a) {
     }
 
     companion object {
+        private val WAYS = listOf(Reach.ASK, Reach.AUTO, Reach.ALWAYS, Reach.DIRECT, Reach.NEVER) // from top to bottom
         const val ONCE = -1 // ways to be reached that are not kept
         const val MEET = -2
     }

@@ -148,6 +148,7 @@ class Radio : Service() {
         sender.shutdown()
         speaker.shutdownNow()
         getSystemService(LocationManager::class.java).removeUpdates(steps)
+        nearby.closeDirect()
         nearby.end()
         changed()
     }

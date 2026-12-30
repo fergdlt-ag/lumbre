@@ -51,6 +51,7 @@ A new feature starts with a new line here.
 | `wifi-only` | Without the relay, over the same Wi-Fi |
 | `no-coverage` | Without a network it does not try, and goes on by itself afterwards; and Lumbre asks once whether to look over Bluetooth, and again when something is sent |
 | `bluetooth-choice` | What to do without coverage: ask, Bluetooth by itself, always, never (see below) |
+| `direct-wifi` | Chosen like any other way to reach each other, it opens or looks for the network by itself, and choosing another closes it. A phone that cannot says so. That two phones find each other needs two real ones: see below |
 | `orders-from-other-apps` | Other apps cannot make it listen |
 | `rubbish` | Thousands of broken packets do not stop it |
 | `not-confirmed` | Words handed back by somebody else say so until their author confirms them |

@@ -1474,6 +1474,30 @@ public final class DeviceTest extends Instrumentation {
             click(ways[Reach.NEVER]);
             until("it is off", () -> radio().nearby.mode() == Reach.NEVER && !radio().nearby.blueOn());
         });
+        test("direct-wifi", () -> {
+            boolean able = Build.VERSION.SDK_INT >= 29 && app.getPackageManager().hasSystemFeature("android.hardware.wifi.direct");
+            String[] ways = app.getResources().getStringArray(R.array.reach);
+            home();
+            int before = radio().nearby.mode();
+            click(R.string.more);
+            click(R.string.reach);
+            click(ways[Reach.DIRECT]);
+            if (!able) {
+                check(radio().nearby.mode() == before, "a phone that cannot stays as it was");
+                return;
+            }
+            until("it is chosen", () -> radio().nearby.mode() == Reach.DIRECT);
+            until("it looks for the others", () -> direct() != null);
+            check(!radio().nearby.blueOn(), "without Bluetooth");
+            Thread.sleep(25_000); // more than one turn: it opens the network, and looks for that of others
+            check(direct() != null, "and goes on");
+            open(); // Android may be showing something
+            home();
+            click(R.string.more);
+            click(R.string.reach);
+            click(ways[Reach.NEVER]);
+            until("it is off", () -> direct() == null);
+        });
         test("orders-from-other-apps", () -> {
             home();
             if (radio().listening) click(R.string.rest);
@@ -2127,6 +2151,12 @@ public final class DeviceTest extends Instrumentation {
         until("it has been read", () -> Thread.getAllStackTraces().keySet().stream().noneMatch(t -> t.getName().equals("gpx")));
         runOnMainSync(() -> { }); // and what came of it is on the screen
         Thread.sleep(500);
+    }
+
+    private String direct() {
+        String[] says = {null};
+        runOnMainSync(() -> says[0] = radio().nearby.direct());
+        return says[0];
     }
 
     /** All that is drawn now, without holding it. */

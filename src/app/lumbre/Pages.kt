@@ -56,6 +56,7 @@ object Allow {
     const val SOUND = 9
     const val SENSOR = 11
     const val NEAR = 12
+    const val DIRECT = 13
 }
 
 /** What other apps, or Android's own questions, bring back. */

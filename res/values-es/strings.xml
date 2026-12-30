@@ -194,7 +194,7 @@
     <string name="plus">Foto, vídeo y respuestas rápidas</string>
     <string name="tap_face">Toca una cara, o mantenla para elegir a varios</string>
     <string name="today">Hoy</string>
-    <string name="reach">Cuando no haya cobertura</string>
+    <string name="reach">Cómo nos conectamos</string>
     <string name="no_cover">No hay cobertura</string>
     <string name="reach_ask">¿Buscar a tu familia por Bluetooth? Alcanza de 10 a 30 metros, y ellos también tienen que decir que sí en su móvil.\n\nPor Wi-Fi, Lumbre ya lo intenta sola. Lo que no llegue saldrá en cuanto se pueda.</string>
     <string name="reach_always">Sí, siempre que haga falta</string>
@@ -203,11 +203,17 @@
     <string name="reach_tap">Toca para buscar a tu familia por Bluetooth</string>
     <string name="blue_enable">Sin cobertura, y el Bluetooth está apagado. Toca para encenderlo</string>
     <string-array name="reach">
-        <item>Preguntarme</item>
-        <item>Usar Bluetooth automáticamente</item>
-        <item>Bluetooth siempre encendido (más batería)</item>
-        <item>No usar Bluetooth</item>
+        <item>Preguntarme cuando no haya internet\nBatería: poca</item>
+        <item>Automático: internet, y Bluetooth cuando falte\nBatería: poca</item>
+        <item>Bluetooth siempre encendido. De 10 a 30 metros\nBatería: media</item>
+        <item>Solo internet y la Wi-Fi en la que estemos\nBatería: la que menos</item>
+        <item>Wi-Fi directo siempre encendido. Más lejos que Bluetooth, sin router\nBatería: mucha</item>
     </string-array>
+    <string name="direct_only">Unidos por Wi-Fi directo: %1$d</string>
+    <string name="direct_looking">Buscando móviles por Wi-Fi directo</string>
+    <string name="direct_none">Este móvil no puede crear un Wi-Fi directo</string>
+    <string name="direct_denied">Sin ese permiso, Lumbre no puede crear un Wi-Fi directo con tu familia</string>
+    <string name="why_direct">Con el Wi-Fi directo, vuestros móviles hablan entre sí sin router y sin internet. Cada uno tiene que elegirlo en su móvil. Gasta más batería que el Bluetooth, así que vuelve a Automático cuando no lo necesites.</string>
     <string name="move">Cambiar de servidor</string>
     <string name="move_help">La familia se encontrará ahí a partir de ahora. Nadie más tiene que hacer nada: cada móvil escucha en los dos sitios hasta que todos se hayan mudado.</string>
     <string name="moving">La última mudanza no ha terminado: algún móvil tiene que venir todavía de %1$s.</string>
@@ -495,7 +501,7 @@
     <string name="why_camera">La cámara sirve para hacer fotos y vídeos. El micrófono graba el sonido de los vídeos. Podrás revisar lo que has captado antes de enviarlo.</string>
     <string name="why_blue">El Bluetooth busca los móviles de tu familia que están cerca para intercambiar mensajes y voz sin internet.</string>
     <string name="why_sensor">El Bluetooth permite encontrar sensores de aire cercanos y leer sus mediciones.</string>
-    <string name="why_old_location">Esta versión de Android pide permiso de ubicación para buscar dispositivos Bluetooth. La búsqueda no comparte tu posición GPS.</string>
+    <string name="why_old_location">Esta versión de Android pide permiso de ubicación para encontrar dispositivos cercanos. La búsqueda no comparte tu posición GPS.</string>
     <string name="why_outing">La ubicación precisa permite mostrar tu recorrido a las personas de esta conversación durante una salida, incluso con la pantalla apagada. Solo se comparte al iniciar la salida y puedes dejar de compartirla cuando quieras.</string>
     <string name="buds">Walkie con auriculares</string>
     <string name="buds_arm">Activar</string>

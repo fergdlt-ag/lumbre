@@ -214,14 +214,17 @@ class FirePages(a: MainActivity) : Pages(a) {
         val held = h.unproven(a.chosen)
         val still = !r.recording && !missed // nothing that is more urgent
         val close = r.nearby.blueCount()
+        val direct = r.nearby.direct()
         val one = if (a.chosen.size == 1) h.tribe.get(a.chosen.first()) else null
         val detail = if (still && !r.linked && close > 0) a.getString(R.string.blue_only, close) // the most important first
+            else if (still && !r.linked && !alone && direct != null) direct
             else if (still && !r.linked && !alone && r.nearby.blueOn()) a.getString(R.string.blue_looking)
             else if (there && !r.recording && !r.ours(now))
                 a.getString(if (r.speaking !== now) R.string.speaks_there else if (now.item?.family == true) R.string.speaks else R.string.speaks_private, r.called(now))
             else if (still && abs(r.now() - Keys.wrongClock) < 15 * 60_000) a.getString(R.string.wrong_clock)
             else if (held.isNotEmpty()) a.getString(R.string.held_note, a.names(held))
             else if (still && one != null) a.people.heard(one)
+            else if (still && !alone && direct != null) direct
             else a.getString(if (r.recording) R.string.release
                 else if (alone) R.string.alone_help
                 else if (missed) R.string.tap_speaker

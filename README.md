@@ -21,7 +21,7 @@ First use **Test button** to check for automatic playback without opening the mi
 Android chooses which app gets the key. Another player may take it, and other system media controls can send the same command. Use this only when ready to speak. Disable it from the map or the notification. Returning, stopping sharing, changing tribe, losing the headset or reaching the agreed return time ends the grant. It never survives a service restart.
 
 **What Android asks for.** Notifications let you know when somebody writes, speaks or is late coming back. You can listen and write without a microphone. Lumbre asks for it when you try to speak, check the sound or use the camera for photos and videos with sound. Scanning a QR only needs the camera.
-Bluetooth finds nearby phones or sensors. Before Android 12, Android calls that a location permission. An outing uses precise location to share your route with the people in the conversation, including with the screen off.
+Bluetooth finds nearby phones or sensors. Before Android 12, Android calls that a location permission, and before Android 13 it does the same with direct Wi-Fi. An outing uses precise location to share your route with the people in the conversation, including with the screen off.
 If messages arrive late, **More > Listen while the phone sleeps** lets you change how Android saves battery. This may cost more battery. You can change permissions in the phone settings under Apps > Lumbre.
 
 **At rest by default.** Lumbre stays silent and only tells you when somebody speaks or writes. Tap the small loudspeaker
@@ -117,11 +117,16 @@ one that needs a library would be an app of its own, so that Lumbre never depend
 
 - **Bluetooth.** When there is no coverage, Lumbre asks whether to look for the family over Bluetooth: always, or only this time.
   Say "always" once on every phone, and nobody has to remember anything again: it goes on when it is needed and off when it is not
-  (**More > When there is no coverage** changes it). Android 10 or newer, best on 12 or newer.
+  (**More > How we reach each other** changes it). Android 10 or newer, best on 12 or newer.
   Voice and messages hop from phone to phone, roughly 10 to 30 metres per hop, less through walls. In airplane mode, switch
   Bluetooth back on, and follow the crew's instructions. A phone that still has internet becomes the bridge for the others: it takes
   a short look around when somebody is missing: when you open Lumbre, when a message is not answered, and otherwise once an hour, to spare the battery.
 - **The same Wi-Fi**, even without internet: by itself, with nothing to choose.
+- **Direct Wi-Fi** (Android 10 or newer): **More > How we reach each other > Direct Wi-Fi always on**, on every phone. One phone opens a
+  network for the others, without a router, and nobody has to choose or accept anything on it: its name and password come from the key of
+  the tribe and change every day. The phones take turns to open it and to look for it, so it can take a minute until they are linked.
+  Out of reach they look again every three minutes, and at once when you open Lumbre or send something. It should reach farther than
+  Bluetooth, and it spends more. **How far, and how much, is not measured yet.** No app may switch the Wi-Fi on: Lumbre shows you where.
 - **Hotspot**: turn on one phone's hotspot and join it from the others. That is Wi-Fi without internet, too.
 
 **Get ready beforehand:** let everybody join while all is well, choose "always" when Lumbre asks about Bluetooth, and try it once.
@@ -251,7 +256,7 @@ After changing the code on purpose, refresh the list:
 
 `Hearth` all the decisions · `Tapes` what is said, `Album` photos and videos, `Past` a history given back, `Door` coming in, and `Patience` when to ask again for them · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
-`Camp` one tribe on this phone · `Relay`, `Relays` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Nearby` both, `Reach` when · `Voice`, `Ear` sound · `Radio` background service, `Notices` what it says outside the screen · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
+`Camp` one tribe on this phone · `Relay`, `Relays` internet · `Server` which one · `Lan` Wi-Fi · `Direct` Wi-Fi from phone to phone · `Blue` Bluetooth · `Nearby` both, `Reach` when · `Voice`, `Ear` sound · `Radio` background service, `Notices` what it says outside the screen · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
 `Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Agenda`, `Shop`, `Costs`, `PlanPages`, `ShopTab`, `DaysTab`, `MoneyTab`, `Paper`, `Forms`, `Place` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Planning`, `OpenOuting`, `Locator`, `RedBar`, `BudsButton`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `MainActivity`, `Screen`, `Pages`, `Menu` the window and what every screen is made of · `FirePages`, `ChatPages`, `PhotoPages`, `PeoplePages`, `TribePages`, `JoinPages`, `MorePages`, `Volume`, `Talk` screens · `FireView`, `TribeMap`, `Face`, `RoundButton`, `Animal`, `Symbol`, `Bond`, `Days` what is drawn on them · `Download` the web · `Updates`, `Update` in `github/`, `Approval` updates · `Boot` start
 
 ## Licence

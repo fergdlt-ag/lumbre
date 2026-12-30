@@ -95,6 +95,12 @@ class Keys private constructor(
         return UUID(b.getLong(), b.getLong())
     }
 
+    /** The name and the password of the Wi-Fi that a phone of the family opens for the others, for one day. */
+    fun direct(d: Int): Array<String> {
+        val all = hex(hmac(from(d).chain, "direct".toByteArray()))
+        return arrayOf("DIRECT-" + all.substring(0, 2) + "-" + all.substring(2, 18), all.substring(32)) // Android wants it to begin like this
+    }
+
     fun seal(p: Packet, stream: ByteArray, seq: Int): ByteArray {
         val d = (p.time / DAY).toInt()
         val head = ByteBuffer.allocate(HEAD).putInt(d).put(stream).putInt(seq).array()
