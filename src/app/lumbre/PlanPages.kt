@@ -1,15 +1,11 @@
 package app.lumbre
 
 import android.app.AlertDialog
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import android.content.res.ColorStateList
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
-import android.text.method.DigitsKeyListener
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.util.TypedValue
@@ -21,7 +17,6 @@ import android.view.ViewGroup.LayoutParams
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -34,7 +29,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
-import java.util.Calendar
 import java.util.Locale
 import java.util.TreeSet
 import kotlin.math.max
@@ -45,6 +39,8 @@ import kotlin.math.max
  * Whose something is stands next to it, with one colour for each place.
  */
 class PlanPages(a: MainActivity) : Pages(a) {
+    private val paper = Paper(a)
+    private val forms = Forms(a, paper)
     private var screen: FrameLayout? = null // where the handle is
     private var handle: TextView? = null
     private var drawer: Drawer? = null
@@ -62,24 +58,6 @@ class PlanPages(a: MainActivity) : Pages(a) {
     private var day = 0               // chosen in the calendar, or 0
     private var drawn = ""
     private val usual by lazy { Shop.usual(a.resources.getStringArray(R.array.products)) } // products that everybody buys, and where they are
-
-    /** A conversation in a tribe: all of them, or some. */
-    private class Place(val camp: Camp, val circle: Long, val people: Set<Int>) { // without us. Nobody: all
-        constructor(camp: Camp, t: Task) : this(camp, t.circle(), if (t.family) emptySet() else t.list.filterTo(TreeSet()) { it != camp.hearth.me })
-
-        fun same(o: Place) = camp === o.camp && circle == o.circle
-
-        fun tasks() = camp.hearth.tasks
-
-        fun all() = tasks().of(circle)
-
-        fun name(person: Int, a: MainActivity): String = if (person == camp.hearth.me) a.getString(R.string.me) else camp.called(person)
-
-        fun names(all: Iterable<Int>, a: MainActivity) = all.joinToString(", ") { name(it, a) }
-
-        /** Which tribe, if there are several, and who sees it. */
-        fun label(a: MainActivity) = camp.title(if (people.isEmpty()) a.getString(R.string.everybody) else "\ud83d\udd12 " + a.getString(R.string.only_you_and, names(people, a)))
-    }
 
     /** What is on it while it is open. What it says is written in "refresh". */
     private class Drawer(a: MainActivity) {
@@ -328,7 +306,7 @@ class PlanPages(a: MainActivity) : Pages(a) {
         d.first.setPadding(a.dp(8), 0, 0, 0)
         d.tribes.removeAllViews()
         d.people.removeAllViews()
-        mark(chip(d.first, a.getString(R.string.everything), a.getString(R.string.everything)) { go(null, null) }, WHITE, only == null && (camp == null || !many))
+        mark(chip(d.first, a.getString(R.string.everything), a.getString(R.string.everything)) { go(null, null) }, Paper.WHITE, only == null && (camp == null || !many))
         if (many) for (c in camps()) mark(chip(d.tribes, c.name(), c.name()) { go(c, null) }, colour(everybody(c)), camp === c)
         val one = if (many) camp else Radio.on?.here
         d.second.visibility = if (many && one != null) View.VISIBLE else View.GONE
@@ -340,25 +318,25 @@ class PlanPages(a: MainActivity) : Pages(a) {
     }
 
     private fun mark(b: Button, colour: Int, on: Boolean) {
-        b.background = a.round(if (on) colour else PALE, 24)
+        b.background = a.round(if (on) colour else Paper.PALE, 24)
         b.setTextColor(if (on) Screen.INK else colour)
         b.isSelected = on
     }
 
     private fun colour(p: Place): Int {
         val i = known.indexOfFirst { it.same(p) }
-        return if (i < 0) SOFT else COLOURS[i % COLOURS.size]
+        return if (i < 0) Paper.SOFT else COLOURS[i % COLOURS.size]
     }
 
     /** Everything that stands in one place, in a frame with its colour and its name. */
     private fun frame(body: LinearLayout, p: Place): LinearLayout {
         val out = LinearLayout(a)
-        out.setBackgroundColor(FAINT)
+        out.setBackgroundColor(Paper.FAINT)
         out.addView(side(p), LinearLayout.LayoutParams(a.dp(5), LayoutParams.MATCH_PARENT))
         val inside = LinearLayout(a)
         inside.orientation = LinearLayout.VERTICAL
         inside.setPadding(a.dp(10), a.dp(8), a.dp(6), a.dp(8))
-        val name = text(p.label(a), 16, colour(p))
+        val name = paper.text(p.label(a), 16, colour(p))
         name.typeface = Typeface.DEFAULT_BOLD
         inside.addView(name)
         out.addView(inside, rest())
@@ -403,8 +381,8 @@ class PlanPages(a: MainActivity) : Pages(a) {
         head(d)
         aim()
         for ((k, b) in d.tabs.withIndex()) {
-            b.background = a.round(if (k == tab) Screen.FLAME else PALE, 24)
-            b.setTextColor(if (k == tab) Screen.INK else WHITE)
+            b.background = a.round(if (k == tab) Screen.FLAME else Paper.PALE, 24)
+            b.setTextColor(if (k == tab) Screen.INK else Paper.WHITE)
             b.isSelected = k == tab
         }
         d.more.setHint(when (tab) {
@@ -444,7 +422,7 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val whose = drawer?.whose ?: return
         val p = target()
         whose.text = (if (p == null) a.getString(R.string.whom_for) else a.getString(R.string.who_will, p.label(a))) + (if (only == null) "  \u25be" else "")
-        whose.setTextColor(if (p == null) WHITE else colour(p))
+        whose.setTextColor(if (p == null) Paper.WHITE else colour(p))
         whose.isClickable = only == null
     }
 
@@ -485,8 +463,8 @@ class PlanPages(a: MainActivity) : Pages(a) {
             } else p.tasks().add(p.people)?.let { t ->
                 more.setText("")
                 when (kind) {
-                    MONEY -> edit(p, t, text, true, false)
-                    DAYS -> edit(p, t, text, false, true) // it still needs its day and hour
+                    MONEY -> forms.edit(p, t, text, true, false)
+                    DAYS -> forms.edit(p, t, text, false, true, day) // it still needs its day and hour
                     else -> p.tasks().write(t, Task.TEXT, Tasks.text(text))
                 }
             }
@@ -526,17 +504,6 @@ class PlanPages(a: MainActivity) : Pages(a) {
         }, a.wide(8))
     }
 
-    private fun box(says: String, on: Boolean, then: (Boolean) -> Unit): View {
-        val box = CheckBox(a)
-        box.isChecked = on
-        box.buttonTintList = ColorStateList.valueOf(GOLD)
-        box.contentDescription = says
-        box.minimumWidth = a.dp(48)
-        box.minimumHeight = a.dp(48)
-        box.setOnClickListener { then(box.isChecked) }
-        return box
-    }
-
     /** A box to tick, what it is, and under it when, how much, and whose it is: all the places from this one on. */
     private fun row(r: Agenda.Row, first: Int): View {
         val row = LinearLayout(a)
@@ -544,24 +511,24 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val t = r.first()
         val at = of(r)
         if (first == 0) {
-            row.setBackgroundColor(FAINT)
+            row.setBackgroundColor(Paper.FAINT)
             row.addView(side(at[0]), LinearLayout.LayoutParams(a.dp(5), LayoutParams.MATCH_PARENT))
         }
         if (t.event()) {
-            val d = dayOf(t.day())
-            val sign = text("${d.dayOfMonth}\n${d.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}", 14, GOLD)
+            val d = Paper.dayOf(t.day())
+            val sign = paper.text("${d.dayOfMonth}\n${d.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}", 14, Paper.GOLD)
             sign.gravity = Gravity.CENTER
             sign.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             row.addView(sign, LinearLayout.LayoutParams(a.dp(48), a.dp(48)))
-        } else row.addView(box(t.text(), r.done()) { yes -> for (i in at.indices) at[i].tasks().write(r.all[i], Task.DONE, Task.flag(yes)) })
-        val says = line(t.text(), about(at[0], t), !t.event() && r.done()) {
-            if (at.size == 1) edit(at[0], t, t.text(), false, t.event())
+        } else row.addView(paper.box(t.text(), r.done()) { yes -> for (i in at.indices) at[i].tasks().write(r.all[i], Task.DONE, Task.flag(yes)) })
+        val says = paper.line(t.text(), paper.about(at[0], t), !t.event() && r.done()) {
+            if (at.size == 1) forms.edit(at[0], t, t.text(), false, t.event(), day)
             else pick(R.string.change_where, at) { p -> // it is one thing for us, but each place has its own
                 val one = r.all[at.indexOf(p)]
-                edit(p, one, one.text(), false, one.event())
+                forms.edit(p, one, one.text(), false, one.event(), day)
             }
         }
-        for (p in at.drop(first)) says.addView(text(p.label(a), 14, colour(p)))
+        for (p in at.drop(first)) says.addView(paper.text(p.label(a), 14, colour(p)))
         row.addView(says, rest())
         return row
     }
@@ -572,7 +539,7 @@ class PlanPages(a: MainActivity) : Pages(a) {
     private fun shop(body: LinearLayout) {
         var none = true
         for (p in open(places(true))) {
-            val all = Shop.products(p.all(), usual).filter { it.needed || it.last() == today() }
+            val all = Shop.products(p.all(), usual).filter { it.needed || it.last() == Paper.today() }
             if (all.isEmpty()) continue
             shop(p, all, frame(body, p))
             none = false
@@ -585,25 +552,25 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val (needed, had) = products.partition { it.needed }
         var section = 0
         for (p in needed) {
-            if (p.section != section) inside.addView(text(sections[p.section - 1], 14, GOLD), a.wide(10))
+            if (p.section != section) inside.addView(paper.text(sections[p.section - 1], 14, Paper.GOLD), a.wide(10))
             section = p.section
             inside.addView(product(at, p))
         }
         if (needed.isEmpty()) inside.addView(a.words(R.string.all_bought, 17, false), a.wide(12))
         if (had.isEmpty()) return
-        inside.addView(text(a.getString(R.string.in_basket), 14, GOLD), a.wide(16))
+        inside.addView(paper.text(a.getString(R.string.in_basket), 14, Paper.GOLD), a.wide(16))
         for (p in had) inside.addView(product(at, p))
-        inside.addView(a.button(R.string.shop_cost, false) { at.tasks().add(at.people)?.let { edit(at, it, a.getString(R.string.shopping), true, false) } }, a.wide(12))
+        inside.addView(a.button(R.string.shop_cost, false) { at.tasks().add(at.people)?.let { forms.edit(at, it, a.getString(R.string.shopping), true, false) } }, a.wide(12))
     }
 
     private fun product(at: Place, p: Shop.Product): View {
         val row = LinearLayout(a)
         row.gravity = Gravity.CENTER_VERTICAL
-        row.addView(box(p.name, !p.needed) {
-            at.tasks().bought(p, it, today())
+        row.addView(paper.box(p.name, !p.needed) {
+            at.tasks().bought(p, it, Paper.today())
             chips()
         })
-        row.addView(line(p.name + (if (p.needed && p.amount.isNotEmpty()) "  \u00b7  " + p.amount else ""), "", !p.needed) { change(at, p) }, rest())
+        row.addView(paper.line(p.name + (if (p.needed && p.amount.isNotEmpty()) "  \u00b7  " + p.amount else ""), "", !p.needed) { forms.change(at, p) }, rest())
         return row
     }
 
@@ -616,8 +583,8 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val typed = d.more.text.toString()
         val all = Shop.products(at.all(), usual)
         if (typed.trim { it <= ' ' }.isEmpty()) {
-            for (p in Shop.guess(all, today(), 12)) {
-                val due = p.due(today())
+            for (p in Shop.guess(all, Paper.today(), 12)) {
+                val due = p.due(Paper.today())
                 chip(d.chips, (if (due) "\u23f0 " else "") + p.name, if (due) a.getString(R.string.due, p.name, p.every()) else p.name) { at.tasks().need(at.people, p.name) }
             }
             return
@@ -647,93 +614,6 @@ class PlanPages(a: MainActivity) : Pages(a) {
         return b
     }
 
-    /** The inside of a question with several things to fill in. */
-    private fun form(): LinearLayout {
-        val box = LinearLayout(a)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(8))
-        box.setBackgroundColor(Screen.DEEP)
-        return box
-    }
-
-    /** Its name, how much, and where it is in the shop. It learns the place for the next time. */
-    private fun change(at: Place, p: Shop.Product) {
-        val sections = a.resources.getStringArray(R.array.sections)
-        var section = p.section
-        val box = form()
-        val name = a.field(a.getString(R.string.product), p.name)
-        val much = a.field(a.getString(R.string.how_much), p.amount)
-        name.setSingleLine()
-        much.setSingleLine()
-        box.addView(name)
-        box.addView(much, a.wide(10))
-        val where = a.button(R.string.section, false, null)
-        val say = { where.text = a.getString(R.string.section) + ": " + sections[section - 1] }
-        say()
-        where.setOnClickListener {
-            AlertDialog.Builder(a).setTitle(R.string.section).setItems(sections) { _, i ->
-                section = i + 1
-                say()
-            }.show()
-        }
-        box.addView(where, a.wide(10))
-        if (p.every() > 0) box.addView(text(a.getString(R.string.bought_every, p.every()), 14, SOFT), a.wide(10))
-        AlertDialog.Builder(a).setView(box).setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.forget_product) { _, _ -> for (t in p.all) at.tasks().write(t, Task.DROP, Task.flag(true)) }
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val said = name.text.toString()
-                for (t in p.all) {
-                    if (said != p.name && Shop.key(said).isNotEmpty()) change(at, t, Task.TEXT, Tasks.text(said))
-                    if (much.text.toString() != p.amount) change(at, t, Task.AMOUNT, Tasks.amount(much.text.toString()))
-                    if (section != p.section) change(at, t, Task.SHOP, byteArrayOf(section.toByte()))
-                }
-            }.show()
-    }
-
-    private fun line(text: String, under: String, over: Boolean, tap: View.OnClickListener?): LinearLayout {
-        val two = LinearLayout(a)
-        two.orientation = LinearLayout.VERTICAL
-        two.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(8))
-        two.minimumHeight = a.dp(48)
-        two.gravity = Gravity.CENTER_VERTICAL
-        val big = text(text, 18, if (over) SOFT else WHITE)
-        if (over) big.paintFlags = big.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-        two.addView(big)
-        if (under.isNotEmpty()) two.addView(text(under, 14, SOFT))
-        if (tap != null) two.setOnClickListener(tap)
-        return two
-    }
-
-    private fun text(s: String, size: Int, color: Int): TextView {
-        val t = TextView(a)
-        t.text = s
-        t.textSize = size.toFloat()
-        t.setTextColor(color)
-        return t
-    }
-
-    private fun about(at: Place, t: Task) = listOfNotNull(
-        if (t.who() != 0) at.name(t.who(), a) else null,
-        if (t.day() != 0) date(t.day()) + (if (t.hour() < 0) "" else "  " + hour(t.hour())) else null,
-        t.cost()?.let { Costs.show(it.cents) },
-        if (t.lent() != 0) a.getString(R.string.recovered, at.name(t.lent(), a)) else null
-    ).joinToString("  \u00b7  ")
-
-    /** As this phone writes the hours. */
-    private fun hour(minutes: Int): String {
-        val c = Calendar.getInstance()
-        c.set(2027, 0, 15, minutes / 60, minutes % 60)
-        return android.text.format.DateFormat.getTimeFormat(a).format(c.time)
-    }
-
-    private fun date(day: Int): String {
-        val d = dayOf(day)
-        val today = LocalDate.now()
-        if (d == today) return a.getString(R.string.today)
-        if (d == today.plusDays(1)) return a.getString(R.string.tomorrow)
-        return d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-    }
-
     // ---------------------------------------------------------------- the calendar
 
     private fun days(body: LinearLayout, all: List<Agenda.Row>) {
@@ -742,7 +622,7 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val head = LinearLayout(a)
         head.gravity = Gravity.CENTER_VERTICAL
         for (step in -1..1) {
-            val t = text(if (step < 0) "\u2039" else if (step > 0) "\u203a" else name, if (step == 0) 18 else 30, WHITE)
+            val t = paper.text(if (step < 0) "\u2039" else if (step > 0) "\u203a" else name, if (step == 0) 18 else 30, Paper.WHITE)
             t.gravity = Gravity.CENTER
             t.minHeight = a.dp(48)
             if (step != 0) {
@@ -761,19 +641,19 @@ class PlanPages(a: MainActivity) : Pages(a) {
         for (r in all) if (r.first().day() != 0) for (p in of(r)) busy.getOrPut(r.first().day()) { LinkedHashSet() }.add(colour(p))
         val first = WeekFields.of(here).firstDayOfWeek
         var week = week(body)
-        for (k in 0L..6L) week.addView(cell(first.plus(k).getDisplayName(TextStyle.NARROW, here), SOFT))
+        for (k in 0L..6L) week.addView(cell(first.plus(k).getDisplayName(TextStyle.NARROW, here), Paper.SOFT))
         var d = month.atDay(1)
         d = d.minusDays((d.dayOfWeek.value - first.value + 7) % 7L)
         do {
             week = week(body)
             repeat(7) {
-                week.addView(if (d.month == month.month) dated(d, busy[number(d)]) else cell("", WHITE))
+                week.addView(if (d.month == month.month) dated(d, busy[Paper.number(d)]) else cell("", Paper.WHITE))
                 d = d.plusDays(1)
             }
         } while (d.month == month.month)
         val now = month == YearMonth.now() // in another month one wants to see that one, whole
-        body.addView(text(if (day != 0) date(day) else if (now) a.getString(R.string.coming) else name, 16, GOLD), a.wide(12))
-        val today = number(LocalDate.now())
+        body.addView(paper.text(if (day != 0) paper.date(day) else if (now) a.getString(R.string.coming) else name, 16, Paper.GOLD), a.wide(12))
+        val today = Paper.number(LocalDate.now())
         val (shown, before) = all.filter { it.first().day() != 0 }.partition {
             val on = it.first().day()
             if (day != 0) on == day else if (now) !over(it, today) else on / 100 == month.year * 100 + month.monthValue
@@ -785,8 +665,8 @@ class PlanPages(a: MainActivity) : Pages(a) {
 
     /** One day of the month that we see. */
     private fun dated(d: LocalDate, busy: Set<Int>?): View {
-        val n = number(d)
-        val t = cell("${d.dayOfMonth}", if (n == day) Screen.INK else WHITE)
+        val n = Paper.number(d)
+        val t = cell("${d.dayOfMonth}", if (n == day) Screen.INK else Paper.WHITE)
         if (busy != null) dots(t, busy, n == day)
         if (n == day) t.background = a.round(Screen.FLAME, 22)
         if (d == LocalDate.now()) t.paintFlags = t.paintFlags or Paint.UNDERLINE_TEXT_FLAG
@@ -819,7 +699,7 @@ class PlanPages(a: MainActivity) : Pages(a) {
     }
 
     private fun cell(s: String, color: Int): TextView {
-        val t = text(s, 16, color)
+        val t = paper.text(s, 16, color)
         t.gravity = Gravity.CENTER
         t.setLineSpacing(0f, .75f) // the dots close under the number
         t.layoutParams = LinearLayout.LayoutParams(0, a.dp(38), 1f)
@@ -839,18 +719,18 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val tasks = at.tasks()
         val accounts = tasks.accounts(at.circle)
         for (one in accounts) {
-            if (accounts.size > 1) inside.addView(text(a.getString(R.string.between, at.names(one.list.asIterable(), a)), 14, SOFT), a.wide(16))
-            if (one.payments.isEmpty()) inside.addView(text("\u2713  " + a.getString(R.string.even), 18, GOLD), a.wide(12))
-            else inside.addView(text(a.getString(R.string.to_settle), 16, GOLD), a.wide(12))
+            if (accounts.size > 1) inside.addView(paper.text(a.getString(R.string.between, at.names(one.list.asIterable(), a)), 14, Paper.SOFT), a.wide(16))
+            if (one.payments.isEmpty()) inside.addView(paper.text("\u2713  " + a.getString(R.string.even), 18, Paper.GOLD), a.wide(12))
+            else inside.addView(paper.text(a.getString(R.string.to_settle), 16, Paper.GOLD), a.wide(12))
             for (p in one.payments) inside.addView(debt(at, one, p))
-            inside.addView(text(a.getString(R.string.spent), 16, GOLD), a.wide(16))
+            inside.addView(paper.text(a.getString(R.string.spent), 16, Paper.GOLD), a.wide(16))
             for (t in one.costs) {
                 t.paid()?.let { p ->
-                    inside.addView(line("\u2713 " + at.name(p.from, a) + " \u2192 " + at.name(p.to, a) + "  " + Costs.show(p.cents), a.getString(R.string.is_paid), false) { drop(at, t, R.string.paid_undo) })
+                    inside.addView(paper.line("\u2713 " + at.name(p.from, a) + " \u2192 " + at.name(p.to, a) + "  " + Costs.show(p.cents), a.getString(R.string.is_paid), false) { forms.drop(at, t, R.string.paid_undo) })
                 }
                 t.cost()?.let { c ->
                     val who = if (c.who.size == t.list.size) a.getString(R.string.everybody) else at.names(c.who, a)
-                    inside.addView(line(t.text() + "  " + Costs.show(c.cents), a.getString(R.string.paid_for, at.name(c.payer, a), who), false) { edit(at, t, t.text(), true, false) })
+                    inside.addView(paper.line(t.text() + "  " + Costs.show(c.cents), a.getString(R.string.paid_for, at.name(c.payer, a), who), false) { forms.edit(at, t, t.text(), true, false) })
                 }
             }
         }
@@ -858,11 +738,11 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val now = tasks.add(at.people) ?: return
         if (now.list.size < 3) return // between two there is nothing to put together
         val purses = Tasks.purses(at.all(), now.list)
-        inside.addView(text(a.getString(R.string.purses), 16, GOLD), a.wide(20))
+        inside.addView(paper.text(a.getString(R.string.purses), 16, Paper.GOLD), a.wide(20))
         for ((t, p) in purses) {
-            inside.addView(line(at.names(p.who, a), a.getString(if (p.one) R.string.purse_one else R.string.purse_each, at.name(p.keeper, a)), false) { drop(at, t, R.string.purse_undo) })
+            inside.addView(paper.line(at.names(p.who, a), a.getString(if (p.one) R.string.purse_one else R.string.purse_each, at.name(p.keeper, a)), false) { forms.drop(at, t, R.string.purse_undo) })
         }
-        inside.addView(a.button(R.string.purse_new, false) { purse(at, now, purses.values) }, a.wide(8))
+        inside.addView(a.button(R.string.purse_new, false) { forms.purse(at, now, purses.values) }, a.wide(8))
     }
 
     /** Who still owes whom, and a button for when it is paid. */
@@ -871,7 +751,7 @@ class PlanPages(a: MainActivity) : Pages(a) {
         val paid = at.name(p.to, a)
         val row = LinearLayout(a)
         row.gravity = Gravity.CENTER_VERTICAL
-        row.addView(line("$payer \u2192 $paid", Costs.show(p.cents), false, null), rest())
+        row.addView(paper.line("$payer \u2192 $paid", Costs.show(p.cents), false, null), rest())
         val b = a.button(R.string.is_paid, false) {
             AlertDialog.Builder(a).setMessage(a.getString(R.string.paid_sure, payer, paid, Costs.show(p.cents)))
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.is_paid) { _, _ ->
@@ -883,166 +763,11 @@ class PlanPages(a: MainActivity) : Pages(a) {
         return row
     }
 
-    private fun drop(at: Place, t: Task, question: Int) {
-        AlertDialog.Builder(a).setMessage(question).setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.throw_away) { _, _ -> at.tasks().write(t, Task.DROP, Task.flag(true)) }.show()
-    }
-
-    /** Who, who pays for them, and whether they count as one. */
-    private fun purse(at: Place, t: Task, taken: Collection<Costs.Purse>) {
-        val free = t.list.filter { p -> taken.none { p in it.who } }
-        several(at, R.string.purse_who, free, emptySet(), 2) { who ->
-            one(at, R.string.purse_keeper, who.toList(), false) { keeper ->
-                val ways = arrayOf(a.getString(R.string.count_each), a.getString(R.string.count_one))
-                AlertDialog.Builder(a).setTitle(R.string.purse_count).setItems(ways) { _, i -> at.tasks().write(t, Task.PURSE, Task.purse(keeper, i == 1, who)) }.show()
-            }
-        }
-    }
-
-    private fun one(at: Place, title: Int, from: List<Int>, nobody: Boolean, then: (Int) -> Unit) {
-        val all = if (nobody) listOf(0) + from else from
-        val names = all.map { if (it == 0) a.getString(R.string.nobody) else at.name(it, a) }.toTypedArray()
-        AlertDialog.Builder(a).setTitle(title).setItems(names) { _, i -> then(all[i]) }.show()
-    }
-
-    private fun several(at: Place, title: Int, all: List<Int>, had: Set<Int>, least: Int, then: (Set<Int>) -> Unit) {
-        val names = all.map { at.name(it, a) }.toTypedArray()
-        val on = BooleanArray(all.size) { all[it] in had }
-        AlertDialog.Builder(a).setTitle(title).setMultiChoiceItems(names, on) { _, i, yes -> on[i] = yes }
-            .setNegativeButton(android.R.string.cancel, null).setPositiveButton(android.R.string.ok) { _, _ ->
-                val who = all.filterIndexedTo(TreeSet()) { i, _ -> on[i] }
-                if (who.size >= least) then(who)
-            }.show()
-    }
-
-    // ---------------------------------------------------------------- one task
-
-    /** Everything about it in one place. Only what is changed here is written, so nobody treads on what others change meanwhile. */
-    private fun edit(at: Place, t: Task, words: String, money: Boolean, event: Boolean) {
-        val h = at.camp.hearth
-        val was = t.cost()
-        val fresh = t.fields[Task.TEXT] == null && was == null
-        val all = t.list.filter { h.tribe.get(it)?.gone == false }.sorted()
-        var who = t.who()
-        var on = if (t.day() != 0 || !event) t.day() else if (day != 0) day else number(LocalDate.now())
-        var minutes = t.hour()
-        var payer = was?.payer ?: h.me
-        var share: Set<Int> = TreeSet(was?.who ?: all)
-
-        val box = form()
-        val text = a.field(a.getString(if (money) R.string.what_cost else if (event) R.string.what_event else R.string.what_task), words)
-        text.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        box.addView(text)
-        val does = a.button(R.string.who_does, false, null)
-        val which = a.button(R.string.which_day, false, null)
-        val clock = a.button(R.string.which_hour, false, null)
-        val paid = a.button(R.string.who_paid, false, null)
-        val split = a.button(R.string.who_shares, false, null)
-        val price = a.field(a.getString(R.string.price), if (was == null) "" else Costs.show(was.cents))
-        price.setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        price.keyListener = DigitsKeyListener.getInstance("0123456789.,")
-        val say = {
-            does.text = a.getString(R.string.who_does) + ": " + (if (who == 0) a.getString(R.string.nobody) else at.name(who, a))
-            which.text = a.getString(R.string.which_day) + ": " + (if (on == 0) "\u2013" else date(on))
-            clock.text = a.getString(R.string.which_hour) + ": " + (if (minutes < 0) "\u2013" else hour(minutes))
-            clock.visibility = if (on == 0) View.GONE else View.VISIBLE
-            paid.text = a.getString(R.string.who_paid) + ": " + at.name(payer, a)
-            split.text = a.getString(R.string.who_shares) + ": " + (if (share.containsAll(all)) a.getString(R.string.everybody) else at.names(share, a))
-            val seen = if (price.text.isNotEmpty()) View.VISIBLE else View.GONE
-            paid.visibility = seen
-            split.visibility = seen
-        }
-        does.setOnClickListener {
-            one(at, R.string.who_does, all, true) {
-                who = it
-                say()
-            }
-        }
-        which.setOnClickListener {
-            val d = if (on == 0) LocalDate.now() else dayOf(on)
-            val pick = DatePickerDialog(a, { _, year, m, one ->
-                on = year * 10_000 + (m + 1) * 100 + one
-                say()
-            }, d.year, d.monthValue - 1, d.dayOfMonth)
-            if (!event) pick.setButton(AlertDialog.BUTTON_NEUTRAL, a.getString(R.string.no_day)) { _, _ ->
-                on = 0
-                say()
-            }
-            pick.show()
-        }
-        clock.setOnClickListener {
-            val pick = TimePickerDialog(a, { _, one, minute ->
-                minutes = one * 60 + minute
-                say()
-            }, if (minutes < 0) 12 else minutes / 60, if (minutes < 0) 0 else minutes % 60, android.text.format.DateFormat.is24HourFormat(a))
-            pick.setButton(AlertDialog.BUTTON_NEUTRAL, a.getString(R.string.no_hour)) { _, _ ->
-                minutes = -1
-                say()
-            }
-            pick.show()
-        }
-        paid.setOnClickListener {
-            one(at, R.string.who_paid, all, false) {
-                payer = it
-                say()
-            }
-        }
-        split.setOnClickListener {
-            several(at, R.string.who_shares, all, share, 1) {
-                share = it
-                say()
-            }
-        }
-        price.addTextChangedListener(Screen.watch { say() })
-        val order = if (money) listOf(price, paid, split, does, which, clock) else if (event) listOf(which, clock, price, paid, split) else listOf(does, which, clock, price, paid, split)
-        for (v in order) box.addView(v, a.wide(10))
-        say()
-        var me: AlertDialog? = null
-        if (!fresh && h.tasks.narrow(t)) box.addView(a.button(R.string.widen, false) {
-            h.tasks.widen(t)
-            me?.dismiss()
-        }, a.wide(10))
-        val scroll = ScrollView(a)
-        scroll.addView(box)
-        val b = AlertDialog.Builder(a).setView(scroll).setNegativeButton(android.R.string.cancel, null).setPositiveButton(android.R.string.ok, null)
-        if (!fresh) b.setNeutralButton(R.string.throw_away) { _, _ -> h.tasks.write(t, Task.DROP, Task.flag(true)) }
-        val d = b.show()
-        me = d
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val s = price.text.toString().trim { it <= ' ' }
-            val cents = if (s.isEmpty()) 0L else Costs.read(s)
-            val nameless = text.text.toString().trim { it <= ' ' }.isEmpty()
-            val wrong = cents < 0 || money && was == null && cents == 0L
-            if (nameless) text.error = a.getString(R.string.need_words)
-            if (wrong) price.error = a.getString(R.string.need_price)
-            if (!nameless && !wrong) {
-                change(at, t, Task.TEXT, Tasks.text(text.text.toString()))
-                if (event) change(at, t, Task.EVENT, Task.flag(true))
-                change(at, t, Task.WHO, Task.number(who))
-                change(at, t, Task.DAY, Task.number(on))
-                change(at, t, Task.HOUR, Task.hour(if (on == 0) -1 else minutes))
-                change(at, t, Task.COST, if (cents == 0L) ByteArray(0) else Task.cost(cents, payer, share))
-                d.dismiss()
-            }
-        }
-        if (money && words.isNotEmpty() && was == null) price.requestFocus()
-    }
-
-    private fun change(at: Place, t: Task, field: Int, value: ByteArray) {
-        val was = t.fields[field]?.value ?: ByteArray(0)
-        if (!was.contentEquals(value)) at.tasks().write(t, field, value)
-    }
-
     companion object {
         private const val TASKS = 0
         private const val SHOP = 1
         private const val DAYS = 2
         private const val MONEY = 3
-        private const val WHITE = FireView.CREAM
-        private const val PALE = 0x26FFF1D6
-        private const val FAINT = 0x14FFFFFF
-        private val SOFT = 0xFFDCCFBE.toInt()
-        private val GOLD = 0xFFFFD08A.toInt()
         private val COLOURS = intArrayOf(0xFFFFC857.toInt(), 0xFF8EC9FF.toInt(), 0xFF7BD389.toInt(), 0xFFFF9BB3.toInt(), 0xFFC9A6FF.toInt(), 0xFFFFA36C.toInt(), 0xFF6FE0D6.toInt(), 0xFFE8E48F.toInt())
 
         /** A line that one moves with a finger if it is longer than the screen. */
@@ -1052,11 +777,5 @@ class PlanPages(a: MainActivity) : Pages(a) {
             s.addView(line)
             return s
         }
-
-        private fun today() = LocalDate.now().toEpochDay().toInt()
-
-        private fun dayOf(day: Int): LocalDate = LocalDate.of(day / 10_000, day / 100 % 100, day % 100)
-
-        private fun number(d: LocalDate) = d.year * 10_000 + d.monthValue * 100 + d.dayOfMonth
     }
 }
