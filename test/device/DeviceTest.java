@@ -1525,6 +1525,24 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.same_tribe);
             click(android.R.string.ok);
             home();
+            File file = new File(dir("tribes"), "casa.jpg");
+            Bitmap large = Bitmap.createBitmap(1600, 1200, Bitmap.Config.ARGB_8888);
+            large.eraseColor(0xFF8855CC);
+            Files.write(file.toPath(), Pictures.jpeg(large));
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(1, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
+            sees(app.getString(R.string.only_for, app.getString(R.string.everybody)));
+            Item hers = luna.latest(Item.PHOTO);
+            runOnMainSync(() -> { // on to the other tribe while the photo is still being made small
+                java.util.ArrayList<View> send = new java.util.ArrayList<>();
+                screen.getWindow().getDecorView().findViewsWithText(send, app.getString(R.string.send), View.FIND_VIEWS_WITH_TEXT);
+                send.get(0).performClick();
+                radio().go(radio().camps.get(1));
+            });
+            until("the photo goes where it was shown for", () -> luna.latest(Item.PHOTO) != hers);
+            Thread.sleep(2000);
+            check(leo.latest(Item.PHOTO) == null && radio().camps.get(1).hearth.circle(0, "").stream().noneMatch(i -> i.kind == Item.PHOTO), "and the other tribe has nothing of it");
+            runOnMainSync(() -> radio().go(radio().camps.get(0)));
+            home();
             click(R.string.more);
             click(R.string.stop);
             until("off", () -> radio() == null);
