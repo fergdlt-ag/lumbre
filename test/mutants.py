@@ -78,7 +78,7 @@ M = [
 ('any seal','Hearth.kt','if (i.author != from.id || i.kind == Item.DELETED || count < 1','if (i.kind == Item.DELETED || count < 1'),
 ('spoilt voices stay','Hearth.kt','if (!i.whole && voices.spoilt(voice)) {','if (false) {'),
 ('spoilt seals ignored','Hearth.kt','if (store(i).spoilt(voice)) again(i)','if (false) again(i)'),
-('spoilt photos stay','Hearth.kt','if (media.spoilt(voice)) {','if (false) {'),
+('spoilt photos stay','Album.kt','if (h.media.spoilt(voice)) {','if (false) {'),
 ('never unsure','Hearth.kt','i.unsure = history && i.author != me',''),
 ('anybody confirms','Hearth.kt','previous.unsure && !history && previous','previous.unsure && previous'),
 ('approval untold','Hearth.kt','        tellApproval(device)\n        tellVersion(p)','        tellVersion(p)'),
