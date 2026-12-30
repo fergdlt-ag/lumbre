@@ -23,8 +23,44 @@ final class CostsTest {
         check(Costs.show(-105).matches("-1.05"), "less than nothing");
     }
 
+    private static String said(List<Costs.Payment> pay) {
+        StringBuilder s = new StringBuilder();
+        for (Costs.Payment p : pay) s.append(p.from).append('>').append(p.to).append(':').append(p.cents).append(' ');
+        return s.toString();
+    }
+
+    /** Several answers may be right, but every phone has to give the same one, also with an older version. These are those of the first one. */
+    private static void frozen() {
+        Map<Integer, Long> b = new TreeMap<>();
+        for (int i = 1; i <= 16; i++) b.put(i, -1L);
+        b.put(17, 16L);
+        check(said(Costs.settle(b)).equals("1>17:1 2>17:1 3>17:1 4>17:1 5>17:1 6>17:1 7>17:1 8>17:1 9>17:1 10>17:1 11>17:1 12>17:1 13>17:1 14>17:1 15>17:1 16>17:1 "), "seventeen, and no two that fit");
+        b.put(1, 1L);
+        b.put(17, 14L);
+        check(said(Costs.settle(b)).equals("2>1:1 3>17:1 4>17:1 5>17:1 6>17:1 7>17:1 8>17:1 9>17:1 10>17:1 11>17:1 12>17:1 13>17:1 14>17:1 15>17:1 16>17:1 "), "two that fit, and then few enough to think");
+        check(Costs.balances(Arrays.asList(cost(1, 1, 1, 2, 3)), new ArrayList<>()).toString().equals("{1=1, 2=0, 3=-1}"), "one cent for three");
+        Random luck = new Random(1); // always the same luck
+        int all = 0;
+        for (int round = 0; round < 1500; round++) {
+            int people = 2 + luck.nextInt(round % 30 == 0 ? 24 : 8);
+            List<Costs.Cost> costs = new ArrayList<>();
+            for (int n = 1 + luck.nextInt(10); n > 0; n--) {
+                List<Integer> who = new ArrayList<>();
+                for (int p = 1; p <= people; p++) if (luck.nextInt(3) > 0) who.add(p);
+                if (who.isEmpty()) who.add(1);
+                costs.add(new Costs.Cost(1 + luck.nextInt(people), 1 + luck.nextInt(round % 2 == 0 ? 6 : 1_000_00), who));
+            }
+            List<Costs.Purse> purses = new ArrayList<>();
+            if (people > 3 && luck.nextBoolean()) purses.add(new Costs.Purse(2, luck.nextBoolean(), Arrays.asList(3, 4)));
+            Map<Integer, Long> is = Costs.balances(costs, purses);
+            all = 31 * all + (is + said(Costs.settle(is))).hashCode();
+        }
+        check(all == -1876921433, "fifteen hundred groups, to the cent and in the same order: " + all);
+    }
+
     static void run() {
         written();
+        frozen();
         // Ana (1) paid the dinner of three, and Ben (2) the bus.
         Map<Integer, Long> b = Costs.balances(Arrays.asList(cost(1, 90_00, 1, 2, 3), cost(2, 30_00, 1, 2, 3)), new ArrayList<>());
         check(b.get(1) == 50_00 && b.get(2) == -10_00 && b.get(3) == -40_00, "who is owed and who owes");

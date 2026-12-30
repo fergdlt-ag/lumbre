@@ -8,13 +8,16 @@ on:
         description: Which published version, such as v1.50. Empty is the last one
         required: false
 permissions:
-  contents: write
+  contents: read
 concurrency: play
 jobs:
-  bundle:
+  build: # everything that compiles or tests runs here, where there is no key and nothing can be published
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    environment: play # holds the upload key, which is not the key of GitHub. Give it a required reviewer
+    outputs:
+      number: ${{ steps.get.outputs.number }}
+      commit: ${{ steps.get.outputs.commit }}
+      sha256: ${{ steps.aab.outputs.sha256 }}
     steps:
       - name: Get exactly the published version
         id: get
@@ -32,11 +35,33 @@ jobs:
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Test, with a Java that can check our ML-KEM
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh
-      - name: Build it, before there is any key
+      - name: Build it, without signing
+        id: aab
         env:
           VERSION: ${{ steps.get.outputs.number }}
-        run: UNSIGNED=1 sh build.sh play
-      - name: Use the upload key, which no step before this one has seen
+        run: |
+          UNSIGNED=1 sh build.sh play
+          echo "sha256=$(sha256sum < Lumbre-play.aab | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: unsigned, path: Lumbre-play.aab, if-no-files-found: error, retention-days: 30 }
+  bundle:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: play # holds the upload key, which is not the key of GitHub. Give it a required reviewer
+    permissions:
+      contents: write
+    steps:
+      - name: Get the sign.sh of today, whatever the version
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: unsigned }
+      - name: Is it the one that was built from that version?
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: echo "$SHA256  Lumbre-play.aab" | sha256sum -c -
+      - name: Use the upload key
         env:
           KEY: ${{ secrets.PLAY_UPLOAD_KEY_BASE64 }}
           PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
@@ -44,12 +69,13 @@ jobs:
           test -n "$KEY" && test -n "$PASSWORD" || { echo "The environment 'play' has no PLAY_UPLOAD_KEY_BASE64 and PLAY_UPLOAD_KEY_PASSWORD yet. See the README"; exit 1; }
           printf %s "$KEY" | base64 -d > play.jks
           printf %s "$PASSWORD" > play.pass
-      - run: sh sign.sh play
-      - run: rm -f play.jks play.pass lumbre.jks lumbre.pass
+      - run: sh sign.sh bundle
+      - if: always()
+        run: rm -f play.jks play.pass
       - name: Leave it where it can be fetched. It is no release for phones, and Lumbre does not look at it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          N: ${{ steps.get.outputs.number }}
-          COMMIT: ${{ steps.get.outputs.commit }}
+          N: ${{ needs.build.outputs.number }}
+          COMMIT: ${{ needs.build.outputs.commit }}
         run: gh release create "play-1.$N" Lumbre-play.aab --prerelease --latest=false --target "$COMMIT" --title "For Google Play 1.$N" --notes "Not for phones. To upload in the Play Console. SHA-256 $(sha256sum < Lumbre-play.aab)"

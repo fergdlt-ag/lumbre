@@ -1,4 +1,4 @@
-# The version of GitHub, for our own families: Lumbre.apk, which updates itself when an admin approves. Uses no third-party actions.
+# The version of GitHub, for our own families: Lumbre.apk, which updates itself when an admin approves. The only actions are two of GitHub itself, fixed to one commit: they carry the APK from one machine to the other.
 # That of Google Play has its own workflow: play.yml
 name: Lumbre for GitHub
 on:
@@ -7,26 +7,46 @@ on:
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  apk:
+  build: # everything that compiles or tests runs here, where there is no key and nothing can be published
     runs-on: ubuntu-24.04
-    environment: release # holds the signing key. Give it a required reviewer, so no push can use the key by itself
+    outputs:
+      sha256: ${{ steps.apk.outputs.sha256 }}
     env:
       VERSION: ${{ github.run_number }}
     steps:
-      - name: Get exactly this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - &get
+        name: Get exactly this commit
         run: |
-          gh auth setup-git
-          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
-          git checkout -q "$GITHUB_SHA"
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
       - name: Test, with a Java that can check our ML-KEM
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh
-      - name: Build it, before there is any key
-        run: UNSIGNED=1 sh build.sh github
-      - name: Use the permanent signing key, which no step before this one has seen
+      - name: Build it, without signing
+        id: apk
+        run: |
+          UNSIGNED=1 sh build.sh github
+          echo "sha256=$(sha256sum < build/unsigned.apk | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: unsigned, path: build/unsigned.apk, if-no-files-found: error, retention-days: 30 }
+  apk:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release # holds the signing key. Give it a required reviewer, so no push can use the key by itself
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.run_number }}
+    steps:
+      - *get
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: unsigned, path: build }
+      - name: Is it the one that was built from this commit?
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: echo "$SHA256  build/unsigned.apk" | sha256sum -c -
+      - name: Use the permanent signing key
         id: key
         env:
           ANDROID_SIGNING_KEY_BASE64: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
@@ -37,7 +57,8 @@ jobs:
           printf %s "$ANDROID_SIGNING_KEY_PASSWORD" > lumbre.pass
           echo permanent=yes >> "$GITHUB_OUTPUT"
       - run: sh sign.sh github
-      - run: rm -f lumbre.jks lumbre.pass
+      - if: always()
+        run: rm -f lumbre.jks lumbre.pass
       - name: Without the permanent key, publish only a test version
         if: steps.key.outputs.permanent != 'yes'
         env:

@@ -236,7 +236,9 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
 
 - **In the app:** nothing from third parties, except the few parts of the Kotlin library that the code uses. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
 - **To build:** only a JDK, Google's Android SDK and the Kotlin compiler. `kotlin.sh` takes that from the releases of JetBrains,
-  always the same version with the same SHA-256. It has done its work before the signing key appears. No Gradle, no plugins, no GitHub actions by others.
+  always the same version with the same SHA-256. No Gradle, no plugins, no GitHub actions by others.
+- **To sign:** a second machine that has compiled nothing. It gets the finished file, checks its hash, its name, its version and its permissions, and only then sees the key.
+  That protects the key. It would not notice a compiler that puts something into the app: against that there is only its fixed hash.
 - `build.sh` stops if a file differs from `SHA256SUMS`, if anything but Android, Java and Kotlin is imported,
   if the code could load other code, or if the APK asks for a permission that the manifest does not list.
 - Every pull request is tested: `test.sh` checks the encryption, compares ML-KEM with Java's own, and simulates a whole family;

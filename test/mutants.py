@@ -116,8 +116,8 @@ def attempt(name, change=None):
 
 CORE = re.search(r'for f in (.*?); do', open(os.path.join(HERE, 'test.sh')).read())[1].split()
 print('SEED=' + SEED)
-KOTLIN = subprocess.run(['sh', os.path.join(HERE, 'kotlin.sh')], capture_output=True, text=True, check=True).stdout.strip()
 TEMP = tempfile.TemporaryDirectory()
+KOTLIN = subprocess.run(['sh', os.path.join(HERE, 'kotlin.sh'), TEMP.name + '/compiler'], capture_output=True, text=True, check=True).stdout.strip()
 KEPT, WHOLE = TEMP.name + '/kotlin', ''
 result, log = attempt('nothing')
 print('nothing taken away:', result)
