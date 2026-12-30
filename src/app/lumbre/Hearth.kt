@@ -1,5 +1,7 @@
 package app.lumbre
 
+import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.util.BitSet
