@@ -31,11 +31,10 @@ final class Headset extends AudioDeviceCallback {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Integer> group = new TreeSet<>();
     private final MediaSession session;
-    private final Buttons buttons = new Buttons();
+    private final Buttons buttons = new Buttons(SystemClock.uptimeMillis());
     private final Runnable expire = this::close;
     private volatile boolean sending;
     private long deadline;
-    private final long armedAt = SystemClock.uptimeMillis();
     private boolean routing;
     private final Runnable timeout = () -> finish();
 
@@ -94,11 +93,11 @@ final class Headset extends AudioDeviceCallback {
             @Override public boolean onMediaButtonEvent(Intent intent) {
                 if (radio.headset != Headset.this || !Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) return false;
                 KeyEvent e = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
-                if (e == null || e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() != 0 || e.isCanceled() || e.getEventTime() < armedAt) return true;
+                if (e == null || e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() != 0 || e.isCanceled()) return true;
                 int uid = session.getCurrentControllerInfo().getUid();
                 int action = buttons.command(uid, e.getKeyCode(), e.getEventTime(), SystemClock.uptimeMillis(), sending);
                 if (action == Buttons.END) finish();
-                if (action == Buttons.CONFIRM) beep(ToneGenerator.TONE_PROP_BEEP);
+                if (action == Buttons.CONFIRM && !beep(main, ToneGenerator.TONE_PROP_BEEP)) buttons.reset();
                 if (action == Buttons.BEGIN) begin();
                 return true;
             }
@@ -107,27 +106,55 @@ final class Headset extends AudioDeviceCallback {
         }, main);
         session.setActive(true);
         main.postDelayed(expire, Math.max(1, due - radio.now()));
-        beep(ToneGenerator.TONE_PROP_ACK);
+        beep(main, ToneGenerator.TONE_PROP_ACK);
+    }
+
+    /** Separate foreground-only diagnostic. It never has a Radio or an AudioRecord. */
+    static MediaSession probe(MainActivity activity, android.app.AlertDialog dialog) {
+        MediaSession probe = new MediaSession(activity, "Lumbre key test");
+        probe.setCallback(new MediaSession.Callback() {
+            int count;
+            @Override public boolean onMediaButtonEvent(Intent intent) {
+                KeyEvent e = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                if (e != null && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                    dialog.setMessage(activity.getString(R.string.buds_test_help) + "\n\n" + (++count)
+                            + " · " + KeyEvent.keyCodeToString(e.getKeyCode()).replace("KEYCODE_", ""));
+                }
+                return true;
+            }
+        });
+        probe.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PAUSED, 0, 0)
+                .setActions(PlaybackState.ACTION_PLAY_PAUSE).build());
+        probe.setActive(true);
+        beep(new Handler(Looper.getMainLooper()), ToneGenerator.TONE_PROP_BEEP);
+        return probe;
     }
 
     static final class Buttons {
         static final int BEGIN = 1, END = 2, CONFIRM = 3;
-        private long last = -10000, confirm = -10000;
+        private long last = -10000, confirm = -10000, ready;
+        private int firstKey, firstUid;
+
+        Buttons(long start) { ready = start + 5000; }
+        void reset() { confirm = -10000; }
 
         int command(int uid, int key, long when, long now, boolean live) {
             // Android system and the Bluetooth stack. Ignore other media controllers.
-            if ((uid != 1000 && uid != 1002) || when > now || now - when > 1500 || when - last < 300) return 0;
+            if ((uid != 1000 && uid != 1002) || when > now || now - when > 1500 || when < ready || when - last < 300) return 0;
             boolean toggle = key == KeyEvent.KEYCODE_HEADSETHOOK || key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
             boolean play = key == KeyEvent.KEYCODE_MEDIA_PLAY;
             if (!toggle && !play && key != KeyEvent.KEYCODE_MEDIA_PAUSE && key != KeyEvent.KEYCODE_MEDIA_STOP) return 0;
             last = when;
-            boolean again = when - confirm <= 3000;
-            confirm = -10000;
+            // Neither PLAY nor TOGGLE proves intent. A single auto-resume, a burst
+            // of key repeats or two different controls must never start the mic.
+            long gap = when - confirm;
+            reset();
             if (live) return END;
-            if (toggle) return BEGIN;
-            if (!play) return 0;
-            // Some devices send PLAY automatically when put on. Require confirmation.
-            if (again) return BEGIN;
+            if (!toggle && !play) return 0;
+            if (gap < 750) return 0;
+            if (gap <= 3000 && uid == firstUid && key == firstKey) return BEGIN;
+            firstKey = key;
+            firstUid = uid;
             confirm = when;
             return CONFIRM;
         }
@@ -196,7 +223,7 @@ final class Headset extends AudioDeviceCallback {
                 finish();
                 radio.recording = false;
                 if (error) close();
-                else if (radio.headset == this) beep(ToneGenerator.TONE_PROP_NACK);
+                else if (radio.headset == this) beep(main, ToneGenerator.TONE_PROP_NACK);
                 radio.headsetChanged();
             });
         }
@@ -212,7 +239,7 @@ final class Headset extends AudioDeviceCallback {
         main.post(() -> {
             if (sending && current()) {
                 radio.listen(true);
-                beep(ToneGenerator.TONE_PROP_ACK);
+                beep(main, ToneGenerator.TONE_PROP_ACK);
             }
         });
         byte[] stream = Keys.random(16);
@@ -236,15 +263,17 @@ final class Headset extends AudioDeviceCallback {
         return n;
     }
 
-    private void beep(int sound) {
+    private static boolean beep(Handler main, int sound) {
         try {
             ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 65);
-            tone.startTone(sound, 180);
+            boolean played = tone.startTone(sound, 180);
             main.postDelayed(tone::release, 300);
-        } catch (RuntimeException ignored) { }
+            return played;
+        } catch (RuntimeException ignored) { return false; }
     }
 
     void finish() {
+        buttons.reset();
         sending = false;
         main.removeCallbacks(timeout);
         if (routing) {

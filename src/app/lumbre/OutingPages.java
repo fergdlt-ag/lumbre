@@ -37,10 +37,12 @@ final class OutingPages {
         guide = null;
     }
 
+    private AlertDialog probe;
     private Guide guide; // on the open map of our own outing
 
     /** Nobody looks: the satellites and the compass rest. */
     void pause() {
+        if (probe != null) probe.dismiss();
         if (guide != null) guide.stop();
         stopFix();
     }
@@ -629,6 +631,25 @@ final class OutingPages {
             return;
         }
         if (r.hearth.outings.outing() != trip || r.out() != r.here) return;
+        new AlertDialog.Builder(a).setTitle(R.string.buds)
+                .setMessage(a.getString(R.string.buds_help, r.watchers(), Radio.when(a, r.hearth.outings.walk(trip).due)))
+                .setNegativeButton(R.string.later, null)
+                .setNeutralButton(R.string.buds_test, (d, w) -> testButton())
+                .setPositiveButton(R.string.buds_arm, (d, w) -> arm(r, trip)).show();
+    }
+
+    private void testButton() {
+        AlertDialog dialog = new AlertDialog.Builder(a).setTitle(R.string.buds_test)
+                .setMessage(R.string.buds_test_help).setPositiveButton(android.R.string.ok, null).show();
+        probe = dialog;
+        android.media.session.MediaSession session = Headset.probe(a, dialog);
+        dialog.setOnDismissListener(d -> {
+            session.release();
+            probe = null;
+        });
+    }
+
+    private void arm(Radio r, Item trip) {
         android.media.AudioDeviceInfo device = Headset.find(a.getSystemService(android.media.AudioManager.class));
         if (device == null) {
             a.tell(R.string.buds_missing);
@@ -642,12 +663,7 @@ final class OutingPages {
             a.ask(1, R.string.buds_notice, Manifest.permission.POST_NOTIFICATIONS);
             return;
         }
-        new AlertDialog.Builder(a).setTitle(R.string.buds)
-                .setMessage(a.getString(R.string.buds_help, r.watchers(), Radio.when(a, r.hearth.outings.walk(trip).due)))
-                .setNegativeButton(R.string.later, null)
-                .setPositiveButton(R.string.buds_arm, (d, w) -> {
-                    if (!r.arm(trip, device)) a.tell(R.string.buds_failed);
-                }).show();
+        if (!r.arm(trip, device)) a.tell(R.string.buds_failed);
     }
 
     /** Everybody else who is out there, on the same map. */

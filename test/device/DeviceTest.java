@@ -951,6 +951,12 @@ public final class DeviceTest extends Instrumentation {
                 headsetKeys();
                 if (Headset.find(app.getSystemService(android.media.AudioManager.class)) == null) {
                     click(R.string.buds);
+                    click(R.string.buds_test);
+                    sees(R.string.buds_test_help);
+                    check(!radio().recording && radio().headset == null, "button test never arms the microphone");
+                    click(app.getString(android.R.string.ok));
+                    click(R.string.buds);
+                    click(R.string.buds_arm);
                     sees(R.string.buds_missing);
                     click(app.getString(android.R.string.ok));
                     check(!radio().recording && radio().headset == null, "no fallback to phone microphone");
@@ -2049,19 +2055,21 @@ public final class DeviceTest extends Instrumentation {
     }
 
     private static void headsetKeys() {
-        Headset.Buttons b = new Headset.Buttons();
+        Headset.Buttons b = new Headset.Buttons(0);
         int play = android.view.KeyEvent.KEYCODE_MEDIA_PLAY, pause = android.view.KeyEvent.KEYCODE_MEDIA_PAUSE;
         int toggle = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
-        check(b.command(10123, toggle, 2000, 2000, false) == 0, "an app cannot start a transmission");
-        check(b.command(1000, toggle, 2000, 5000, false) == 0, "old press");
+        check(b.command(1000, toggle, 4000, 4000, false) == 0, "initial autoplay ignored");
+        check(b.command(10123, toggle, 5000, 5000, false) == 0, "an app cannot start a transmission");
+        check(b.command(1000, toggle, 5000, 8000, false) == 0, "old press");
         check(b.command(1000, pause, 5000, 5000, false) == 0, "pause cannot start");
         check(b.command(1000, play, 6000, 6000, false) == Headset.Buttons.CONFIRM, "autoplay cannot start");
         check(b.command(1000, play, 6100, 6110, false) == 0, "duplicate press");
         check(b.command(1000, play, 9500, 9500, false) == Headset.Buttons.CONFIRM, "confirmation expired");
         check(b.command(1000, play, 10400, 10400, false) == Headset.Buttons.BEGIN, "confirm play");
         check(b.command(1000, pause, 11000, 11000, true) == Headset.Buttons.END, "stop");
-        check(b.command(1002, toggle, 12000, 12000, false) == Headset.Buttons.BEGIN, "Bluetooth toggle");
-        check(b.command(1002, toggle, 13000, 13000, true) == Headset.Buttons.END, "second gesture stops");
+        check(b.command(1002, toggle, 12000, 12000, false) == Headset.Buttons.CONFIRM, "a single toggle may also be autoplay");
+        check(b.command(1002, toggle, 13000, 13000, false) == Headset.Buttons.BEGIN, "second gesture begins");
+        check(b.command(1002, toggle, 14000, 14000, true) == Headset.Buttons.END, "one gesture stops");
     }
 
     /** On the mountain, with the map open. The satellites have just said that we are at 40.85, -3.95. */
