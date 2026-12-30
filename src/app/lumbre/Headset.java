@@ -243,7 +243,11 @@ final class Headset extends AudioDeviceCallback {
     }
 
     private void speak(AudioRecord mic, int source) throws IOException {
-        if (!beep(main, ToneGenerator.TONE_PROP_ACK)) throw new IOException("No start signal");
+        if (!Squelch.talk(Loud.get(radio), device)) throw new IOException("No start signal");
+        // The route check already opened the headset mic. Drop audio buffered during the cue.
+        byte[] discard = new byte[6400];
+        if (mic.read(discard, 0, discard.length, AudioRecord.READ_NON_BLOCKING) < 0 || !routed())
+            throw new IOException("Headset route lost during start signal");
         Item voice;
         synchronized (hearth) {
             if (!live() || !current()) return;

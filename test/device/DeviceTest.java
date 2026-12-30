@@ -530,6 +530,26 @@ public final class DeviceTest extends Instrumentation {
             check(speech.size() >= 10 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
         });
         test("sound", () -> {
+            check(Squelch.TALK.length == 76 * 32 && Squelch.HEAR.length == 118 * 32, "short walkie cues");
+            for (byte[] cue : new byte[][]{Squelch.TALK, Squelch.HEAR}) {
+                int peak = 0;
+                for (int j = 0; j < cue.length; j += 2)
+                    peak = Math.max(peak, Math.abs((short) (cue[j] & 255 | cue[j + 1] << 8)));
+                check(peak > 1000 && peak < 16000, "audible static with headroom");
+                check(cue[0] == 0 && cue[1] == 0 && cue[cue.length-2] == 0 && cue[cue.length-1] == 0, "smooth edges");
+            }
+            ByteArrayOutputStream playback = new ByteArrayOutputStream();
+            Voice.Pcm speaker = Voice.withOpening((samples, count) -> {
+                playback.write(samples, 0, count);
+                return count;
+            });
+            speaker.move(new byte[0], 0);
+            check(playback.size() == 0, "no static for an empty turn");
+            speaker.move(new byte[]{1, 2}, 2);
+            speaker.move(new byte[]{3, 4}, 2);
+            byte[] expected = java.util.Arrays.copyOf(Squelch.HEAR, Squelch.HEAR.length + 4);
+            for (int j = 0; j < 4; j++) expected[Squelch.HEAR.length+j] = (byte) (j+1);
+            check(java.util.Arrays.equals(expected, playback.toByteArray()), "one opening, then all the speech unchanged");
             int[] at = {0}; // a clear note of 440 Hz, two seconds long, through both codecs as a voice would go
             Ear ear = new Ear(null);
             int[] n = {0};

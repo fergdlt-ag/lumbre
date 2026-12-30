@@ -897,6 +897,8 @@ public final class Radio extends Service {
         listen(true);
         new Thread(() -> {
             while (held) { // again, if the button was pressed anew while the last words were going out
+                Squelch.talk(Loud.get(this), null); // before the microphone opens
+                if (!held) break;
                 Item i = hearth.speak(to);
                 if (i == null) break;
                 byte[] stream = Keys.random(16);
@@ -1071,7 +1073,7 @@ public final class Radio extends Service {
         last = i;
         lastIn = c;
         active = SystemClock.elapsedRealtime();
-        if (listening && c.audible()) play(e);
+        if (listening && c.audible()) play(e, true);
         else {
             if (!screen) ring(c, i);
             main.postDelayed(() -> { // if the end of it never comes
@@ -1202,7 +1204,7 @@ public final class Radio extends Service {
             synchronized (ears) {
                 waiting = new ArrayList<>(ears.values());
             }
-            for (Ear e : waiting) if (!e.queued && e.age() < FRESH && ((Camp) e.camp).audible()) play(e);
+            for (Ear e : waiting) if (!e.queued && e.age() < FRESH && ((Camp) e.camp).audible()) play(e, true);
         }
         if (listening != yes) {
             listening = yes;
@@ -1220,7 +1222,7 @@ public final class Radio extends Service {
     }
 
     /** Queues a voice. If two people speak at once, the second plays right after the first. */
-    private void play(Ear ear) {
+    private void play(Ear ear, boolean incoming) {
         ear.queued = true;
         speaker.execute(() -> {
             try {
@@ -1231,7 +1233,7 @@ public final class Radio extends Service {
                 changed();
                 Loud.begin(this);
                 try {
-                    Voice.play(ear, () -> recording, () -> hush || ear.item.withdrawn);
+                    Voice.play(ear, incoming, () -> recording, () -> hush || ear.item.withdrawn);
                     if (!hush && ear.camp != null) {
                         ((Camp) ear.camp).hearth.listened(ear.item);
                         announce((Camp) ear.camp, ear.item, false);
@@ -1275,7 +1277,7 @@ public final class Radio extends Service {
                 if (audio != null) e.offer(n, audio);
             }
             e.over(i.length);
-            play(e);
+            play(e, false);
         });
     }
 

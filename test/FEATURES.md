@@ -19,7 +19,7 @@ A new feature starts with a new line here.
 | `notifications` | Each conversation has one notification with all that waits; it goes when it is read. The icon counts messages, and not Lumbre being on |
 | `private-message` | Write to one person only; nobody else, and no notification, shows the words |
 | `talk` | Hold to talk; the others hear live and end up with the whole recording |
-| `sound` | A note goes through the codecs and comes out the same; "Check the sound" tries loudspeaker, microphone and codec |
+| `sound` | Short local radio bursts with smooth edges. One opening before incoming speech, none for an empty turn. A note goes through the codecs and comes out the same; "Check the sound" tries loudspeaker, microphone and codec |
 | `late-voice` | A voice that arrives minutes later gives a notification, and waits until somebody looks |
 | `talk-with-keys` | Both volume keys held together talk while we are listening; at rest they do not open the microphone, and the volume stays as it was |
 | `volume` | Lumbre has its own volume: voices sound at it, the phone keeps its own, and the volume keys move that of Lumbre |
