@@ -2080,6 +2080,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] granted) {
+        if (code == 12) {
+            outings.located();
+            return;
+        }
         if (code == 11) {
             plugins.allowed();
             return;

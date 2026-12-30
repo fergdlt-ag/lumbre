@@ -135,6 +135,7 @@ final class Tiles {
     static final class Place {
         String name, where;
         int lat, lon;
+        double distance = -1;
         double order; // the first one is what they most likely mean
         boolean peak;
     }
@@ -149,13 +150,31 @@ final class Tiles {
         } catch (JSONException e) {
             throw new IOException(e);
         }
+        String query = key(words);
         for (Place p : out) {
-            String bare = p.name.split("[(,]", 2)[0]; // "Peñalara (Montaña) (Rascafría)"
-            double far = near == null ? 0 : Math.hypot(p.lat - near[0], (p.lon - near[1]) * Math.cos(Math.toRadians(near[0] / 1e6))) / 1e6; // degrees
-            p.order = far - (p.peak ? 100 : 0) + (plain(bare).equals(plain(words)) ? 0 : plain(bare).startsWith(plain(words)) ? 50 : 100);
+            String name = key(p.name.split("[(,]", 2)[0]);
+            if (near != null) p.distance = Spot.metres(near, new int[]{p.lat, p.lon});
+            else if (p.peak) p.where = String.format(java.util.Locale.ROOT, "%.4f, %.4f · %s", p.lat / 1e6, p.lon / 1e6, p.where);
+            int match = name.equals(query) ? 0 : name.startsWith(query) ? 1 : name.contains(query) ? 2 : 3;
+            // A nearby prefix can beat a distant namesake, never an unrelated suggestion.
+            p.order = match * 25_000 + Math.min(60_000, Math.max(0, p.distance)) - (p.peak ? 100 : 0);
         }
-        out.sort(java.util.Comparator.comparingDouble(p -> p.order));
-        return out.subList(0, Math.min(5, out.size()));
+        out.sort(java.util.Comparator.comparingDouble((Place p) -> p.order).thenComparingDouble(p -> p.distance));
+        List<Place> five = new ArrayList<>();
+        next: for (Place p : out) {
+            for (Place q : five) if (Math.abs(q.lat - p.lat) < 300 && Math.abs(q.lon - p.lon) < 300
+                    && key(q.name.split("[(,]", 2)[0]).equals(key(p.name.split("[(,]", 2)[0]))) continue next;
+            five.add(p);
+            if (five.size() == 5) break;
+        }
+        return five;
+    }
+
+    /** Cerro San Pedro and Cerro de San Pedro stand for the same name. */
+    private static String key(String words) {
+        String all = plain(words).replaceAll("[^\\p{L}0-9]+", " ").trim();
+        String shortName = all.replaceAll("\\b(de|del|la|las|los|el)\\b", " ").replaceAll(" +", " ").trim();
+        return shortName.isEmpty() ? all : shortName;
     }
 
     private static Place add(List<Place> all, String name, String where, double lat, double lon) {
@@ -170,14 +189,53 @@ final class Tiles {
 
     private static List<Place> spain(String words) throws IOException, JSONException {
         List<Place> out = new ArrayList<>();
+        // CartoCiudad can miss the local summit entirely. Ask the national gazetteer too.
+        String query = key(words);
+        if (query.length() >= 5 && query.length() <= 80) {
+            try {
+                mountains(query, out);
+            } catch (IOException | JSONException ignored) {
+                // CartoCiudad also knows some summits.
+            }
+        }
+        try {
+            towns(words, out);
+        } catch (IOException | JSONException e) {
+            if (out.isEmpty()) throw e;
+        }
+        return out;
+    }
+
+    private static void mountains(String query, List<Place> out) throws IOException, JSONException {
+        // Only letters and digits from key() enter the filter. Recheck wildcards locally.
+        String pattern = query.replace(" ", "%").replace('n', '_');
+        String filter = "etiqueta ILIKE '%" + pattern + "%'";
+        String url = "https://api-features.ign.es/collections/namedplace/items?f=json&limit=100&filter="
+                + URLEncoder.encode(filter, "UTF-8").replace("+", "%20");
+        JSONArray features = new JSONObject(new String(web.get(url), "UTF-8")).getJSONArray("features");
+        for (int i = 0; i < features.length(); i++) {
+            JSONObject feature = features.optJSONObject(i);
+            if (feature == null) continue;
+            JSONObject props = feature.optJSONObject("properties"), geometry = feature.optJSONObject("geometry");
+            if (props == null || geometry == null || !"Point".equals(geometry.optString("type"))) continue;
+            JSONArray xy = geometry.optJSONArray("coordinates");
+            String name = props.optString("etiqueta", ""), type = props.optString("tipo", "");
+            if (xy == null || xy.length() < 2 || !key(name).contains(query)) continue;
+            double lat = xy.optDouble(1), lon = xy.optDouble(0);
+            if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+            add(out, name, type, lat, lon).peak = Spot.kind(type, name) == Spot.PEAK;
+        }
+    }
+
+    private static void towns(String words, List<Place> out) throws IOException, JSONException {
         JSONArray all = new JSONArray(new String(web.get("https://www.cartociudad.es/geocoder/api/geocoder/candidates?limit=40"
                 + "&no_process=callejero,portal,carretera,expendeduria,punto_recarga_electrica,provincia,comunidad%20autonoma&q=" + URLEncoder.encode(words, "UTF-8")), "UTF-8"));
         for (int i = 0; i < all.length(); i++) {
             JSONObject o = all.getJSONObject(i);
             String name = o.isNull("address") ? "" : o.optString("address"), town = o.isNull("muni") ? "" : o.optString("muni"), province = o.isNull("province") ? "" : o.optString("province");
-            add(out, name, town.isEmpty() || name.contains(town) || town.equals(province) ? province : town + ", " + province, o.optDouble("lat", 0), o.optDouble("lng", 0));
+            add(out, name, town.isEmpty() || name.contains(town) || town.equals(province) ? province : town + ", " + province, o.optDouble("lat", 0), o.optDouble("lng", 0))
+                    .peak = plain(name).contains("(montana)");
         }
-        return out;
     }
 
     /** They write "&lt;i&gt;Peak&lt;/i&gt; &lt;b&gt;Säntis&lt;/b&gt; (AI) - Schwende". */
