@@ -24,7 +24,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * A message is sealed once for each person on its list. A recording travels once, sealed with its own key,
  * and that key goes in the envelopes. What a phone misses, any other phone hands over later.
  */
-final class Hearth {
+public final class Hearth {
     /** What the phone does for us. */
     interface World {
         long now();

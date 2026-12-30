@@ -1,34 +1,31 @@
-package app.lumbre;
+package app.lumbre
 
-import java.nio.ByteBuffer;
+import java.nio.ByteBuffer
 
 /**
  * One subject of its own, that lives in the family's memory and travels in its envelopes: outings, for example.
  * Hearth knows who everybody is and how to reach them. A part knows what it is about, and nothing of keys or roads.
- * Hearth calls these with its lock taken; what the screens call has to take it: synchronized (h).
+ * Hearth calls these with its lock taken; what the screens call has to take it: synchronized(h).
  */
-abstract class Part {
-    final Hearth h;
-
-    Part(Hearth h) {
-        this.h = h;
-    }
-
+abstract class Part(@JvmField protected val h: Hearth) {
     /** Is an envelope of this kind for us? The numbers are never used twice. */
-    abstract boolean knows(int kind);
+    abstract fun knows(kind: Int): Boolean
 
     /** False if it has to wait, because something that comes before it is still on its way. */
-    abstract boolean hear(int kind, Tribe.Person from, ByteBuffer b);
+    abstract fun hear(kind: Int, from: Tribe.Person?, b: ByteBuffer): Boolean
 
     /** A message has just been put in an envelope for that phone. Here goes what belongs with it. */
-    void sent(long device, Item i) { }
+    open fun sent(device: Long, i: Item) {}
 
     /** We hear this person, and could give them what they do not have yet. */
-    void met(Tribe.Person p) { }
+    open fun met(p: Tribe.Person) {}
 
     /** A message has been deleted. Nothing of it stays. */
-    void erased(Item i) { }
+    open fun erased(i: Item) {}
 
     /** Time to write down what has changed. */
-    void save() { }
+    open fun save() {}
+
+    /** Only to somebody else who is in the tribe, whose phone we know, and with whom we share a key. */
+    protected fun trusted(p: Tribe.Person?) = p != null && p.id != h.me && !p.gone && !h.unproven.contains(p.device) && h.peers.ready(p.device)
 }
