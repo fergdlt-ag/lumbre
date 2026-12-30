@@ -478,6 +478,7 @@
     <string name="airthings_about">Radon and air, over Bluetooth, once an hour. No account and no cloud. Wave Plus, Wave Radon and Wave Mini.</string>
     <string name="ch_quiet">Messages while Lumbre is open</string>
     <string name="voice_note">🎙 Voice message</string>
+    <string name="private_task">Only for you: open Lumbre to see it</string>
     <string name="private_voice">🎙 Voice message, only for you</string>
     <string name="sleep_title">With the screen off</string>
     <string name="allow">Allow</string>

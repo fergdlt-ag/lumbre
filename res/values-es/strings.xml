@@ -477,6 +477,7 @@
     <string name="airthings_about">Radón y aire, por Bluetooth, una vez cada hora. Sin cuenta y sin nube. Wave Plus, Wave Radon y Wave Mini.</string>
     <string name="ch_quiet">Mensajes con Lumbre abierta</string>
     <string name="voice_note">🎙 Mensaje de voz</string>
+    <string name="private_task">Solo para ti: abre Lumbre para verla</string>
     <string name="private_voice">🎙 Mensaje de voz, solo para ti</string>
     <string name="sleep_title">Con la pantalla apagada</string>
     <string name="allow">Permitir</string>
