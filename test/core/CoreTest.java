@@ -79,7 +79,7 @@ public final class CoreTest {
         check(m.blue(Reach.NEVER, 2000, false) && !m.blue(Reach.NEVER, 1000 + Reach.TRY, false), "Bluetooth for a few minutes to meet somebody");
     }
 
-    static void crypto() {
+    static void crypto() throws Exception {
         long now = System.currentTimeMillis();
         int today = Keys.today();
         Keys k = Keys.create("example.org:8883", today, 77), friend = Keys.fromBytes(k.toBytes());
@@ -111,6 +111,30 @@ public final class CoreTest {
         String longest = "a".repeat(24) + ":12345";
         check(longest.matches(Keys.RELAY) && !("a" + longest).matches(Keys.RELAY) && Keys.create(longest, today, -1).toBytes().length == Qr.MAX, "the longest relay just fits in the QR");
         check(Keys.fromBytes("https://example.com/some/other/qr/code/that/is/long".getBytes()) == null, "a foreign QR is refused");
+
+        // A phone that cannot do its sums must say so. It is not the same as a wrong packet, and whoever hears packets waits for this kind of exception.
+        java.io.File dir = java.nio.file.Files.createTempDirectory("lumbre").toFile();
+        Disk disk = new Disk(dir, Keys.random(32));
+        without("SunJCE", () -> Keys.hmac(new byte[32], new byte[1]));
+        without("SunJCE", () -> friend.open(sealed, now));
+        without("SunJCE", () -> k.seal(packet(1, now), s, 1));
+        without("SUN", () -> disk.hide("x"));
+        check(friend.open(sealed, now) != null && dir.delete(), "and with everything in its place it works again");
+    }
+
+    private static void without(String provider, Runnable what) {
+        java.security.Provider[] all = java.security.Security.getProviders();
+        java.security.Provider p = java.security.Security.getProvider(provider);
+        java.security.Security.removeProvider(provider);
+        Throwable said = null;
+        try {
+            what.run();
+        } catch (Throwable e) {
+            said = e;
+        } finally {
+            java.security.Security.insertProviderAt(p, Arrays.asList(all).indexOf(p) + 1);
+        }
+        check(said instanceof IllegalStateException && said.getCause() instanceof java.security.GeneralSecurityException, "without " + provider + " it says that it cannot: " + said);
     }
 
     /** Compares our ML-KEM with Java's own, in both directions. Needs Java 24 or newer. */

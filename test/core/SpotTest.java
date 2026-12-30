@@ -33,6 +33,8 @@ final class SpotTest {
         check(all.size() == 3, "each once, and with a name");
         List<Spot> near = Spot.near(all, here, Spot.CLOSE);
         check(near.size() == 2 && near.get(0).kind == Spot.PEAK, "what is close, the nearest first");
+        List<Spot> one = Spot.near(all, all.get(1).at(), 1);
+        check(one.size() == 1 && one.removeIf(s -> true) && one.isEmpty(), "whoever asks may take out what was said already, also the only one");
         List<Spot> again = Spot.unpack(Spot.pack(all));
         check(again.size() == 3 && again.get(1).name.equals("Peñalara") && again.get(2).id().equals(all.get(2).id()) && Spot.unpack(new byte[0]).isEmpty(), "kept and read again");
 
