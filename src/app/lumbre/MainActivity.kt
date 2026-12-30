@@ -10,10 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -21,14 +19,12 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
-import android.text.format.DateUtils
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -38,11 +34,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import java.util.TreeSet
 import java.util.function.Consumer
 import kotlin.math.abs
-import kotlin.math.min
 
 /** The screens: welcome, who are you, the fire, the invitation, the scanner, the messages. */
 class MainActivity : Screen() {
@@ -53,9 +47,10 @@ class MainActivity : Screen() {
     val plugins = PluginPages(this)
     val plans = PlanPages(this)
     val photos = PhotoPages(this)
-    private val chats = ChatPages(this)
+    val chats = ChatPages(this)
+    val people = PeoplePages(this)
     val volume = Volume(this)
-    private val pages = listOf(plans, outings, photos, chats, tribes, plugins, take, volume) // Back goes to the first that wants it
+    private val pages = listOf(plans, outings, photos, chats, tribes, plugins, take, volume, people) // Back goes to the first that wants it
 
     // On the fire, while it is there
     private var fire: FireView? = null
@@ -78,13 +73,10 @@ class MainActivity : Screen() {
     private var restoreChat = false
 
     val chosen: MutableSet<Int> = TreeSet()   // who hears us; nobody named means everybody
-    private val asked = TreeSet<Int>()
     var returnChat = false
-    private var inviting = false
     private var naming = false
     private var scan: ScanView? = null
     private var animal = 0
-    private var entries = 0
     private var relay = RELAY
 
     override fun onCreate(b: Bundle?) {
@@ -183,10 +175,7 @@ class MainActivity : Screen() {
     override fun onBackPressed() {
         if (pages.any { it.back() }) return
         if (scan != null || naming) begin()
-        else if (inviting) {
-            chosen.clear()
-            home()
-        } else super.onBackPressed()
+        else super.onBackPressed()
     }
 
     override fun onDestroy() {
@@ -236,9 +225,7 @@ class MainActivity : Screen() {
             p.leave()
             p.viewing = false
         }
-        ended = null
         closeScan()
-        leaveInvite()
         fire = null
         speaker = null
         talk = null
@@ -348,7 +335,7 @@ class MainActivity : Screen() {
     }
 
     /** The family goes to another server. Only the one who does it has anything to do. */
-    private fun move() {
+    fun move() {
         val r = Radio.on ?: return
         val s = r.hearth.server()
         val f = address(s.now)
@@ -398,7 +385,7 @@ class MainActivity : Screen() {
         val foot = LinearLayout(this)
         foot.orientation = LinearLayout.VERTICAL
         foot.setPadding(dp(8), 0, dp(8), dp(4))
-        warning = quiet(R.string.missing) { missing() } // only there when something is missing
+        warning = quiet(R.string.missing) { chats.missing() } // only there when something is missing
         warning.background = round(0xFFFFD08A.toInt(), 26)
         warning.setTextColor(INK)
         warning.visibility = View.GONE
@@ -406,7 +393,7 @@ class MainActivity : Screen() {
         first = button(R.string.invite, true) { // only there while we are alone or at the door
             Radio.on?.let { r ->
                 if (r.hearth.me == 0) tribes.drop(r.here)
-                else invite(0)
+                else people.invite(0)
             }
         }
         first.visibility = View.GONE
@@ -506,23 +493,10 @@ class MainActivity : Screen() {
     /** Paints it. Called whenever anything changes. */
     fun refresh() {
         val r = Radio.on
-        if (r != null && elsewhere(r)) return
-        for (p in pages) p.refresh()
-        if (r != null) {
-            val h = r.hearth
-            if ((pendingChat != null || restoreChat) && opened(h)) return
-            if (inviting || fire != null || inChat()) knock(r, h)
-            if (fire != null) door(h)
-            met(r, h)
-            if (inviting && r.entries > entries) {
-                Toast.makeText(this, getString(R.string.joined, r.entered), Toast.LENGTH_LONG).show()
-                home()
-                return
-            }
-        }
+        if (r != null && (elsewhere(r) || opened(r.hearth))) return
         if (r != null && Radio.screen && (inChat() || fire != null) && !r.recording && r.offer(false)) offer()
         fire?.let { drawFire(it, r) }
-        if (r != null && r.hearth.me != 0) questions(r, r.hearth)
+        for (p in pages) p.refresh()
     }
 
     /** Should there be another screen? True if there is one now. */
@@ -545,12 +519,13 @@ class MainActivity : Screen() {
             home()
             return true
         }
-        if (r.hearth.closed) over(r)
+        if (r.hearth.closed) people.over(r)
         return r.hearth.closed
     }
 
     /** The conversation that somebody asked for before the radio was there. */
     private fun opened(h: Hearth): Boolean {
+        if (pendingChat == null && !restoreChat) return false
         val target = pendingChat
         pendingChat = null
         restoreChat = false
@@ -637,7 +612,7 @@ class MainActivity : Screen() {
                 getString(if (r.speaking !== now) R.string.speaks_there else if (now.item?.family == true) R.string.speaks else R.string.speaks_private, r.called(now))
             else if (still && abs(r.now() - Keys.wrongClock) < 15 * 60_000) getString(R.string.wrong_clock)
             else if (held.isNotEmpty()) getString(R.string.held_note, names(held))
-            else if (still && one != null) heard(one)
+            else if (still && one != null) people.heard(one)
             else getString(if (r.recording) R.string.release
                 else if (alone) R.string.alone_help
                 else if (missed) R.string.tap_speaker
@@ -646,213 +621,6 @@ class MainActivity : Screen() {
                 else if (chosen.isNotEmpty()) R.string.only_help
                 else R.string.tap_face)
         return title to detail
-    }
-
-    /** Says plainly what is missing and why, and offers one more try. */
-    fun missing() {
-        AlertDialog.Builder(this).setTitle(R.string.missing_title).setMessage(R.string.missing_help)
-            .setNegativeButton(R.string.guard_close, null)
-            .setPositiveButton(R.string.retry) { _, _ ->
-                Radio.on?.let {
-                    it.visible(true) // looks for a connection first
-                    val h = it.hearth
-                    it.later({ h.retry() }, 1500)
-                }
-            }.show()
-    }
-
-    private var ended: Hearth? = null // the one that this screen says goodbye to
-
-    /** This phone no longer speaks for anybody. */
-    private fun over(r: Radio) {
-        val h = r.hearth
-        if (ended === h) return
-        val p = h.tribe.get(h.me)
-        if (!TribePages.many()) r.stop()
-        leaveAll()
-        ended = h
-        val page = page()
-        if (TribePages.many()) {
-            val name = words(R.string.my_tribe, 28, true)
-            name.text = r.here.name()
-            page.addView(name)
-        }
-        page.addView(words(if (p != null && p.gone) R.string.expelled else R.string.replaced, 22, true), wide(80))
-        page.addView(words(R.string.over_help, 17, false), wide(16))
-        page.addView(button(if (TribePages.many()) R.string.leave else R.string.over_clear, true) { tribes.drop(Radio.on?.here) }, wide(32))
-    }
-
-    // ---------------------------------------------------------------- questions about people
-
-    private var knocked: AlertDialog? = null // the question about somebody who has scanned our QR
-    private var knockedAs = ""               // and what we knew of them when we asked
-
-    /** Somebody has scanned one of our QRs. Whoever has a photo of it could be asking: the admin says who it is. */
-    private fun knock(r: Radio, h: Hearth) {
-        val p = h.knocking().firstOrNull()
-        val sure = p != null && h.sure(p.device)
-        val now = if (p == null) "" else "${p.device} $sure"
-        knocked?.let {
-            if (it.isShowing) {
-                if (now == knockedAs) return
-                it.dismiss()
-            }
-        }
-        if (p == null) return
-        knockedAs = now
-        val back = h.tribe.get(p.id)?.gone == false
-        val help = (if (r.near(p.device)) "" else getString(R.string.knock_passing, p.name) + "\n\n") + getString(R.string.knock_help, h.peers.code(p.device) ?: "…")
-        val b = AlertDialog.Builder(this).setCancelable(false)
-            .setTitle(getString(if (back) R.string.knock_back else R.string.knock, p.name))
-            .setMessage(if (sure) help else getString(R.string.knock_far, p.name))
-            .setNegativeButton(R.string.keep_out) { _, _ -> h.letIn(p.device, false) }
-        if (sure) b.setPositiveButton(R.string.let_in) { _, _ -> h.letIn(p.device, true) }
-        else b.setNeutralButton(R.string.use_blue, null) // see "stay"
-        knocked = stay(b.show())
-    }
-
-    /** The button in the middle does something, and leaves the question where it was. */
-    private fun stay(d: AlertDialog): AlertDialog {
-        val blue: Button? = d.getButton(AlertDialog.BUTTON_NEUTRAL)
-        blue?.setOnClickListener { reach(MEET) }
-        return d
-    }
-
-    private var door: AlertDialog? = null // we are at the door, and too far
-
-    private fun door(h: Hearth) {
-        val far = h.far()
-        door?.let {
-            if (it.isShowing) {
-                if (far) return
-                it.dismiss()
-            }
-        }
-        if (far) door = stay(AlertDialog.Builder(this).setCancelable(false).setTitle(R.string.door).setMessage(R.string.door_far).setNeutralButton(R.string.use_blue, null).show())
-    }
-
-    private var meeting: AlertDialog? = null // two phones look for each other
-    private var met = 0                      // with this person
-
-    /** Face to face with somebody: with that, a phone in their place can be told to be theirs, and what we two share goes back. */
-    fun meet(r: Radio, h: Hearth, p: Tribe.Person) {
-        met = p.id
-        meeting = stay(AlertDialog.Builder(this).setTitle(R.string.together)
-            .setMessage(getString(if (h.unproven(p.id)) R.string.together_them else R.string.together_us, p.name))
-            .setNegativeButton(R.string.later, null).setNeutralButton(R.string.use_blue, null).show())
-        met(r, h)
-    }
-
-    private fun met(r: Radio, h: Hearth) {
-        val question = meeting?.takeIf { it.isShowing } ?: return
-        val p = h.tribe.get(met)?.takeUnless { it.gone } // perhaps on yet another phone by now
-        if (p == null) question.dismiss()
-        if (p == null || !r.near(p.device)) return
-        question.dismiss()
-        asked.add(p.id)
-        if (h.unproven(p.id)) isIt(r, h, p)
-        else tell(R.string.together_ok)
-    }
-
-    private fun isIt(r: Radio, h: Hearth, p: Tribe.Person) {
-        AlertDialog.Builder(this).setTitle(getString(if (h.namesake(p)) R.string.namesake else R.string.moved, p.name)).setMessage(getString(R.string.is_it, p.name))
-            .setPositiveButton(R.string.it_is) { _, _ -> if (!h.confirm(p.id, true)) meet(r, h, p) } // we have gone apart meanwhile
-            .setNegativeButton(R.string.not_sure, null)
-            .setNeutralButton(R.string.it_is_not) { _, _ -> h.confirm(p.id, false) }.show()
-    }
-
-    private var warnless = 0L // the outing about which we have said that this phone cannot warn
-
-    /** Notifications are off, and somebody is out there. True if this has the screen now. */
-    private fun guards(r: Radio, h: Hearth): Boolean {
-        if (r.canWarn()) return false
-        val late = h.outings.late(true).firstOrNull { it.author != h.me }
-        if (late != null) { // the warning itself: here is the only place left to say it
-            AlertDialog.Builder(this).setTitle(getString(R.string.late, r.called(late.author))).setMessage(outings.standing(h.outings.walk(late)))
-                .setPositiveButton(android.R.string.ok) { _, _ -> outings.map(late) }.show()
-            return true
-        }
-        val out = h.outings.away()
-        if (out == null || warnless == out.id) return false
-        warnless = out.id
-        AlertDialog.Builder(this).setTitle(getString(R.string.is_out, r.called(out.author))).setMessage(R.string.warnless)
-            .setNegativeButton(R.string.later, null).setPositiveButton(R.string.warn_on) { _, _ -> noticeSettings() }.show()
-        return true
-    }
-
-    private fun noticeSettings() = startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-
-    /** The few questions that need a person. In a conversation, only those that cannot wait. */
-    private fun questions(r: Radio, h: Hearth) {
-        if (fire != null || inChat() && h.doubts().isNotEmpty()) ask(r, h)
-        else if (inChat()) {
-            asked.clear() // a later phone change needs its own question
-            if (!guards(r, h)) updates.ask(h)
-        }
-    }
-
-    /** One at a time, and never twice in a row. */
-    private fun ask(r: Radio, h: Hearth) {
-        val talked = h.talked() // first the family hears each other, and then there is time for the rest
-        if (talked && !prefs.getBoolean("told", false)) {
-            prefs.edit().putBoolean("told", true).apply()
-            tell(R.string.memory_help)
-            return
-        }
-        if (guards(r, h) || updates.ask(h)) return
-        val doubts = h.doubts()
-        asked.retainAll(doubts.mapTo(TreeSet()) { it.id }) // whoever changes phones once more is a new question
-        val here = doubts.firstOrNull { r.near(it.device) && asked.add(it.id) }
-        if (here != null) { // now that we are together
-            isIt(r, h, here)
-            return
-        }
-        val others = h.others()
-        if (talked && h.admin() && others.isNotEmpty() && others.none { it.admin } && !prefs.getBoolean("second", false)) {
-            prefs.edit().putBoolean("second", true).apply()
-            val menu = Menu(this)
-            for (p in others) menu.add("👤", p.name) { h.appoint(p.id, true) }
-            menu.add("⏰", R.string.later) { }
-            menu.show(getString(R.string.second))
-        }
-    }
-
-    // ---------------------------------------------------------------- the family
-
-    private fun family(r: Radio) {
-        val h = r.hearth
-        val menu = Menu(this)
-        for (p in h.others()) menu.add("👤", r.called(p.id) + (if (p.admin) "  \u2605" else "") + "\n" + heard(p)) { person(r, h, p) }
-        if (h.admin()) {
-            menu.add("➕", R.string.invite) { invite(0) }
-            menu.add("🚚", R.string.move) { move() }
-        }
-        menu.show(getString(R.string.family))
-    }
-
-    /** The last sign of life from their phone. It is not a promise that they are there now. */
-    private fun heard(p: Tribe.Person): String = if (p.heard == 0L) getString(R.string.not_heard) else getString(R.string.heard,
-        DateUtils.getRelativeTimeSpanString(p.heard, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE))
-
-    private fun person(r: Radio, h: Hearth, p: Tribe.Person) {
-        val menu = Menu(this)
-        menu.add("💬", R.string.messages) { messages(setOf(p.id)) }
-        menu.add("💾", R.string.take) { take.ask(r.here, p.id) }
-        if (h.unproven(p.id) || h.misses(p.id)) menu.add("🤝", R.string.together) { meet(r, h, p) }
-        menu.add("🔐", R.string.check) {
-            val code = h.peers.code(p.device)
-            if (code == null) toast(R.string.not_ready)
-            else AlertDialog.Builder(this).setTitle(code).setMessage(R.string.compare).setPositiveButton(android.R.string.ok, null).show()
-        }
-        if (h.admin()) {
-            menu.add("📱", R.string.new_phone) { invite(p.id) }
-            menu.add(if (p.admin) "👤" else "⭐", if (p.admin) R.string.admin_off else R.string.admin_on) { h.appoint(p.id, !p.admin) }
-            menu.add("🚫", R.string.expel) {
-                AlertDialog.Builder(this).setMessage(getString(R.string.expel_sure, p.name))
-                    .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.expel) { _, _ -> h.expel(p.id) }.show()
-            }
-        }
-        menu.show()
     }
 
     private fun seat(fire: FireView, person: Int, name: String, kind: Int, awake: Boolean): FireView.Seat {
@@ -894,7 +662,9 @@ class MainActivity : Screen() {
     override fun dispatchKeyEvent(e: KeyEvent) = volume.turn(e.keyCode, e) || super.dispatchKeyEvent(e)
 
     /** Are we where voices sound, so that the volume keys are for them? */
-    fun sounds() = fire != null || inChat() || playing()
+    fun sounds() = atFire() || inChat() || playing()
+
+    fun atFire() = fire != null
 
     fun playing() = photos.playing()
 
@@ -1008,8 +778,8 @@ class MainActivity : Screen() {
             Radio.on?.replay()
         }
         if (inside != null && h != null) {
-            if (h.admin()) menu.add("➕", R.string.invite) { invite(0) }
-            if (h.others().isNotEmpty()) menu.add("👪", R.string.family) { family(inside) }
+            if (h.admin()) menu.add("➕", R.string.invite) { people.invite(0) }
+            if (h.others().isNotEmpty()) menu.add("👪", R.string.family) { people.family(inside) }
             if (TribePages.many()) menu.add("⛺", R.string.this_tribe) { tribes.settings(inside.here) }
             else menu.add("🔌", R.string.plugins) { plugins.page() }
             menu.add("🔥", R.string.add_tribe) { tribes.add() }
@@ -1141,52 +911,6 @@ class MainActivity : Screen() {
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
         if (focused) chats.focused()
-    }
-
-    // ---------------------------------------------------------------- 3. the invitation
-
-    /** A QR for somebody new (0), or to give a person their place back on another phone. It works once, for ten minutes. */
-    private fun invite(person: Int) {
-        val r = Radio.on ?: return
-        val h = r.hearth
-        if (!h.admin()) return
-        leaveAll()
-        inviting = true
-        entries = r.entries
-        val open = h.passing && person == 0
-        window.addFlags((if (open) 0 else WindowManager.LayoutParams.FLAG_SECURE) or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val sharp = BitmapDrawable(resources, code(Qr.draw(r.invitation(person))))
-        sharp.isFilterBitmap = false
-        val v = ImageView(this)
-        v.setImageDrawable(sharp)
-        v.contentDescription = getString(R.string.invite_title)
-        val side = min(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) - dp(56)
-        val square = LinearLayout.LayoutParams(side, side)
-        square.gravity = Gravity.CENTER_HORIZONTAL
-        square.setMargins(0, dp(24), 0, dp(24))
-
-        val page = page()
-        page.addView(backArrow())
-        val title = words(R.string.invite_title, 28, true)
-        if (person != 0) title.text = getString(R.string.back_title, r.called(person))
-        page.addView(title)
-        page.addView(v, square)
-        page.addView(words(if (person != 0) R.string.back_help else if (h.passing) R.string.passing_help else R.string.invite_help, 17, false))
-        page.addView(button(R.string.done, true) { home() }, wide(24))
-    }
-
-    /** One point for each square, with the white border that scanners need. */
-    private fun code(m: Array<BooleanArray>): Bitmap {
-        val n = Qr.N + 8
-        val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        b.eraseColor(Color.WHITE)
-        for (y in 0 until Qr.N) for (x in 0 until Qr.N) if (m[y][x]) b.setPixel(x + 4, y + 4, Color.BLACK)
-        return b
-    }
-
-    private fun leaveInvite() {
-        inviting = false
-        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     // ---------------------------------------------------------------- 4. the scanner
@@ -1327,7 +1051,7 @@ class MainActivity : Screen() {
         /** A public test relay, so the app works on first launch. Any MQTT server can replace it. */
         private val RELAY = Server.OURS.last()
         const val ONCE = -1 // ways to be reached that are not kept
-        private const val MEET = -2
+        const val MEET = -2
 
         /** Only our own notifications know this word, so no other app can give us orders. */
         fun pass(c: Context): String {

@@ -347,7 +347,7 @@ class PhotoPages(a: MainActivity) : Pages(a) {
             text.text = (if (h.missing(i)) "\u26a0  " else "") +
                 (if (here > 0) "$name  $here %" else if (photo) a.getString(R.string.photo_coming) else a.getString(R.string.film_tap, weight(i.size)))
             bubble.setOnClickListener {
-                if (h.missing(i)) a.missing()
+                if (h.missing(i)) a.chats.missing()
                 else if (!photo) h.wish(i)
             }
             return
