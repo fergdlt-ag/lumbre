@@ -68,6 +68,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.Date
 import java.util.TreeSet
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.function.Consumer
 import kotlin.math.abs
@@ -134,6 +135,7 @@ class MainActivity : Activity() {
     private var naming = false
     private var scan: ScanView? = null
     private var camera: CameraView? = null
+    private var film: File? = null // the video that is being taken or looked at. It goes with the screen
     private var player: MediaPlayer? = null
     private var animal = 0
     private var entries = 0
@@ -144,8 +146,8 @@ class MainActivity : Activity() {
         volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys are for the voices, also while nobody speaks
         prefs = Vault.prefs(this)
         animal = prefs.getInt("animal", 0)
-        if (b == null) film().delete()
-        else {
+        clean()
+        if (b != null) {
             waypoint.restore(b)
             b.getIntArray("chosen")?.let { chosen.addAll(it.asIterable()) }
         }
@@ -239,13 +241,16 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (plans.isOpen()) plans.close()
         else if (scan != null || naming || tribes.mapped() || plugins.isOpen()) begin()
-        else if (viewing) {
-            film().delete()
-            returnFromMedia()
-        } else if (inviting || chat != null) {
+        else if (viewing) returnFromMedia()
+        else if (inviting || chat != null) {
             chosen.clear() // at the fire we speak to everybody
             home()
         } else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        film?.delete()
+        super.onDestroy()
     }
 
     // ---------------------------------------------------------------- 1. welcome, and who are you
@@ -301,6 +306,8 @@ class MainActivity : Activity() {
         closeScan()
         camera?.close()
         camera = null
+        film?.delete()
+        film = null
         player?.let {
             it.release()
             Loud.end(applicationContext)
@@ -1604,7 +1611,6 @@ class MainActivity : Activity() {
         viewing = true
         val cam = CameraView(this)
         camera = cam
-        val film = film()
         val hint = words(R.string.camera_help, 16, false)
         hint.text = recipients() + "\n" + getString(R.string.camera_help)
         val shutter = RoundButton(this, RoundButton.CAMERA)
@@ -1612,13 +1618,21 @@ class MainActivity : Activity() {
         shutter.onChange = Consumer { cam.photo { reviewPhoto(it, to) } } // for screen readers
         val finish = {
             shutter.show(false, getString(R.string.camera))
-            if (cam.done()) reviewFilm(film, to)
+            val f = film
+            film = null
+            if (f != null) {
+                if (cam.done()) reviewFilm(f, to)
+                else f.delete()
+            }
         }
         cam.onFull = Runnable { finish() }
         val wait = Handler(Looper.getMainLooper())
         var filming = false
         val start = Runnable {
-            filming = cam.record(film)
+            val f = copy()
+            filming = cam.record(f)
+            if (filming) film = f
+            else f.delete()
             shutter.show(filming, getString(R.string.camera))
         }
         shutter.setOnTouchListener { _, e ->
@@ -1657,8 +1671,13 @@ class MainActivity : Activity() {
         return foot
     }
 
-    /** A video on its way in. The only file that is ever open, and only for a moment. */
-    private fun film() = File(cacheDir, "film.mp4")
+    /** A video on its way in. The only files that are ever open, each with a name of its own, and only for a moment. */
+    private fun copy() = File(cacheDir, "film-" + UUID.randomUUID() + ".mp4")
+
+    /** No video stays that nobody has sent. */
+    private fun clean() {
+        cacheDir.listFiles { _, name -> name.startsWith("film") }?.forEach { it.delete() }
+    }
 
     private fun gallery() = startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
         .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")), 1)
@@ -1695,14 +1714,17 @@ class MainActivity : Activity() {
             }
             return
         }
-        away {
-            val film = film()
+        val film = copy()
+        away({ film.delete() }) {
+            var whole = false
             try {
                 Pictures.clean(this, u, film)
+                whole = true
                 Runnable { reviewFilm(film, to) }
             } catch (e: IOException) {
-                film.delete()
                 Runnable { tell(if (e.message == "too big") R.string.too_big else R.string.bad_film) }
+            } finally {
+                if (!whole) film.delete()
             }
         }
     }
@@ -1715,25 +1737,33 @@ class MainActivity : Activity() {
     /** The one on the screen, also while the radio begins. */
     private fun tribe() = Radio.on?.here?.id ?: prefs.getInt("here", 0)
 
-    private fun reviewPhoto(b: Bitmap, to: Readers) = check(b, to, { c ->
+    private fun reviewPhoto(b: Bitmap, to: Readers) = check(b, to, null) { c ->
         away {
             val jpeg = Pictures.jpeg(b)
             share(c, to, Item.PHOTO, ByteArrayInputStream(jpeg), jpeg.size, b.width, b.height)
         }
-    }, {})
+    }
 
-    private fun reviewFilm(film: File, to: Readers) = away {
+    private fun reviewFilm(film: File, to: Readers) = away({ film.delete() }) {
         val d = Pictures.describe(film.path)
         if (d == null || film.length() > Item.MOST) {
             film.delete()
             Runnable { tell(if (d == null) R.string.bad_film else R.string.too_big) }
-        } else Runnable { check(d[2] as Bitmap, to, { c -> away { shareFilm(c, to, film, d[0] as Int, d[1] as Int) } }, { film.delete() }) }
+        } else Runnable { check(d[2] as Bitmap, to, film) { c -> shareFilm(c, to, film, d[0] as Int, d[1] as Int) } }
     }
 
-    private fun shareFilm(c: Camp?, to: Readers, film: File, wide: Int, high: Int): Runnable? = try {
-        BufferedInputStream(FileInputStream(film), 1 shl 16).use { share(c, to, Item.VIDEO, it, film.length().toInt(), wide, high) }
-    } finally {
-        film.delete() // the open copy was only passing through
+    /** The open copy loses its name at once: only we still read it, and with the last byte it is gone. */
+    private fun shareFilm(c: Camp?, to: Readers, film: File, wide: Int, high: Int) {
+        val size = film.length().toInt()
+        val from = try {
+            FileInputStream(film)
+        } catch (e: IOException) {
+            tell(R.string.bad_film)
+            return
+        } finally {
+            film.delete()
+        }
+        away { BufferedInputStream(from, 1 shl 16).use { share(c, to, Item.VIDEO, it, size, wide, high) } }
     }
 
     private fun share(c: Camp?, to: Readers, kind: Int, from: InputStream, size: Int, wide: Int, high: Int): Runnable? {
@@ -1743,12 +1773,13 @@ class MainActivity : Activity() {
     }
 
     /** What it looks like and whom it is for, before it goes. If another tribe has come to the screen, it goes nowhere. */
-    private fun check(b: Bitmap, to: Readers, send: (Camp?) -> Unit, drop: () -> Unit) {
+    private fun check(b: Bitmap, to: Readers, of: File?, send: (Camp?) -> Unit) {
         if (to.tribe != tribe()) {
-            drop()
+            of?.delete()
             return
         }
         leaveAll()
+        film = of
         chosen.clear()
         chosen.addAll(to.people)
         viewing = true
@@ -1758,14 +1789,12 @@ class MainActivity : Activity() {
         foot.addView(who)
         foot.addView(button(R.string.send, true) {
             val c = Radio.on?.camp(to.tribe)
+            film = null // it goes with the message now, not with the screen
             returnFromMedia()
             send(c)
             sent()
         }, wide(8))
-        foot.addView(button(R.string.discard, false) {
-            drop()
-            returnFromMedia()
-        }, wide(8))
+        foot.addView(button(R.string.discard, false) { returnFromMedia() }, wide(8))
         full(b, foot)
     }
 
@@ -2187,8 +2216,8 @@ class MainActivity : Activity() {
         fun run(): Runnable?
     }
 
-    /** Does something slow away from the screen, then shows the outcome if we are still here. */
-    fun away(job: Slow) {
+    /** Does something slow away from the screen, then shows the outcome if we are still here. If we are not, it is "lost". */
+    fun away(lost: () -> Unit = {}, job: Slow) {
         toast(R.string.up_wait)
         Thread({
             val then = try {
@@ -2198,7 +2227,7 @@ class MainActivity : Activity() {
             } catch (e: RuntimeException) {
                 failed(e)
             }
-            runOnUiThread { if (!isFinishing && !isDestroyed) then?.run() }
+            runOnUiThread { if (isFinishing || isDestroyed) lost() else then?.run() }
         }, "away").start()
     }
 
