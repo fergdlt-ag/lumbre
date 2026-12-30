@@ -814,6 +814,20 @@ public final class DeviceTest extends Instrumentation {
                 for (int r; n < saved.length && (r = in.read(saved, n, saved.length - n)) > 0; ) n += r;
                 check(n == jpeg.length && Arrays.equals(Arrays.copyOf(saved, n), jpeg), "the very same one");
             }
+            Item half = mine(sent.id).marker(); // as if the end of it were not here
+            half.kind = Item.PHOTO;
+            half.time = sent.time;
+            half.voice = mine(sent.id).voice;
+            half.key = mine(sent.id).key;
+            half.size = jpeg.length + 3 * Packet.BIG;
+            java.util.Set<Long> had = gallery(true);
+            boolean refused = false;
+            try {
+                Pictures.save(app, h, half);
+            } catch (Exception e) {
+                refused = true;
+            }
+            check(refused && gallery(true).equals(had), "half a picture leaves nothing in the gallery");
         });
         test("outing", () -> {
             android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
@@ -850,7 +864,7 @@ public final class DeviceTest extends Instrumentation {
             java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
             one.compress(Bitmap.CompressFormat.PNG, 90, pink);
             Tiles.web = url -> {
-                SystemClock.sleep(300);
+                SystemClock.sleep(url.contains("namedplace") && !url.contains("filter=") ? 2500 : 300); // what is around us comes after the first word of the satellites
                 if (url.contains("namedplace") && url.contains("filter=")) {
                     String filter = android.net.Uri.parse(url).getQueryParameter("filter");
                     if (filter.contains("pedro")) {
@@ -1030,6 +1044,36 @@ public final class DeviceTest extends Instrumentation {
             check(radio().hearth.outings.outing() == null, "nobody follows us any more");
             until("and nothing says so", () -> find(root(), seen, 1) == null);
             home();
+            Tiles.Web real = Tiles.web; // what is around one outing arrives when we are already on another
+            java.util.concurrent.CountDownLatch late = new java.util.concurrent.CountDownLatch(1);
+            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            nm.cancel(10);
+            try {
+                Tiles.web = url -> {
+                    if (!url.contains("namedplace")) return real.get(url);
+                    try {
+                        late.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        throw new java.io.IOException(e);
+                    }
+                    return ("{\"numberMatched\":1,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Lejana", 42.002, -4) : "") + "]}").getBytes("UTF-8");
+                };
+                int[] far = {42_000_000, -4_000_000};
+                Item one = radio().hearth.outings.go("one", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+                radio().nearby(far);
+                radio().hearth.outings.back(one, System.currentTimeMillis() + 3_600_000, true);
+                Item two = radio().hearth.outings.go("two", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+                check(two != null, "one is over, and the other begins");
+                late.countDown();
+                Thread.sleep(3000);
+                check(!notified(10).contains("Fuente Lejana"), "it does not know yet where it is");
+                radio().nearby(far);
+                until("now it does", () -> notified(10).contains("Fuente Lejana"));
+                radio().hearth.outings.back(two, System.currentTimeMillis() + 3_600_000, true);
+            } finally {
+                Tiles.web = real;
+                nm.cancel(10);
+            }
         });
         test("installer", () -> {
             home();
@@ -1481,6 +1525,18 @@ public final class DeviceTest extends Instrumentation {
             plan(radio().camps.get(0), Hearth.nobody(), "comida", 2);
             plan(radio().camps.get(1), Hearth.nobody(), "comida", 2);
             plan(radio().camps.get(1), Collections.singleton(leo.h.me), "cine", 1);
+            int before = forUs(); // counted over both tribes, and each of them knows us by another number
+            Camp home = radio().camps.get(0), football = radio().camps.get(1);
+            Task ours = football.hearth.tasks.add(Hearth.nobody());
+            football.hearth.tasks.write(ours, Task.TEXT, Tasks.text("hinchar el balon"));
+            football.hearth.tasks.write(ours, Task.WHO, Task.number(home.hearth.me));
+            Thread.sleep(2000);
+            check(forUs() == before, "our number of one tribe means nothing in the other");
+            football.hearth.tasks.write(ours, Task.WHO, Task.number(football.hearth.me));
+            until("one more for us", () -> forUs() == before + 1);
+            football.hearth.tasks.write(ours, Task.DONE, Task.flag(true));
+            until("and done", () -> forUs() == before);
+            football.hearth.tasks.write(ours, Task.DROP, Task.flag(true));
             clickStart(app.getString(R.string.plans));
             click(R.string.tasks);
             sees("regar las plantas");
@@ -2392,6 +2448,13 @@ public final class DeviceTest extends Instrumentation {
         c.hearth.tasks.write(t, Task.DAY, Task.number(d.getYear() * 10_000 + d.getMonthValue() * 100 + d.getDayOfMonth()));
     }
 
+    /** The number on the handle of the drawer. */
+    private int forUs() {
+        String plans = app.getString(R.string.plans);
+        for (int n = 1; n < 100; n++) if (view(screen.getWindow().getDecorView(), plans + ". " + app.getString(R.string.for_you, n)) != null) return n;
+        return viewOf(R.string.plans) == null ? -1 : 0;
+    }
+
     private void shut() throws Exception {
         back();
         until("the drawer is closed", () -> find(root(), app.getString(R.string.everything), 0) == null);
@@ -2471,11 +2534,23 @@ public final class DeviceTest extends Instrumentation {
     }
 
     private java.util.Set<Long> gallery() {
-        java.util.Set<Long> all = new java.util.HashSet<>();
-        try (android.database.Cursor c = app.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"_id"}, null, null, null)) {
-            while (c != null && c.moveToNext()) all.add(c.getLong(0));
+        return gallery(false);
+    }
+
+    /** The photos that there are, also those that wait to be whole if we ask for them. */
+    private java.util.Set<Long> gallery(boolean waiting) {
+        android.net.Uri all = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        android.os.Bundle how = null;
+        if (waiting && Build.VERSION.SDK_INT == 29) all = MediaStore.setIncludePending(all);
+        if (waiting && Build.VERSION.SDK_INT >= 30) {
+            how = new android.os.Bundle();
+            how.putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE);
         }
-        return all;
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        try (android.database.Cursor c = app.getContentResolver().query(all, new String[]{"_id"}, how, null)) {
+            while (c != null && c.moveToNext()) out.add(c.getLong(0));
+        }
+        return out;
     }
 
     private static void views(View v, String description, List<View> out) {

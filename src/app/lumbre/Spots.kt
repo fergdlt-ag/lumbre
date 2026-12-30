@@ -18,9 +18,10 @@ import org.json.JSONObject
 class Spots private constructor(private val disk: Disk) {
     private val hand = Executors.newSingleThreadExecutor() // one request at a time: they are guests there
     private val here = ConcurrentHashMap<Long, List<Spot>>()
-    private val asked = ConcurrentHashMap<Long, Long>()
+    private val asked = HashMap<Long, Long>()                    // when it was, under the lock of the next one
+    private val waiting = HashMap<Long, MutableSet<Runnable>>() // what is on its way, and whom to tell
 
-    /** What is known around these places. The rest is fetched, and then somebody is told. */
+    /** What is known around these places. The rest is fetched, and then somebody is told: once, if it is always the same "then". */
     fun around(places: List<IntArray>, metres: Double, then: Runnable?): MutableList<Spot> {
         val out = ArrayList<Spot>()
         for (cell in Spot.cells(places, metres, 9)) {
@@ -33,21 +34,35 @@ class Spots private constructor(private val disk: Disk) {
 
     private fun ask(cell: Long, then: Runnable?) {
         val now = SystemClock.elapsedRealtime()
-        val last = asked[cell]
-        if (last != null && now - last < 60_000) return
-        asked[cell] = now
+        synchronized(waiting) {
+            val others = waiting[cell]
+            if (others != null) { // it is on its way for somebody else
+                if (then != null) others.add(then)
+                return
+            }
+            val last = asked[cell]
+            if (last != null && now - last < 60_000 && !here.containsKey(cell)) return
+            asked[cell] = now
+            waiting[cell] = listOfNotNull(then).toMutableSet()
+        }
         hand.execute {
-            val name = "spot-" + disk.hide(java.lang.Long.toHexString(cell))
-            val raw = disk.load(name)
             try {
-                val all = if (raw != null) Spot.unpack(raw) else fetch(cell)
-                if (raw == null) disk.save(name, Spot.pack(all))
-                here[cell] = all
-                then?.run()
+                if (!here.containsKey(cell)) here[cell] = load(cell)
             } catch (e: Exception) {
                 Log.w("lumbre", "spots", e) // no coverage: in a minute, if it is still wanted
             }
+            val all = synchronized(waiting) { waiting.remove(cell) }
+            if (here.containsKey(cell)) all?.forEach { it.run() }
         }
+    }
+
+    /** From this phone, or from the web and then kept here. */
+    private fun load(cell: Long): List<Spot> {
+        val name = "spot-" + disk.hide(java.lang.Long.toHexString(cell))
+        disk.load(name)?.let { return Spot.unpack(it) }
+        val all = fetch(cell)
+        disk.save(name, Spot.pack(all))
+        return all
     }
 
     companion object {
