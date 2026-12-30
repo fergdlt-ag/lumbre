@@ -407,12 +407,12 @@ final class OutingPages {
         back.set(java.util.Calendar.MINUTE, 0);
         LinearLayout foot = new LinearLayout(a);
         Button hour = a.button(R.string.back_at, false, null);
-        hour.setText(a.getString(R.string.back_at, Radio.when(a, back.getTimeInMillis())));
+        hour.setText(a.getString(R.string.back_at, Radio.moment(a, back.getTimeInMillis())));
         hour.setOnClickListener(v -> new android.app.TimePickerDialog(a, (x, h, m) -> {
             java.util.Calendar today = java.util.Calendar.getInstance();
             back.set(today.get(java.util.Calendar.YEAR), today.get(java.util.Calendar.MONTH), today.get(java.util.Calendar.DAY_OF_MONTH), h, m);
             if (back.before(today)) back.add(java.util.Calendar.DAY_OF_MONTH, 1);
-            hour.setText(a.getString(R.string.back_at, Radio.when(a, back.getTimeInMillis())));
+            hour.setText(a.getString(R.string.back_at, Radio.moment(a, back.getTimeInMillis())));
         }, back.get(java.util.Calendar.HOUR_OF_DAY), back.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(a)).show());
         foot.addView(hour, new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1));
         LinearLayout.LayoutParams go = new LinearLayout.LayoutParams(0, MainActivity.WRAP, 1);
@@ -456,10 +456,10 @@ final class OutingPages {
 
     /** How it is going, in two lines. */
     String standing(Route r) {
-        String seen = r.seen() == 0 ? a.getString(R.string.not_seen) : a.getString(R.string.seen_at, Radio.when(a, r.seen()));
-        if (r.over) return a.getString(R.string.back_since, Radio.when(a, r.told));
+        String seen = r.seen() == 0 ? a.getString(R.string.not_seen) : a.getString(R.string.seen_at, Radio.moment(a, r.seen()));
+        if (r.over) return a.getString(R.string.back_since, Radio.moment(a, r.told));
         long now = System.currentTimeMillis();
-        return (r.late(now, 0) ? "\u26a0  " + a.getString(R.string.back_late, Radio.when(a, r.due)) : a.getString(R.string.back_at, Radio.when(a, r.due))) + "\n" + seen;
+        return (r.late(now, 0) ? "\u26a0  " + a.getString(R.string.back_late, Radio.moment(a, r.due)) : a.getString(R.string.back_at, Radio.moment(a, r.due))) + "\n" + seen;
     }
 
     /** Is there somebody at the other end? */
@@ -632,7 +632,7 @@ final class OutingPages {
         }
         if (r.hearth.outings.outing() != trip || r.out() != r.here) return;
         new AlertDialog.Builder(a).setTitle(R.string.buds)
-                .setMessage(a.getString(R.string.buds_help, r.watchers(), Radio.when(a, r.hearth.outings.walk(trip).due)))
+                .setMessage(a.getString(R.string.buds_help, r.watchers(), Radio.moment(a, r.hearth.outings.walk(trip).due)))
                 .setNegativeButton(R.string.later, null)
                 .setNeutralButton(R.string.buds_test, (d, w) -> testButton())
                 .setPositiveButton(R.string.buds_arm, (d, w) -> arm(r, trip)).show();
@@ -674,7 +674,7 @@ final class OutingPages {
             m.animal = o.animal;
             m.at = o.at;
             m.awake = System.currentTimeMillis() - o.seen < 30 * 60_000;
-            m.name = Radio.on.called(o.person) + (m.awake ? "" : " \u00b7 " + Radio.when(a, o.seen));
+            m.name = Radio.on.called(o.person) + (m.awake ? "" : " \u00b7 " + Radio.moment(a, o.seen));
             out.add(m);
         }
         return out;

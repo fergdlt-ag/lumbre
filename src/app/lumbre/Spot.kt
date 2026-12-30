@@ -7,6 +7,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Something worth knowing about on the mountain: a peak, a pass, a hut or water. */
 class Spot(@JvmField var kind: Int, @JvmField var name: String, @JvmField var lat: Int, @JvmField var lon: Int) { // in millionths of a degree
@@ -62,6 +63,10 @@ class Spot(@JvmField var kind: Int, @JvmField var name: String, @JvmField var la
             val x = (b[1] - a[1]) * cos(Math.toRadians((a[0] + b[0]) / 2e6))
             return (Math.toDegrees(atan2(x, y)) + 360) % 360
         }
+
+        /** Degrees as we keep them. What is no number at all is 0, as it may come from a gazetteer. */
+        @JvmStatic
+        fun millionths(degrees: Double) = if (degrees.isNaN()) 0 else (degrees * 1e6).roundToInt()
 
         /** The nearest first. Whoever asks may take some out: a list that Kotlin makes by itself does not allow that when there is only one. */
         @JvmStatic

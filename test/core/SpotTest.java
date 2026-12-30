@@ -35,6 +35,8 @@ final class SpotTest {
         check(near.size() == 2 && near.get(0).kind == Spot.PEAK, "what is close, the nearest first");
         List<Spot> one = Spot.near(all, all.get(1).at(), 1);
         check(one.size() == 1 && one.removeIf(s -> true) && one.isEmpty(), "whoever asks may take out what was said already, also the only one");
+        check(Spot.millionths(-3.9500004) == -3_950_000 && Spot.millionths(40.8500006) == 40_850_001 && Spot.millionths(Double.NaN) == 0
+                && !Route.real(Spot.millionths(1e300), 0), "a gazetteer may write nonsense, and nothing breaks");
         List<Spot> again = Spot.unpack(Spot.pack(all));
         check(again.size() == 3 && again.get(1).name.equals("Peñalara") && again.get(2).id().equals(all.get(2).id()) && Spot.unpack(new byte[0]).isEmpty(), "kept and read again");
 
