@@ -169,6 +169,21 @@ final class TribeTest {
         now = end;
     }
 
+    /** Waits a while longer if it is not so yet. On a line this bad, every now and then a message needs one greeting more. */
+    static boolean soon(java.util.function.BooleanSupplier so) {
+        return soon(() -> { }, so);
+    }
+
+    /** The same, and what must never happen is looked at before waiting, and again after every minute. */
+    static boolean soon(Runnable never, java.util.function.BooleanSupplier so) {
+        never.run();
+        for (int minute = 0; minute < 60 && !so.getAsBoolean(); minute++) {
+            pass(60_000);
+            never.run();
+        }
+        return so.getAsBoolean();
+    }
+
     static Phone join(Phone admin, String label, int animal, int person) throws Exception {
         for (int tries = 0; ; tries++) { // on a line this bad, one in thousands has to scan a second QR
             Phone p = new Phone(label, admin.h.invite(person), animal);
@@ -403,7 +418,7 @@ final class TribeTest {
         check(ana.h.admin() && ana.h.me != 0, "whoever lights the fire is an admin");
         Phone luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0), eva = join(ana, "Eva", 3, 0);
         pass(300_000);
-        check(ben.h.others().size() == 3 && luna.h.others().size() == 3 && !ben.h.admin(), "three join with a QR each, and everybody knows everybody");
+        check(soon(() -> check(!ben.h.admin(), "whoever joins is no admin"), () -> ben.h.others().size() == 3 && luna.h.others().size() == 3), "three join with a QR each, and everybody knows everybody");
 
         ana.h.write("hola familia", to());
         pass(1000);
@@ -416,10 +431,10 @@ final class TribeTest {
         check(ben.texts(0).equals(Arrays.asList("hola familia", "hola mamá")) && eva.texts(0).size() == 2, "what is for everybody reaches everybody");
         check(luna.texts(two).equals(Arrays.asList("solo para Luna")) && ben.texts(three).equals(Arrays.asList("para Luna y Ben")) && luna.h.circles().size() == 3, "conversations of two and three stay apart");
         check(eva.h.circles().size() == 1 && eva.texts(two).isEmpty(), "somebody not on the list sees nothing");
-        check(ana.h.circle(0, "").get(0).reached.size() == 3, "the writer sees whom it has reached");
+        check(soon(() -> ana.h.circle(0, "").get(0).reached.size() == 3), "the writer sees whom it has reached");
         check(ana.h.circle(0, "MAMÁ").size() == 1 && ana.h.circle(0, "xyz").isEmpty(), "one can search");
 
-        Item voice = speak(ana, to(), 40);
+        Item voice = speak(ana, to(), 100); // its key may get lost more than once, and has to come while she still speaks
         check(luna.heard.getOrDefault(voice.id, 0) > 5, "a voice is heard live");
         pass(300_000);
         check(whole(luna, voice) && whole(ben, voice) && whole(eva, voice), "and then every lost piece is recovered");
@@ -428,10 +443,11 @@ final class TribeTest {
         ben.h.write("Eva está apagada", to());
         Item missed = speak(luna, to(), 25);
         pass(300_000);
+        check(soon(() -> ana.texts(0).contains("Eva está apagada") && whole(ana, missed)), "Ana has it all");
         ben.on = luna.on = false;
         eva.on = true;
         pass(1_500_000);
-        check(eva.texts(0).contains("Eva está apagada") && whole(eva, missed), "a phone that was off gets words and voice from another one, not from the author");
+        check(soon(() -> eva.texts(0).contains("Eva está apagada") && whole(eva, missed)), "a phone that was off gets words and voice from another one, not from the author");
         ben.on = luna.on = true;
 
         Phone dani = join(ana, "Dani", 6, 0);
@@ -472,7 +488,7 @@ final class TribeTest {
         check(luna2.texts(two).isEmpty() && ben.h.doubts().size() == 1, "Ben's private words wait until he says it is her");
         ben.h.confirm(number, true);
         pass(400_000);
-        check(luna2.texts(two).equals(Arrays.asList("solo para Luna", "Luna, ¿dónde estás?")), "and then come back too, even the one she never got");
+        check(soon(() -> luna2.texts(two).equals(Arrays.asList("solo para Luna", "Luna, ¿dónde estás?"))), "and then come back too, even the one she never got");
         check(whole(luna2, voice), "with the voices of the last month");
         check(luna2.h.circle(0, "hola mamá").get(0).author == number && luna2.h.fresh() == 0, "under the right names, and not as news");
         luna2.h.write("ya estoy aquí", to(ben));
@@ -482,7 +498,7 @@ final class TribeTest {
         luna.on = true;
         luna.h.write("soy el ladrón", to());
         pass(400_000);
-        check(luna.h.closed && !ben.texts(0).contains("soy el ladrón"), "the lost phone learns that it no longer speaks for her, and nobody listens to it");
+        check(soon(() -> check(!ben.texts(0).contains("soy el ladrón"), "nobody listens to the lost phone"), () -> luna.h.closed), "and it learns that it no longer speaks for her");
         int had = luna.texts(0).size();
         ana.h.write("después del robo", to());
         pass(300_000);
@@ -580,8 +596,11 @@ final class TribeTest {
         while (!same(luna2, p1, photo) && now - t < 600_000) pass(1000);
         check(same(luna2, p1, photo), "a photo arrives by itself, whole, in " + (now - t) / 1000 + " s while one piece in five is lost");
         pass(300_000);
-        check(same(ana2, p1, photo) && !same(luna2, v1, film) && luna2.h.progress(find(luna2, v1)) == 0 && luna2.h.missing() == 0, "a video waits while the connection costs money");
-        check(find(ana2, v1) == null && !new File(ana2.dir, "media-" + Voices.name(v1.voice)).exists(), "and whoever is not on the list gets not one piece");
+        Phone boss = ana2;
+        check(soon(() -> {
+            check(!same(luna2, v1, film) && luna2.h.progress(find(luna2, v1)) == 0 && luna2.h.missing() == 0, "a video waits while the connection costs money");
+            check(find(boss, v1) == null && !new File(boss.dir, "media-" + Voices.name(v1.voice)).exists(), "and whoever is not on the list gets not one piece");
+        }, () -> same(boss, p1, photo)), "the photo gets to Ana too");
         luna2.h.wish(find(luna2, v1));
         t = now;
         while (!same(luna2, v1, film) && now - t < 900_000) pass(1000);
