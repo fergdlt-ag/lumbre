@@ -63,9 +63,9 @@ class Spot(@JvmField var kind: Int, @JvmField var name: String, @JvmField var la
             return (Math.toDegrees(atan2(x, y)) + 360) % 360
         }
 
-        /** The nearest first. */
+        /** The nearest first. Whoever asks may take some out: a list that Kotlin makes by itself does not allow that when there is only one. */
         @JvmStatic
-        fun near(all: List<Spot>, here: IntArray, within: Double): List<Spot> = all.filter { metres(here, it.at()) <= within }.sortedBy { metres(here, it.at()) }
+        fun near(all: List<Spot>, here: IntArray, within: Double): MutableList<Spot> = all.filterTo(ArrayList()) { metres(here, it.at()) <= within }.apply { sortBy { metres(here, it.at()) } }
 
         /** The same place comes twice when it has two names or two sources: one is enough. */
         @JvmStatic
