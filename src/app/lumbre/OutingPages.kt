@@ -611,7 +611,7 @@ class OutingPages(private val a: MainActivity) {
         /** In another app, with the last place that we know. */
         private fun elsewhere() {
             val w = r.hearth.outings.walk(i)
-            val p = (if (w.points.isEmpty()) w.goal else w.points.lastEntry().value) ?: return
+            val p = w.points.lastEntry()?.value ?: w.goal ?: return
             val at = String.format(Locale.ROOT, "%.6f,%.6f", p[0] / 1e6, p[1] / 1e6)
             try {
                 a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at")))
