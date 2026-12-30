@@ -8,7 +8,7 @@ import kotlin.math.max
 class Outings(h: Hearth) : Part(h) {
     private val routes = HashMap<Long, Route>()
     private val walked = HashSet<Item>()           // to be written down
-    private val pages = HashMap<String, Note>()    // the last envelope with each page: a newer one takes its place
+    private val pages = HashMap<String, Note?>()   // the last envelope with each page: a newer one takes its place
     private val guarding = HashMap<Long, Boolean>() // what we have told each walker
 
     private fun file(i: Item) = "route-" + java.lang.Long.toHexString(i.id)
