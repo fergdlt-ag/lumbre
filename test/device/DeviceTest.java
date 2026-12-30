@@ -814,6 +814,20 @@ public final class DeviceTest extends Instrumentation {
                 for (int r; n < saved.length && (r = in.read(saved, n, saved.length - n)) > 0; ) n += r;
                 check(n == jpeg.length && Arrays.equals(Arrays.copyOf(saved, n), jpeg), "the very same one");
             }
+            Item half = mine(sent.id).marker(); // as if the end of it were not here
+            half.kind = Item.PHOTO;
+            half.time = sent.time;
+            half.voice = mine(sent.id).voice;
+            half.key = mine(sent.id).key;
+            half.size = jpeg.length + 3 * Packet.BIG;
+            java.util.Set<Long> had = gallery();
+            boolean refused = false;
+            try {
+                Pictures.save(app, h, half);
+            } catch (Exception e) {
+                refused = true;
+            }
+            check(refused && gallery().equals(had), "half a picture leaves nothing in the gallery");
         });
         test("outing", () -> {
             android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
