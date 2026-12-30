@@ -25,6 +25,7 @@ class Planning(private val a: MainActivity, private val pages: OutingPages, priv
     private var ending = false          // the next tap on the map says where we end
     private var plan: Plan? = null      // from a GPX file
 
+    private var read = 0                // the GPX file that was chosen last. An older one comes too late
     private var asked = 0               // for places with a name. Only the last answer counts
     private var look: Runnable? = null  // the next question, when the person stops writing
     private var taken = false           // the words are chosen, not written: nothing to look for
@@ -75,6 +76,7 @@ class Planning(private val a: MainActivity, private val pages: OutingPages, priv
 
     /** Another screen takes our place: what is still on its way comes too late. */
     fun close() {
+        read++
         asked++
     }
 
@@ -117,10 +119,17 @@ class Planning(private val a: MainActivity, private val pages: OutingPages, priv
     }
 
     /** A GPX file: from Wikiloc, from a watch, from a friend. */
-    fun open(file: Uri) = Thread({
-        val read = OutingPages.quietly("gpx") { a.contentResolver.openInputStream(file)?.use { Plan.read(BufferedInputStream(it)) } }
-        a.runOnUiThread { if (read == null) a.tell(R.string.gpx_bad) else if (pages.plans(this)) take(read) }
-    }, "gpx").start()
+    fun open(file: Uri) {
+        val request = ++read
+        Thread({
+            val p = OutingPages.quietly("gpx") { a.contentResolver.openInputStream(file)?.use { Plan.read(BufferedInputStream(it)) } }
+            a.runOnUiThread {
+                if (request != read || a.isFinishing) return@runOnUiThread
+                if (p == null) a.tell(R.string.gpx_bad)
+                else take(p)
+            }
+        }, "gpx").start()
+    }
 
     private fun take(p: Plan) {
         plan = p

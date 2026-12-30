@@ -46,6 +46,10 @@ class OutingPages(a: MainActivity) : Pages(a) {
         open?.wake()
     }
 
+    override fun end() {
+        planning?.close()
+    }
+
     /** Something has changed: the open outing is drawn again. */
     override fun refresh() {
         bar.draw()
@@ -101,9 +105,6 @@ class OutingPages(a: MainActivity) : Pages(a) {
         planning = p
         a.show(p.root, p.root)
     }
-
-    /** Is this one still on the screen? */
-    fun plans(p: Planning) = planning === p
 
     // ---------------------------------------------------------------- over the conversation
 
