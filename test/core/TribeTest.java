@@ -171,7 +171,16 @@ final class TribeTest {
 
     /** Waits a while longer if it is not so yet. On a line this bad, every now and then a message needs one greeting more. */
     static boolean soon(java.util.function.BooleanSupplier so) {
-        for (int minute = 0; minute < 60 && !so.getAsBoolean(); minute++) pass(60_000);
+        return soon(() -> { }, so);
+    }
+
+    /** The same, and what must never happen is looked at before waiting, and again after every minute. */
+    static boolean soon(Runnable never, java.util.function.BooleanSupplier so) {
+        never.run();
+        for (int minute = 0; minute < 60 && !so.getAsBoolean(); minute++) {
+            pass(60_000);
+            never.run();
+        }
         return so.getAsBoolean();
     }
 
@@ -409,7 +418,7 @@ final class TribeTest {
         check(ana.h.admin() && ana.h.me != 0, "whoever lights the fire is an admin");
         Phone luna = join(ana, "Luna", 0, 0), ben = join(ana, "Ben", 5, 0), eva = join(ana, "Eva", 3, 0);
         pass(300_000);
-        check(soon(() -> ben.h.others().size() == 3 && luna.h.others().size() == 3) && !ben.h.admin(), "three join with a QR each, and everybody knows everybody");
+        check(soon(() -> check(!ben.h.admin(), "whoever joins is no admin"), () -> ben.h.others().size() == 3 && luna.h.others().size() == 3), "three join with a QR each, and everybody knows everybody");
 
         ana.h.write("hola familia", to());
         pass(1000);
@@ -489,8 +498,7 @@ final class TribeTest {
         luna.on = true;
         luna.h.write("soy el ladrón", to());
         pass(400_000);
-        check(soon(() -> luna.h.closed), "the lost phone learns that it no longer speaks for her");
-        check(!ben.texts(0).contains("soy el ladrón"), "and nobody listens to it");
+        check(soon(() -> check(!ben.texts(0).contains("soy el ladrón"), "nobody listens to the lost phone"), () -> luna.h.closed), "and it learns that it no longer speaks for her");
         int had = luna.texts(0).size();
         ana.h.write("después del robo", to());
         pass(300_000);
@@ -588,9 +596,11 @@ final class TribeTest {
         while (!same(luna2, p1, photo) && now - t < 600_000) pass(1000);
         check(same(luna2, p1, photo), "a photo arrives by itself, whole, in " + (now - t) / 1000 + " s while one piece in five is lost");
         pass(300_000);
-        Phone patient = ana2;
-        check(soon(() -> same(patient, p1, photo)) && !same(luna2, v1, film) && luna2.h.progress(find(luna2, v1)) == 0 && luna2.h.missing() == 0, "a video waits while the connection costs money");
-        check(find(ana2, v1) == null && !new File(ana2.dir, "media-" + Voices.name(v1.voice)).exists(), "and whoever is not on the list gets not one piece");
+        Phone boss = ana2;
+        check(soon(() -> {
+            check(!same(luna2, v1, film) && luna2.h.progress(find(luna2, v1)) == 0 && luna2.h.missing() == 0, "a video waits while the connection costs money");
+            check(find(boss, v1) == null && !new File(boss.dir, "media-" + Voices.name(v1.voice)).exists(), "and whoever is not on the list gets not one piece");
+        }, () -> same(boss, p1, photo)), "the photo gets to Ana too");
         luna2.h.wish(find(luna2, v1));
         t = now;
         while (!same(luna2, v1, film) && now - t < 900_000) pass(1000);
