@@ -38,6 +38,7 @@ import java.util.TreeSet
 class OutingPages(private val a: MainActivity) {
     private var probe: AlertDialog? = null
     private var open: Open? = null // the outing that fills the screen
+    private val arrived = Runnable { a.runOnUiThread { open?.draw() } } // more of what is around it
 
     /** Another screen takes our place. */
     fun leave() {
@@ -651,7 +652,7 @@ class OutingPages(private val a: MainActivity) {
             }
             view.mates = mates(r.hearth, i.author)
             val places = listOfNotNull(w.end, w.goal, guide?.here) + w.points.values + (w.plan?.points ?: emptyArray())
-            view.spots = Spots.of(a).around(places, 1500.0) { a.runOnUiThread { open?.draw() } }
+            view.spots = Spots.of(a).around(places, 1500.0, arrived)
             stand()
             val plan = w.plan?.takeIf { !large && it.steep() }
             see(left, plan != null)
