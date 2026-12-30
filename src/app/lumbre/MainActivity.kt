@@ -2,7 +2,6 @@ package app.lumbre
 
 import android.Manifest
 import android.app.AlertDialog
-import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -21,13 +20,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.Editable
 import android.text.InputType
-import android.text.Spanned
-import android.text.TextPaint
-import android.text.format.DateFormat
 import android.text.format.DateUtils
-import android.text.style.BackgroundColorSpan
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -40,17 +34,14 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.util.Date
 import java.util.TreeSet
 import java.util.function.Consumer
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.min
 
 /** The screens: welcome, who are you, the fire, the invitation, the scanner, the messages. */
@@ -60,10 +51,11 @@ class MainActivity : Screen() {
     val take = TakePages(this)
     val tribes = TribePages(this)
     val plugins = PluginPages(this)
-    private val plans = PlanPages(this)
-    private val photos = PhotoPages(this)
-    private val volume = Volume(this)
-    private val pages = listOf(plans, outings, photos, tribes, plugins, take, volume) // Back goes to the first that wants it
+    val plans = PlanPages(this)
+    val photos = PhotoPages(this)
+    private val chats = ChatPages(this)
+    val volume = Volume(this)
+    private val pages = listOf(plans, outings, photos, chats, tribes, plugins, take, volume) // Back goes to the first that wants it
 
     // On the fire, while it is there
     private var fire: FireView? = null
@@ -73,28 +65,10 @@ class MainActivity : Screen() {
     private lateinit var badge: RoundButton.Badge
     private lateinit var inbox: View
 
-    // Under the ear and the microphone, and above the conversation
+    // Under it
     private var speaker: RoundButton? = null
-    private var mic: RoundButton? = null
     private var hears: TextView? = null
-    private var says: TextView? = null
-    private var note: TextView? = null
-
-    // In a conversation, while it is there
-    private var chat: LinearLayout? = null
-    private lateinit var chatScroll: ScrollView
-    private lateinit var find: EditText
-    private var backdrop: FireView? = null
-    private var faces: LinearLayout? = null
-    private var around = ""                   // the faces that are drawn
-    private var along = 0                     // how far that row was moved
-    private var write: EditText? = null
-    private var swap = {}                     // microphone or "send", whichever makes sense now
-    private var camp = 0                      // the tribe of the open conversation
-    private val drafts = HashMap<String, String>() // begun and not sent, one for each conversation
-    private var drawn = ""
-    private var search = ""
-    private var shown = 0
+    private var talk: Talk? = null
 
     // What to open as soon as the radio is there
     private var pendingChat: Long? = null
@@ -104,8 +78,6 @@ class MainActivity : Screen() {
     private var restoreChat = false
 
     val chosen: MutableSet<Int> = TreeSet()   // who hears us; nobody named means everybody
-    var circle = 0L                           // the open conversation
-        private set
     private val asked = TreeSet<Int>()
     var returnChat = false
     private var inviting = false
@@ -145,7 +117,7 @@ class MainActivity : Screen() {
         super.onSaveInstanceState(b)
         for (p in pages) p.save(b)
         b.putIntArray("chosen", chosen.toIntArray())
-        b.putBoolean("chat", chat != null || pages.any { it.viewing } && returnChat || restoreChat)
+        b.putBoolean("chat", inChat() || pages.any { it.viewing } && returnChat || restoreChat)
         pendingChat?.let { b.putLong("pending", it) }
     }
 
@@ -211,8 +183,8 @@ class MainActivity : Screen() {
     override fun onBackPressed() {
         if (pages.any { it.back() }) return
         if (scan != null || naming) begin()
-        else if (inviting || chat != null) {
-            chosen.clear() // at the fire we speak to everybody
+        else if (inviting) {
+            chosen.clear()
             home()
         } else super.onBackPressed()
     }
@@ -259,27 +231,17 @@ class MainActivity : Screen() {
 
     /** Another screen comes: this one lets go of everything it has. */
     fun leaveAll() {
-        backdrop = null
-        write?.let { drafts[place()] = it.text.toString() }
-        write = null
-        swap = {}
         hears = null
-        says = null
-        note = null
-        faces = null
-        Radio.reading = ""
         for (p in pages) {
             p.leave()
             p.viewing = false
         }
         ended = null
-        around = ""
         closeScan()
         leaveInvite()
         fire = null
-        chat = null
         speaker = null
-        mic = null
+        talk = null
         naming = false
     }
 
@@ -341,7 +303,7 @@ class MainActivity : Screen() {
         val names = resources.getStringArray(R.array.animals)
         val cells = List(Animal.COUNT) { ImageView(this) }
         for ((i, v) in cells.withIndex()) {
-            v.setImageBitmap(portrait(i))
+            v.setImageBitmap(Animal.portrait(dp(68), i))
             v.contentDescription = names[i]
             v.setOnClickListener {
                 animal = i
@@ -480,12 +442,6 @@ class MainActivity : Screen() {
         refresh()
     }
 
-    private fun microphone(): RoundButton {
-        val m = RoundButton(this, RoundButton.TALK)
-        m.onChange = Consumer { hold(it) }
-        return m
-    }
-
     /** The bottom of the campfire: an ear to listen, a big button to talk, and the messages. */
     private fun controls(): LinearLayout {
         val ear = RoundButton(this, RoundButton.EARS)
@@ -495,7 +451,6 @@ class MainActivity : Screen() {
             else if (yes) r.listen(r.here)
             else r.listen(false)
         }
-        val talk = microphone()
         val letters = RoundButton(this, RoundButton.CHAT)
         letters.show(false, getString(R.string.messages))
         letters.onChange = Consumer { messages(chosen) }
@@ -505,16 +460,16 @@ class MainActivity : Screen() {
         corner.addView(badge, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.RIGHT))
         val underEar = small(R.string.resting)
         val underTalk = small(R.string.hold)
+        val talk = Talk(this, underTalk)
         inbox = under(corner, 84, small(R.string.messages))
         val bar = LinearLayout(this)
         bar.gravity = Gravity.BOTTOM
         bar.addView(under(ear, 84, underEar), LinearLayout.LayoutParams(0, WRAP, 1f))
-        bar.addView(under(talk, 136, underTalk), LinearLayout.LayoutParams(0, WRAP, 1.5f))
+        bar.addView(under(talk.button, 136, underTalk), LinearLayout.LayoutParams(0, WRAP, 1.5f))
         bar.addView(inbox, LinearLayout.LayoutParams(0, WRAP, 1f))
         speaker = ear
         hears = underEar
-        mic = talk
-        says = underTalk
+        this.talk = talk
         return bar
     }
 
@@ -534,18 +489,6 @@ class MainActivity : Screen() {
     fun names(people: Iterable<Int>): String {
         val r = Radio.on ?: return ""
         return people.filter { it != r.hearth.me }.joinToString(", ") { r.called(it) }
-    }
-
-    private fun partners(h: Hearth, i: Item): Set<Int> = if (i.family) emptySet() else i.list.filterTo(TreeSet()) { it != h.me }
-
-    private fun open(h: Hearth, circle: Long) {
-        if (circle == 0L) {
-            messages(emptySet())
-            return
-        }
-        val i = h.circles().firstOrNull { it.circle() == circle }
-        val who = if (i != null) partners(h, i) else h.tasks.people(circle)
-        if (i != null || who.isNotEmpty()) messages(who)
     }
 
     /** Forgets everything on this phone, and begins again. */
@@ -568,7 +511,7 @@ class MainActivity : Screen() {
         if (r != null) {
             val h = r.hearth
             if ((pendingChat != null || restoreChat) && opened(h)) return
-            if (inviting || fire != null || chat != null) knock(r, h)
+            if (inviting || fire != null || inChat()) knock(r, h)
             if (fire != null) door(h)
             met(r, h)
             if (inviting && r.entries > entries) {
@@ -577,16 +520,9 @@ class MainActivity : Screen() {
                 return
             }
         }
-        drawControls(r)
-        if (chat != null) {
-            if (r == null || r.hearth.me == 0 || r.hearth.others().isEmpty() || chosen.any { r.hearth.tribe.get(it)?.gone != false }) {
-                home()
-                return
-            }
-            drawTalk(r, r.hearth)
-        }
-        if (r != null && Radio.screen && (chat != null || fire != null) && !r.recording && r.offer(false)) offer()
+        if (r != null && Radio.screen && (inChat() || fire != null) && !r.recording && r.offer(false)) offer()
         fire?.let { drawFire(it, r) }
+        if (r != null && r.hearth.me != 0) questions(r, r.hearth)
     }
 
     /** Should there be another screen? True if there is one now. */
@@ -620,63 +556,17 @@ class MainActivity : Screen() {
         restoreChat = false
         if (h.me == 0 || h.others().isEmpty()) return false
         if (target == null) messages(chosen)
-        else open(h, target)
-        if (pendingPlans && chat != null) plans.open()
+        else chats.open(h, target)
+        if (pendingPlans && inChat()) plans.open()
         pendingPlans = false
-        return chat != null
-    }
-
-    private fun audible(r: Radio?) = r != null && r.listening && r.here.audible()
-
-    /** The ear and the microphone. */
-    private fun drawControls(r: Radio?) {
-        val ears = audible(r)
-        speaker?.show(ears, getString(if (ears) R.string.rest else R.string.listen))
-        hears?.text = if (TribePages.many()) tribes.hears() else getString(if (ears) R.string.listening else R.string.resting)
-        val mic = mic ?: return
-        val talk = r != null && r.recording
-        val to = if (chosen.isNotEmpty()) getString(R.string.hold_to, names(chosen))
-            else if (r != null && TribePages.many()) getString(R.string.hold_tribe, r.here.name()) else getString(R.string.hold)
-        mic.show(talk, if (talk) getString(R.string.talking) else to)
-        swap()
-        val voice = r?.speaking
-        val now = if (voice == null || r.ours(voice)) null else voice.item
-        says?.text = if (talk) getString(R.string.release)
-            else if (chat != null && now != null) getString(if (now.family) R.string.speaks else R.string.speaks_private, r!!.called(voice!!)) else to
-    }
-
-    /** The open conversation, and the line above it that says what is not as usual. */
-    private fun drawTalk(r: Radio, h: Hearth) {
-        backdrop?.let {
-            it.listening = audible(r)
-            it.invalidate()
-        }
-        drawChat()
-        drawFaces(r, h)
-        val alone = if (chosen.size == 1) h.tribe.get(chosen.first()) else null
-        val apart = alone?.takeIf { h.unproven(it.id) || h.misses(it.id) } // something waits until we meet
-        val cut = !r.linked && !r.near()
-        val lines = ArrayList<String>()
-        if (chosen.isNotEmpty()) {
-            val held = unproven(h, chosen)
-            lines.add(if (held.isNotEmpty()) getString(R.string.held_note, names(held)) else getString(if (apart != null) R.string.back_note else R.string.only_you, names(chosen)))
-        }
-        if (apart != null) lines.add(getString(R.string.together_now))
-        if (cut) lines.add(if (r.blueCount() > 0) getString(R.string.blue_only, r.blueCount())
-            else getString(if (r.blocked()) R.string.blue_enable else if (r.blueOn()) R.string.blue_looking else R.string.unlinked))
-        note?.let {
-            it.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-            it.text = lines.joinToString("\n")
-            it.setOnClickListener(if (apart != null) View.OnClickListener { meet(r, h, apart) }
-                else if (cut && r.blocked()) View.OnClickListener { reach(if (r.mode() == Reach.ASK) ONCE else r.mode()) } else null)
-        }
-        if (h.doubts().isEmpty()) {
-            asked.clear() // a later phone change needs its own question
-            if (!guards(r, h)) updates.ask(h)
-        } else ask(r, h)
+        return inChat()
     }
 
     private fun drawFire(fire: FireView, r: Radio?) {
+        val ears = r?.sounding() == true
+        speaker?.show(ears, getString(if (ears) R.string.rest else R.string.listen))
+        hears?.text = if (TribePages.many()) tribes.hears() else getString(if (ears) R.string.listening else R.string.resting)
+        talk?.draw(r)
         val h = r?.hearth
         val company = h != null && h.me != 0 && h.others().isNotEmpty()
         fire.seats.clear()
@@ -691,13 +581,12 @@ class MainActivity : Screen() {
             atTheDoor(r, r.hearth)
         } else atTheFire(fire, r, r.hearth)
         fire.talking = r != null && r.recording
-        fire.listening = audible(r)
+        fire.listening = r?.sounding() == true
         more.show(updates.ready(), getString(R.string.more))
         val lost = h?.missing() ?: 0
         warning.visibility = if (lost > 0) View.VISIBLE else View.GONE
         warning.text = "\u26a0  " + getString(R.string.missing, lost)
         fire.show(title, detail)
-        if (r != null && r.hearth.me != 0) ask(r, r.hearth)
     }
 
     /** What is said over the fire, large and small, while nobody has let us in. */
@@ -712,7 +601,7 @@ class MainActivity : Screen() {
     /** Everybody in their place, and what is said over the fire, large and small. */
     private fun atTheFire(fire: FireView, r: Radio, h: Hearth): Pair<String, String> {
         val ours = (if (r.blueCount() > 0) Roads.BLUE else 0) or (if (r.near()) Roads.WIFI else 0) or (if (r.linked) Roads.NET else 0)
-        sign(seat(fire, h.me, h.name, h.animal, true), IntArray(2), audible(r), ours, null)
+        sign(seat(fire, h.me, h.name, h.animal, true), IntArray(2), r.sounding(), ours, null)
         val others = h.others()
         chosen.retainAll(others.mapTo(TreeSet()) { it.id })
         val now = r.speaking ?: r.air()
@@ -738,7 +627,7 @@ class MainActivity : Screen() {
             else if (alone) getString(R.string.alone)
             else if (TribePages.many()) r.here.name()
             else getString(R.string.hello)
-        val held = unproven(h, chosen)
+        val held = h.unproven(chosen)
         val still = !r.recording && !missed // nothing that is more urgent
         val close = r.blueCount()
         val one = if (chosen.size == 1) h.tribe.get(chosen.first()) else null
@@ -846,7 +735,7 @@ class MainActivity : Screen() {
     private var met = 0                      // with this person
 
     /** Face to face with somebody: with that, a phone in their place can be told to be theirs, and what we two share goes back. */
-    private fun meet(r: Radio, h: Hearth, p: Tribe.Person) {
+    fun meet(r: Radio, h: Hearth, p: Tribe.Person) {
         met = p.id
         meeting = stay(AlertDialog.Builder(this).setTitle(R.string.together)
             .setMessage(getString(if (h.unproven(p.id)) R.string.together_them else R.string.together_us, p.name))
@@ -872,9 +761,6 @@ class MainActivity : Screen() {
             .setNeutralButton(R.string.it_is_not) { _, _ -> h.confirm(p.id, false) }.show()
     }
 
-    /** Of these people, those we have not said to be themselves. Nothing private goes to them. */
-    private fun unproven(h: Hearth, people: Iterable<Int>): Set<Int> = people.filterTo(TreeSet()) { h.unproven(it) }
-
     private var warnless = 0L // the outing about which we have said that this phone cannot warn
 
     /** Notifications are off, and somebody is out there. True if this has the screen now. */
@@ -896,7 +782,16 @@ class MainActivity : Screen() {
 
     private fun noticeSettings() = startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 
-    /** The few questions that need a person. One at a time, and never twice in a row. */
+    /** The few questions that need a person. In a conversation, only those that cannot wait. */
+    private fun questions(r: Radio, h: Hearth) {
+        if (fire != null || inChat() && h.doubts().isNotEmpty()) ask(r, h)
+        else if (inChat()) {
+            asked.clear() // a later phone change needs its own question
+            if (!guards(r, h)) updates.ask(h)
+        }
+    }
+
+    /** One at a time, and never twice in a row. */
     private fun ask(r: Radio, h: Hearth) {
         val talked = h.talked() // first the family hears each other, and then there is time for the rest
         if (talked && !prefs.getBoolean("told", false)) {
@@ -999,11 +894,11 @@ class MainActivity : Screen() {
     override fun dispatchKeyEvent(e: KeyEvent) = volume.turn(e.keyCode, e) || super.dispatchKeyEvent(e)
 
     /** Are we where voices sound, so that the volume keys are for them? */
-    fun sounds() = fire != null || chat != null || playing()
+    fun sounds() = fire != null || inChat() || playing()
 
     fun playing() = photos.playing()
 
-    fun inChat() = chat != null
+    fun inChat() = chats.isOpen()
 
     // ---------------------------------------------------------------- the menu of the fire
 
@@ -1143,7 +1038,7 @@ class MainActivity : Screen() {
     private var wish = Reach.ASK // what was being chosen when Android asked for permission
 
     /** What to do without coverage: planes, mountains and blackouts. */
-    private fun reach(how: Int) {
+    fun reach(how: Int) {
         val blue = how != Reach.ASK && how != Reach.NEVER
         if (blue && Build.VERSION.SDK_INT < 29) {
             toast(R.string.blue_old)
@@ -1224,186 +1119,11 @@ class MainActivity : Screen() {
         arrow.setOnClickListener { dialog.cancel() }
     }
 
-    // ---------------------------------------------------------------- 5. the messages
+    fun messages(with: Set<Int>) = chats.messages(with)
 
-    fun messages(with: Set<Int>) {
-        val r = Radio.on ?: return
-        val people = TreeSet(with)
-        leaveAll()
-        camp = r.here.id
-        chosen.clear()
-        chosen.addAll(people)
-        circle = r.hearth.circle(people)
-        search = ""
-        shown = 60
-        drawn = ""
-        val family = people.isEmpty()
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor((if (family) 0xB310202C else 0xCC341C3E).toInt()) // another light, so that nobody mistakes one for the other
-        root.setPadding(dp(8), dp(8), dp(8), dp(4))
-        find = field(getString(R.string.search), "")
-        find.visibility = View.GONE
-        find.addTextChangedListener(watch {
-            search = it
-            drawChat()
-        })
-        val top = LinearLayout(this)
-        val start = LinearLayout.LayoutParams(dp(48), dp(48))
-        start.setMargins(0, dp(9), dp(4), 0)
-        top.addView(backArrow(), start)
-        val faces = LinearLayout(this)
-        this.faces = faces
-        val row = HorizontalScrollView(this)
-        row.isHorizontalScrollBarEnabled = false
-        row.addView(faces)
-        row.setOnScrollChangeListener { _, x, _, _, _ -> along = x }
-        top.addView(row, LinearLayout.LayoutParams(0, WRAP, 1f))
-        root.addView(top)
-        root.addView(outings.strip(), wide(4))
-        val note = words(R.string.unlinked, 15, false)
-        this.note = note
-        note.setPadding(dp(8), dp(4), dp(8), 0)
-        root.addView(note)
-        root.addView(find, wide(8))
+    fun messages(c: Camp, person: Int) = chats.messages(c, person)
 
-        val chat = LinearLayout(this)
-        this.chat = chat
-        chat.orientation = LinearLayout.VERTICAL
-        chat.gravity = Gravity.BOTTOM
-        chatScroll = ScrollView(this)
-        chatScroll.isFillViewport = true
-        chatScroll.addView(chat, FrameLayout.LayoutParams(FILL, WRAP))
-        root.addView(chatScroll, LinearLayout.LayoutParams(FILL, 0, 1f))
-
-        val bar = writing(people)
-        root.addView(bar)
-        val says = small(R.string.hold)
-        this.says = says
-        says.gravity = Gravity.END
-        says.setPadding(dp(8), 0, dp(8), dp(4))
-        root.addView(says)
-        val layers = FrameLayout(this)
-        val behind = FireView(this)
-        backdrop = behind
-        behind.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        layers.addView(behind, FrameLayout.LayoutParams(FILL, FILL))
-        layers.addView(root, FrameLayout.LayoutParams(FILL, FILL))
-        plans.handle(layers, circle, people)
-        bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            behind.foot = min(layers.height / 2, dp(196))
-            behind.invalidate()
-        }
-        show(layers, root)
-        refresh()
-    }
-
-    /** Where one writes, with the plus on one side, and on the other the microphone until there is something to send. */
-    private fun writing(people: Set<Int>): View {
-        val family = people.isEmpty()
-        val line = field(if (family) getString(R.string.write) else getString(R.string.write_to, names(people)), "")
-        line.isSingleLine = false
-        line.maxLines = 4
-        line.setTextColor(FireView.CREAM)
-        line.setHintTextColor(0xFFDCCFBE.toInt())
-        line.background = round((if (family) 0xFF1B3341 else 0xFF2A1933).toInt(), 26)
-        line.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        write = line
-        val plus = RoundButton(this, RoundButton.PLUS)
-        plus.show(false, getString(R.string.plus))
-        plus.onChange = Consumer { plus() }
-        val send = RoundButton(this, RoundButton.SEND)
-        send.show(false, getString(R.string.send))
-        send.onChange = Consumer { if (post(line.text.toString())) line.setText("") }
-        val voice = microphone()
-        mic = voice
-        val big = FrameLayout(this)
-        big.addView(voice, FrameLayout.LayoutParams(FILL, FILL))
-        big.addView(send, FrameLayout.LayoutParams(FILL, FILL))
-        swap = {
-            val empty = voice.on || line.text.toString().trim { it <= ' ' }.isEmpty() // never from under a finger
-            voice.visibility = if (empty) View.VISIBLE else View.INVISIBLE
-            send.visibility = if (empty) View.INVISIBLE else View.VISIBLE
-        }
-        line.addTextChangedListener(watch {
-            val asks = Shop.asks(it)
-            light(line.text, asks)
-            send.show(false, getString(if (asks > 0) R.string.to_list else R.string.send))
-            swap()
-        })
-        line.setText(drafts[place()] ?: "")
-        swap()
-        val bar = LinearLayout(this)
-        bar.gravity = Gravity.CENTER_VERTICAL
-        // Leave room to read the draft on a narrow phone, also with larger type.
-        val compact = resources.configuration.screenWidthDp < 380 || resources.configuration.fontScale > 1.15f
-        val add = dp(if (compact) 48 else 60)
-        val talk = dp(if (compact) 72 else 100)
-        bar.addView(plus, LinearLayout.LayoutParams(add, add))
-        bar.addView(line, LinearLayout.LayoutParams(0, WRAP, 1f))
-        bar.addView(big, LinearLayout.LayoutParams(talk, talk))
-        return bar
-    }
-
-    /** A private conversation in another tribe. */
-    fun messages(c: Camp, person: Int) {
-        val r = Radio.on ?: return
-        r.go(c)
-        if (r.here === c) messages(setOf(person))
-    }
-
-    private fun place() = "$camp $circle"
-
-    private fun personalMap() = outings.personal(chat != null)
-
-    /** Everything that is not words or voice. */
-    private fun plus() {
-        val menu = Menu(this)
-        menu.add("📷", R.string.camera) { photos.camera() }
-        menu.add("⛰\uFE0F", R.string.outing) { outings.outing() }
-        menu.add("🗺", R.string.personal_map) { personalMap() }
-        for ((sign, text) in listOf("👍" to R.string.im_ok, "📍" to R.string.where, "🆘" to R.string.help)) menu.add(sign, text) { post(getString(text)) }
-        menu.add("🔍", R.string.search) {
-            val open = find.visibility == View.VISIBLE
-            find.setText("")
-            find.visibility = if (open) View.GONE else View.VISIBLE
-            if (!open) find.requestFocus()
-        }
-        menu.show()
-    }
-
-    /** The conversations: everybody, each person, and the groups that somebody has begun. Always in the same order. */
-    private fun drawFaces(r: Radio, h: Hearth) {
-        val faces = faces ?: return
-        val others = h.others().map { it.id }
-        val groups = h.circles().filter { !it.family }.map { partners(h, it) }.filter { it.size > 1 && others.containsAll(it) }.toMutableList()
-        if (chosen.size > 1 && chosen !in groups) groups.add(TreeSet(chosen))
-        val all = LinkedHashMap<Set<Int>, String>()
-        all[emptySet()] = if (TribePages.many()) r.here.name() else getString(R.string.everybody)
-        for (id in others) all[setOf(id)] = r.called(id)
-        for (g in groups.sortedBy { it.toString() }) all[g] = names(g)
-        val animals = all.keys.map { who -> who.map { h.tribe.get(it)?.animal ?: 0 }.toIntArray() }
-        val now = all.toString() + animals.joinToString { it.contentToString() }
-        if (around != now) {
-            around = now
-            faces.removeAllViews()
-            for ((i, one) in all.entries.withIndex()) {
-                val who = one.key
-                val here = who == chosen
-                val f = Face(this, one.value, animals[i], here) { if (!here) messages(who) }
-                f.tag = h.circle(who)
-                faces.addView(f)
-                if (here) faces.post { // where it was, unless the open one would be out of sight
-                    val row = f.parent?.parent as? View
-                    row?.scrollTo(max(f.right - row.width, min(along, f.left)), 0)
-                }
-            }
-        }
-        for (i in 0 until faces.childCount) {
-            val f = faces.getChildAt(i) as Face
-            f.show(h.fresh(f.tag as Long))
-        }
-    }
+    fun personalMap() = outings.personal(inChat())
 
     fun recipients(): String = getString(R.string.only_for, if (chosen.isEmpty()) getString(R.string.everybody) else names(chosen))
 
@@ -1418,137 +1138,9 @@ class MainActivity : Screen() {
         }
     }
 
-    // ---------------------------------------------------------------- what stands in a conversation
-
-    private fun post(text: String): Boolean {
-        val h = Radio.on?.hearth ?: return false
-        val to = TreeSet(chosen)
-        var says = text
-        if (Shop.asks(text) > 0) {
-            val list = Shop.asked(text)
-            if (Shop.read(list).isEmpty()) { // only the word: let us see the list
-                plans.shopping()
-                return true
-            }
-            h.tasks.need(to, list)
-            says = Shop.CART + list
-        }
-        val ok = h.write(says, to)
-        if (ok) sent()
-        return ok
-    }
-
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
-        if (focused) drawChat()
-    }
-
-    private fun drawChat() {
-        val r = Radio.on ?: return
-        val chat = chat ?: return
-        val h = r.hearth
-        if (Radio.screen && hasWindowFocus() && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            h.read(circle)
-            Radio.reading = Radio.place(r.here, circle)
-            getSystemService(NotificationManager::class.java).cancel(Radio.reading, 2)
-        }
-        outings.drawStrip(h)
-        val all = h.circle(circle, search).filter { it.kind != Item.VOICE || it.length == 0 || it.length >= 5 } // without the button touched by mistake
-        val some = all.takeLast(shown)
-        val now = "${all.size} $shown $search " + some.joinToString(" ") { state(h, it) }
-        if (drawn == now) return // nothing new to draw
-        drawn = now
-        chat.removeAllViews()
-        if (all.isEmpty()) chat.addView(words(if (search.isNotEmpty()) R.string.not_found else if (circle == 0L) R.string.no_notes else R.string.no_private, 17, false), wide(40))
-        if (some.size < all.size) chat.addView(quiet(R.string.earlier) {
-            shown += 200
-            drawChat()
-        }, wide(8))
-        val clock = DateFormat.getTimeFormat(this)
-        var before = ""
-        for (i in some) {
-            val day = if (DateUtils.isToday(i.time)) getString(R.string.today) else DateUtils.formatDateTime(this, i.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY)
-            if (day != before) {
-                val line = words(R.string.today, 14, false)
-                line.text = day
-                chat.addView(line, wide(12))
-            }
-            before = day
-            chat.addView(bubble(r, i, clock.format(Date(i.time))), wide(8))
-        }
-        if (shown == 60) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-    }
-
-    /** Everything that changes how a message looks. */
-    private fun state(h: Hearth, i: Item): String {
-        val s = "${i.id} ${i.kind} ${i.reached.size} ${i.length} ${i.unsure} ${i.guest} ${mineHeld(h, i)} ${h.missing(i)} ${if (i.media()) h.progress(i) else 0}"
-        if (i.kind != Item.OUTING) return s
-        val w = h.outings.walk(i)
-        return "$s ${outings.standing(w)} ${w.guards} ${w.points.size} ${w.plan != null}"
-    }
-
-    private fun mineHeld(h: Hearth, i: Item) = i.author == h.me && !i.family && unproven(h, i.list.asIterable()).isNotEmpty()
-
-    /** Who has it, of those whom it is for. */
-    private fun reached(h: Hearth, i: Item): String {
-        val has = i.reached.filter { it != h.me }
-        return if (i.family && has.size >= i.list.size - 1) getString(R.string.reached_all)
-            else if (has.isNotEmpty()) getString(R.string.reached, names(has))
-            else if (mineHeld(h, i)) getString(R.string.held)
-            else getString(R.string.waiting, names(i.list.asIterable()))
-    }
-
-    private fun voice(r: Radio, i: Item) = if (i.time < r.now() - Voices.KEEP) getString(R.string.voice_gone)
-        else if (r.hearth.missing(i)) "\u26a0  " + getString(R.string.voice_missing)
-        else if (i.length == 0) getString(R.string.voice_coming)
-        else "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60)
-
-    private fun bubble(r: Radio, i: Item, time: String): View {
-        val h = r.hearth
-        if (i.kind == Item.DELETED) {
-            val line = words(R.string.message_deleted, 14, false)
-            line.setPadding(dp(16), dp(10), dp(16), dp(10))
-            return line
-        }
-        val mine = i.author == h.me
-        val under = (if (mine || !i.family && i.list.size == 2) "" else r.called(i.author) + "  ") + time +
-            (if (mine) "  " + reached(h, i) else "") + (if (i.unsure || i.guest) "  " + getString(R.string.unsure) else "")
-        val text = plain(if (i.kind == Item.TEXT) i.text else if (i.kind == Item.VOICE) voice(r, i) else "", 18f)
-        text.setTextColor(if (mine) INK else FireView.CREAM)
-        val small = plain(under, 13f)
-        small.setTextColor(if (mine) INK else FireView.CREAM)
-        val bubble = LinearLayout(this)
-        bubble.orientation = LinearLayout.VERTICAL
-        bubble.setPadding(dp(16), dp(10), dp(16), dp(10))
-        bubble.background = round((if (mine) 0xFFFFD08A else if (i.family) 0xFF2F5A6E else 0xFF6B4A78).toInt(), 20)
-        bubble.addView(text)
-        bubble.addView(small)
-        if (i.media()) photos.picture(bubble, text, h, i)
-        if (i.kind == Item.TEXT && i.text.startsWith(Shop.CART)) bubble.setOnClickListener { plans.shopping() }
-        if (i.kind == Item.OUTING) outings.route(bubble, text, h, i)
-        if (i.kind == Item.VOICE) bubble.setOnClickListener {
-            if (h.missing(i)) missing()
-            if (i.length > 0) {
-                volume.audible()
-                r.play(i) // what there is of it
-            }
-        }
-        if (text.text.startsWith("\u25b6")) text.textSize = 24f
-        if (mine) bubble.setOnLongClickListener {
-            AlertDialog.Builder(this).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.delete) { _, _ -> h.delete(i) }.show()
-            true
-        }
-        val row = LinearLayout(this)
-        row.gravity = Gravity.BOTTOM or (if (mine) Gravity.END else Gravity.START)
-        row.setPadding(dp(if (mine) 48 else 0), 0, dp(if (mine) 0 else 48), 0)
-        if (!mine) {
-            val face = ImageView(this)
-            face.setImageBitmap(portrait(h.tribe.get(i.author)?.animal ?: 0))
-            row.addView(face, LinearLayout.LayoutParams(dp(44), dp(44)))
-        }
-        row.addView(bubble)
-        return row
+        if (focused) chats.focused()
     }
 
     // ---------------------------------------------------------------- 3. the invitation
@@ -1702,7 +1294,7 @@ class MainActivity : Screen() {
         val t = inner.paddingTop
         val r = inner.paddingRight
         val b = inner.paddingBottom
-        val bottomOnly = root !== inner && root !is ScrollView && backdrop == null
+        val bottomOnly = root !== inner && root !is ScrollView && !inChat()
         root.setOnApplyWindowInsetsListener { _, i ->
             val top = i.systemWindowInsetTop + outings.room() // room for the red bar
             inner.setPadding(l, t + (if (bottomOnly) 0 else top), r, b + i.systemWindowInsetBottom)
@@ -1731,26 +1323,10 @@ class MainActivity : Screen() {
         v.isSelected = yes
     }
 
-    private fun portrait(kind: Int): Bitmap {
-        val s = dp(68)
-        val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        Animal.draw(Canvas(b), Paint(Paint.ANTI_ALIAS_FLAG), s / 2f, s * (if (kind == 2) .66f else .56f), s * (if (kind == 2) .25f else .31f), kind, true, 0f)
-        return b
-    }
-
-    /** The word that sends something to the shopping list. */
-    private class Lit : BackgroundColorSpan(FLAME) {
-        override fun updateDrawState(p: TextPaint) {
-            super.updateDrawState(p)
-            p.color = INK
-            p.isFakeBoldText = true
-        }
-    }
-
     companion object {
         /** A public test relay, so the app works on first launch. Any MQTT server can replace it. */
         private val RELAY = Server.OURS.last()
-        private const val ONCE = -1 // ways to be reached that are not kept
+        const val ONCE = -1 // ways to be reached that are not kept
         private const val MEET = -2
 
         /** Only our own notifications know this word, so no other app can give us orders. */
@@ -1763,10 +1339,5 @@ class MainActivity : Screen() {
             return s
         }
 
-        /** The word that sends it to the shopping list lights up, so that it is clear where it goes. */
-        private fun light(words: Editable, end: Int) {
-            for (o in words.getSpans(0, words.length, Lit::class.java)) words.removeSpan(o)
-            if (end > 0) words.setSpan(Lit(), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
     }
 }

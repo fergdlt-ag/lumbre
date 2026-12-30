@@ -1,5 +1,6 @@
 package app.lumbre
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -24,6 +25,14 @@ object Animal {
     private val FACE = colors(0xFFFFF6E6, 0xFFD9A47A, 0xFFFFF6E6, 0xFFFFE9C2, 0xFFFFE9C2, 0xFFBFDE9A, 0xFFFFF6E6, 0xFFE8888A)
 
     private fun colors(vararg all: Long) = IntArray(all.size) { all[it].toInt() }
+
+    /** One of them, alone in a square. The rabbit is smaller there: its ears need the room. */
+    fun portrait(side: Int, kind: Int): Bitmap {
+        val b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val rabbit = kind == RABBIT
+        draw(Canvas(b), Paint(Paint.ANTI_ALIAS_FLAG), side / 2f, side * (if (rabbit) .66f else .56f), side * (if (rabbit) .25f else .31f), kind, true, 0f)
+        return b
+    }
 
     /** @param mouth 0 closed to 1 wide open */
     @JvmStatic
