@@ -30,6 +30,14 @@ final class CostsTest {
         check(b.get(1) == 50_00 && b.get(2) == -10_00 && b.get(3) == -40_00, "who is owed and who owes");
         check(Costs.settle(b).size() == 2, "two payments for three people");
 
+        for (long cents : new long[]{0, -5, Costs.MOST + 1}) try {
+            cost(1, cents, 1, 2);
+            check(false, "nobody can share " + cents);
+        } catch (IllegalArgumentException e) {
+            // As it should.
+        }
+        check(cost(1, Costs.MOST, 1).cents == Costs.MOST, "but as much as that");
+
         // Ten euros between three.
         b = Costs.balances(Arrays.asList(cost(1, 10_00, 1, 2, 3)), new ArrayList<>());
         check(b.get(1) + b.get(2) + b.get(3) == 0 && b.get(1) >= 6_66 && b.get(1) <= 6_67 && Math.abs(b.get(2) + 3_33) <= 1, "no cent is lost");
