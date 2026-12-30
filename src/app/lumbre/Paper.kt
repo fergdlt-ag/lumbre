@@ -4,6 +4,7 @@ import android.content.res.ColorStateList
 import android.graphics.Paint
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,6 +24,20 @@ class Paper(private val a: MainActivity) {
         box.minimumHeight = a.dp(48)
         box.setOnClickListener { then(box.isChecked) }
         return box
+    }
+
+    /** A small button in a row that one moves with a finger. */
+    fun chip(to: LinearLayout, name: String, says: String, tap: () -> Unit): Button {
+        val b = a.button(R.string.add, false) { tap() }
+        b.text = name
+        b.contentDescription = says
+        b.textSize = 15f
+        b.minHeight = a.dp(48)
+        b.setPadding(a.dp(14), 0, a.dp(14), 0)
+        val at = LinearLayout.LayoutParams(Screen.WRAP, a.dp(48))
+        at.setMargins(0, a.dp(4), a.dp(6), 0)
+        to.addView(b, at)
+        return b
     }
 
     /** The inside of a question with several things to fill in. */
@@ -84,6 +99,9 @@ class Paper(private val a: MainActivity) {
         const val FAINT = 0x14FFFFFF
         val SOFT = 0xFFDCCFBE.toInt()
         val GOLD = 0xFFFFD08A.toInt()
+
+        /** What is left of a row. */
+        fun rest() = LinearLayout.LayoutParams(0, Screen.WRAP, 1f)
 
         fun today() = LocalDate.now().toEpochDay().toInt()
 
