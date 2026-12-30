@@ -30,6 +30,8 @@ final class OutingPages {
     void leave() {
         strip = null;
         planned = null;
+        locate = null;
+        searchId++;
         path = null;
         pause();
         guide = null;
@@ -40,6 +42,7 @@ final class OutingPages {
     /** Nobody looks: the satellites and the compass rest. */
     void pause() {
         if (guide != null) guide.stop();
+        stopFix();
     }
 
     void resume() {
@@ -175,6 +178,64 @@ final class OutingPages {
         return at < 0 ? a.getString(R.string.climb_all, all, p.climb(0)) : a.getString(R.string.climb_left, km.format(p.far[at] / 1000), all, p.climb(at));
     }
 
+    private int searchId;
+    private Runnable locate;
+    private android.location.LocationListener fixing;
+    private final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable timeout = this::noFix;
+
+    private void noFix() {
+        stopFix();
+        a.toast(R.string.search_move);
+    }
+
+    private void stopFix() {
+        timer.removeCallbacks(timeout);
+        if (fixing != null) a.getSystemService(android.location.LocationManager.class).removeUpdates(fixing);
+        fixing = null;
+    }
+
+    void located() {
+        if (locate != null && a.allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) locate.run();
+    }
+
+    /** One fix, only on request, and only while this map is visible. */
+    private void locate(java.util.function.Consumer<int[]> center) {
+        stopFix();
+        if (!a.allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            a.ask(12, R.string.search_why, Manifest.permission.ACCESS_COARSE_LOCATION);
+            return;
+        }
+        int[] last = near();
+        if (last != null) {
+            center.accept(last);
+            return;
+        }
+        android.location.LocationManager lm = a.getSystemService(android.location.LocationManager.class);
+        fixing = new android.location.LocationListener() {
+            public void onLocationChanged(android.location.Location l) {
+                if (this != fixing) return;
+                stopFix();
+                center.accept(new int[]{(int) Math.round(l.getLatitude() * 1e6), (int) Math.round(l.getLongitude() * 1e6)});
+            }
+            public void onProviderDisabled(String provider) { }
+            public void onProviderEnabled(String provider) { }
+            public void onStatusChanged(String provider, int status, android.os.Bundle extras) { }
+        };
+        boolean started = false;
+        for (String provider : lm.getProviders(true)) {
+            if (provider.equals(android.location.LocationManager.PASSIVE_PROVIDER)) continue;
+            try {
+                lm.requestLocationUpdates(provider, 0, 0, fixing);
+                started = true;
+            } catch (SecurityException | IllegalArgumentException ignored) { }
+        }
+        if (started) {
+            timer.postDelayed(timeout, 15000);
+            a.toast(R.string.search_wait);
+        } else timeout.run();
+    }
+
     private void plan(Set<Integer> to, boolean fromChat) {
         boolean personal = to == null; // an empty set means the whole family
         a.leaveAll();
@@ -271,45 +332,64 @@ final class OutingPages {
         };
         int[] near = personal ? null : near();
         if (near != null) map.go(near[0] / 1e6, near[1] / 1e6, 12);
+        Button nearby = a.button(R.string.search_near, false, v -> { if (locate != null) locate.run(); });
+        nearby.setTextSize(14);
+        nearby.setMinHeight(a.dp(48));
+        top.addView(nearby);
+        locate = () -> locate(at -> {
+            map.go(at[0] / 1e6, at[1] / 1e6, 12);
+            String words = place.getText().toString();
+            if (words.trim().length() >= 3) {
+                place.setText(words);
+                place.setSelection(words.length());
+            }
+        });
         Runnable[] look = {null};
         place.addTextChangedListener(a.watch(words -> {
+            int request = ++searchId;
             if (look[0] != null) place.removeCallbacks(look[0]);
             found.removeAllViews();
             if (taken[0] || words.trim().length() < 3) return;
-            place.postDelayed(look[0] = () -> new Thread(() -> {
-                java.util.List<Tiles.Place> places = null;
-                try {
-                    places = Tiles.find(words.trim(), near);
-                } catch (java.io.IOException | RuntimeException e) {
-                    android.util.Log.w("lumbre", "places", e); // without coverage there is still the map
-                }
-                java.util.List<Tiles.Place> came = places;
-                a.runOnUiThread(() -> {
-                    if (!place.getText().toString().equals(words)) return;
-                    found.removeAllViews();
-                    if (came == null || came.isEmpty()) {
-                        found.addView(a.words(came == null ? R.string.names_off : R.string.names_none, 14, false));
-                        return;
+            place.postDelayed(look[0] = () -> {
+                if (request != searchId) return;
+                int[] center = map.searchCenter();
+                new Thread(() -> {
+                    java.util.List<Tiles.Place> places = null;
+                    try {
+                        places = Tiles.find(words.trim(), center);
+                    } catch (java.io.IOException | RuntimeException e) {
+                        android.util.Log.w("lumbre", "places", e); // without coverage there is still the map
                     }
-                    for (Tiles.Place p : came) {
-                        TextView row = a.words(R.string.where_to, 16, false);
-                        row.setGravity(Gravity.LEFT);
-                        row.setSingleLine();
-                        row.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                        row.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10));
-                        row.setText("📍  " + p.name + (p.where.isEmpty() ? "" : "  ·  " + p.where));
-                        row.setOnClickListener(v -> {
-                            named.accept(p.name);
-                            place.clearFocus();
-                            a.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(place.getWindowToken(), 0);
-                            goal = new int[]{p.lat, p.lon};
-                            map.go(p.lat / 1e6, p.lon / 1e6, 14);
-                            mark.run();
-                        });
-                        found.addView(row);
-                    }
-                });
-            }, "places").start(), 400);
+                    java.util.List<Tiles.Place> came = places;
+                    a.runOnUiThread(() -> {
+                        if (request != searchId || !place.getText().toString().equals(words)) return;
+                        found.removeAllViews();
+                        if (came == null || came.isEmpty()) {
+                            found.addView(a.words(came == null ? R.string.names_off : R.string.names_none, 14, false));
+                            return;
+                        }
+                        for (Tiles.Place p : came) {
+                            TextView row = a.words(R.string.where_to, 16, false);
+                            row.setGravity(Gravity.LEFT);
+                            row.setSingleLine();
+                            row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                            row.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10));
+                            String distance = p.distance < 0 ? "" : p.distance < 1000 ? Math.round(p.distance) + " m · "
+                                    : String.format(java.util.Locale.getDefault(), "%.1f km · ", p.distance / 1000);
+                            row.setText("📍  " + distance + p.name + (p.where.isEmpty() ? "" : "  ·  " + p.where));
+                            row.setOnClickListener(v -> {
+                                named.accept(p.name);
+                                place.clearFocus();
+                                a.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(place.getWindowToken(), 0);
+                                goal = new int[]{p.lat, p.lon};
+                                map.go(p.lat / 1e6, p.lon / 1e6, 14);
+                                mark.run();
+                            });
+                            found.addView(row);
+                        }
+                    });
+                }, "places").start();
+            }, 500);
         }));
 
         mark.run();
@@ -357,8 +437,14 @@ final class OutingPages {
         android.location.LocationManager lm = a.getSystemService(android.location.LocationManager.class);
         try {
             for (String way : lm.getProviders(true)) {
-                android.location.Location l = lm.getLastKnownLocation(way);
-                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                android.location.Location l;
+                try {
+                    l = lm.getLastKnownLocation(way);
+                } catch (SecurityException denied) {
+                    continue;
+                }
+                if (l != null && android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos() < 600_000_000_000L
+                        && (best == null || l.getElapsedRealtimeNanos() > best.getElapsedRealtimeNanos())) best = l;
             }
         } catch (SecurityException e) {
             return null;

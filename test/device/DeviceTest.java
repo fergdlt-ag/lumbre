@@ -832,12 +832,32 @@ public final class DeviceTest extends Instrumentation {
             one.compress(Bitmap.CompressFormat.PNG, 90, pink);
             Tiles.web = url -> {
                 SystemClock.sleep(300);
+                if (url.contains("namedplace") && url.contains("filter=")) {
+                    String filter = android.net.Uri.parse(url).getQueryParameter("filter");
+                    if (filter.contains("pedro")) {
+                        check(filter.equals("etiqueta ILIKE '%cerro%sa_%pedro%'"), "search by name without sending our position");
+                        return ("{\"features\":[" + spot("Montaña", "Cerro San Pedro", 42.131531, -3.712891) + ","
+                                + spot("Montaña", "Cerro de San Pedro", 40.729492, -3.710327) + "]}").getBytes("UTF-8");
+                    }
+                    return "{\"features\":[]}".getBytes("UTF-8");
+                }
                 if (url.contains("namedplace")) return ("{\"numberMatched\":4,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Fría", 40.8525, -3.95) + "," + spot("Edificación", "Refugio Zabala", 40.858, -3.95)
                         + "," + spot("Montaña", "Peñalara", 40.86, -3.95) + "," + spot("Paraje", "El Refugio", 40.8501, -3.95) : "") + "]}").getBytes("UTF-8");
                 return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
             };
+            int[] colmenar = {40_659_000, -3_767_000};
+            for (String query : new String[]{"cerro san pedro", "Cerro de San Pedro"}) {
+                Tiles.Place first = Tiles.find(query, colmenar).get(0);
+                check(first.lat == 40_729_492 && first.lon == -3_710_327 && first.distance < 10_000, "the summit by Colmenar Viejo");
+            }
             click(R.string.personal_map);
             sees(R.string.personal_hint);
+            runOnMainSync(() -> ((MapView) viewOf(R.string.pick_place)).go(40.659, -3.767, 12));
+            type(R.string.where_to, "cerro san pedro");
+            click("Cerro de San Pedro", 1);
+            click(R.string.garmin);
+            sees("40.729492, -3.710327");
+            click(app.getString(android.R.string.cancel));
             check(find(app.getString(R.string.set_off)) == null, "no start button on the personal map");
             type(R.string.where_to, "alto");
             click("El Alto", 1);

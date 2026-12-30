@@ -47,6 +47,8 @@ Their servers see which area you look at and the names you look for, but not who
 
 **Map for myself.** Open it from the welcome screen, **More** or **+**. Pick a point, search for a place or open a GPX without joining a family, granting location access or starting an outing. Nobody in the family receives the point. As above, map providers can see the area and searches. An outing already in progress keeps sharing until you stop it.
 
+**Nearby names.** Move the map to the area or tap **Near me** before searching. Near me can use approximate location for one fix. Planning stops listening after a fix, when you leave or after 15 seconds. The names are ranked on the phone by match and distance to the map centre. Spain also uses the IGN gazetteer, so “cerro san pedro” finds “Cerro de San Pedro” near Colmenar Viejo. Search requests contain the words, not your GPS coordinates. Map tiles still reveal the area.
+
 **A point for a Garmin watch.** Tap **Garmin** on either map while planning. If the destination and finish differ, choose one. Check the coordinates before leaving Lumbre.
 
 - **Open Maps** gives Google Maps just that point. Check the pin in Maps, then [tap Share, choose Garmin Connect, select the device and sync](https://support.garmin.com/en-US/?faq=SVV3VeaxSL7nbaih1OOpG6). Check the destination on the watch. Connect rejected links sent directly by Lumbre.

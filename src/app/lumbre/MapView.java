@@ -141,6 +141,12 @@ final class MapView extends View {
         invalidate();
     }
 
+    /** The default country view says nothing about where the person is. */
+    int[] searchCenter() {
+        return !placed && route.plan == null && goal == null && end == null ? null
+                : new int[]{(int) Math.round(Globe.lat(y) * 1e6), (int) Math.round(Globe.lon(x) * 1e6)};
+    }
+
     void go(double lat, double lon, double zoom) {
         x = Globe.x(lon);
         y = Globe.y(lat);
