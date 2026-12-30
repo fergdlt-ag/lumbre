@@ -31,7 +31,7 @@ class MorePages(a: MainActivity) : Pages(a) {
 
     override fun refresh() {
         val r = Radio.on ?: return
-        if (Radio.screen && (a.inChat() || a.atFire()) && !r.recording && r.offer(false)) offer()
+        if (Radio.screen && (a.inChat() || a.atFire()) && !r.recording && r.nearby.offer(false)) offer()
     }
 
     override fun granted(what: Int) {
@@ -40,7 +40,7 @@ class MorePages(a: MainActivity) : Pages(a) {
     }
 
     override fun brought(what: Int, well: Boolean, file: Uri?) {
-        if (what == Bring.BLUE) Radio.on?.openBlue() // it is on, or not
+        if (what == Bring.BLUE) Radio.on?.nearby?.openBlue() // it is on, or not
     }
 
     fun show() {
@@ -102,14 +102,14 @@ class MorePages(a: MainActivity) : Pages(a) {
         val adapter: BluetoothAdapter? = a.getSystemService(BluetoothManager::class.java).adapter
         if (blue && now && adapter != null && !adapter.isEnabled) a.startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), Bring.BLUE)
         if (r == null) return
-        if (how == ONCE) r.only()
-        else if (how == MEET) r.meet()
-        else r.openBlue()
+        if (how == ONCE) r.nearby.only()
+        else if (how == MEET) r.nearby.meet()
+        else r.nearby.openBlue()
         a.refresh()
     }
 
     private fun reachMenu() {
-        val now = Radio.on?.mode() ?: a.prefs.getInt("reach", Reach.ASK)
+        val now = Radio.on?.nearby?.mode() ?: a.prefs.getInt("reach", Reach.ASK)
         AlertDialog.Builder(a).setTitle(R.string.reach).setSingleChoiceItems(a.resources.getStringArray(R.array.reach), now) { d, i ->
             d.dismiss()
             reach(i)

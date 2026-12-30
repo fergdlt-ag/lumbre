@@ -1377,11 +1377,11 @@ public final class DeviceTest extends Instrumentation {
             sees("ya estamos");
         });
         test("wifi-only", () -> {
-            java.lang.reflect.Field lan = Radio.class.getDeclaredField("lan");
+            java.lang.reflect.Field lan = Nearby.class.getDeclaredField("lan");
             lan.setAccessible(true);
-            ((Lan) lan.get(radio())).close();
-            lan.set(radio(), null); // as when this phone becomes a hotspot, and Android says nothing
-            until("Lumbre notices by itself that there is a Wi-Fi", 30, () -> radio().near());
+            ((Lan) lan.get(radio().nearby)).close();
+            lan.set(radio().nearby, null); // as when this phone becomes a hotspot, and Android says nothing
+            until("Lumbre notices by itself that there is a Wi-Fi", 30, () -> radio().nearby.wifi());
             luna.nearby();
             broker.close();
             until("the relay is gone", () -> !radio().linked);
@@ -1390,7 +1390,7 @@ public final class DeviceTest extends Instrumentation {
                 type(R.string.write, "por el wifi");
                 click(R.string.send);
                 until("it goes over the Wi-Fi", () -> luna.texts().contains("por el wifi"));
-                until("and the fire knows that Luna is on it", () -> (radio().roads(luna.h.peers.me) & Roads.WIFI) != 0);
+                until("and the fire knows that Luna is on it", () -> (radio().nearby.roads(luna.h.peers.me) & Roads.WIFI) != 0);
                 luna.h.write("te oigo", Hearth.nobody());
                 sees("te oigo");
             } finally {
@@ -1418,7 +1418,7 @@ public final class DeviceTest extends Instrumentation {
                 if (able) { // and once more when it matters
                     sees(R.string.no_cover);
                     click(R.string.reach_always);
-                    until("Lumbre looks by itself", () -> radio().mode() == Reach.AUTO && (radio().blueOn() || radio().blocked()));
+                    until("Lumbre looks by itself", () -> radio().nearby.mode() == Reach.AUTO && (radio().nearby.blueOn() || radio().nearby.blocked()));
                     Thread.sleep(3000);
                     open(); // Android may be asking about Bluetooth
                     chat();
@@ -1440,17 +1440,17 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.reach);
             click(ways[Reach.ALWAYS]);
             if (Build.VERSION.SDK_INT < 29) {
-                check(radio().mode() == Reach.ASK, "older phones say that they cannot");
+                check(radio().nearby.mode() == Reach.ASK, "older phones say that they cannot");
                 return;
             }
-            until("it is on", () -> radio().mode() == Reach.ALWAYS);
+            until("it is on", () -> radio().nearby.mode() == Reach.ALWAYS);
             Thread.sleep(4000);
             open();
             home();
             click(R.string.more);
             click(R.string.reach);
             click(ways[Reach.NEVER]);
-            until("it is off", () -> radio().mode() == Reach.NEVER && !radio().blueOn());
+            until("it is off", () -> radio().nearby.mode() == Reach.NEVER && !radio().nearby.blueOn());
         });
         test("orders-from-other-apps", () -> {
             home();
