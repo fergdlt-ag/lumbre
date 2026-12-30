@@ -240,7 +240,7 @@ class PlanPages(private val a: MainActivity) {
         drawer = d
         val panel = d.panel
         panel.orientation = LinearLayout.VERTICAL
-        panel.setBackgroundColor(MainActivity.DEEP)
+        panel.setBackgroundColor(Screen.DEEP)
         panel.isClickable = true // nothing goes through to what is behind
         panel.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
         panel.setOnApplyWindowInsetsListener { v, i ->
@@ -275,7 +275,7 @@ class PlanPages(private val a: MainActivity) {
         d.body.orientation = LinearLayout.VERTICAL
         val scroll = ScrollView(a)
         scroll.addView(d.body)
-        panel.addView(scroll, LinearLayout.LayoutParams(MainActivity.FILL, 0, 1f))
+        panel.addView(scroll, LinearLayout.LayoutParams(Screen.FILL, 0, 1f))
         panel.addView(along(a, d.chips))
         val whose = a.button(R.string.whom_for, false) { ask { } }
         whose.textSize = 15f
@@ -294,7 +294,7 @@ class PlanPages(private val a: MainActivity) {
             add()
             true
         }
-        more.addTextChangedListener(MainActivity.watch { chips() })
+        more.addTextChangedListener(Screen.watch { chips() })
         d.more = more
         foot.addView(more, rest())
         val plus = a.button(R.string.add, true) { add() }
@@ -313,7 +313,7 @@ class PlanPages(private val a: MainActivity) {
     }
 
     /** What is left of a row. */
-    private fun rest() = LinearLayout.LayoutParams(0, MainActivity.WRAP, 1f)
+    private fun rest() = LinearLayout.LayoutParams(0, Screen.WRAP, 1f)
 
     /** What we see, always in sight: everything, one tribe, or what we share with somebody in it. */
     private fun head(d: Drawer) {
@@ -335,7 +335,7 @@ class PlanPages(private val a: MainActivity) {
 
     private fun mark(b: Button, colour: Int, on: Boolean) {
         b.background = a.round(if (on) colour else PALE, 24)
-        b.setTextColor(if (on) MainActivity.INK else colour)
+        b.setTextColor(if (on) Screen.INK else colour)
         b.isSelected = on
     }
 
@@ -397,8 +397,8 @@ class PlanPages(private val a: MainActivity) {
         head(d)
         aim()
         for ((k, b) in d.tabs.withIndex()) {
-            b.background = a.round(if (k == tab) MainActivity.FLAME else PALE, 24)
-            b.setTextColor(if (k == tab) MainActivity.INK else WHITE)
+            b.background = a.round(if (k == tab) Screen.FLAME else PALE, 24)
+            b.setTextColor(if (k == tab) Screen.INK else WHITE)
             b.isSelected = k == tab
         }
         d.more.setHint(when (tab) {
@@ -635,7 +635,7 @@ class PlanPages(private val a: MainActivity) {
         b.textSize = 15f
         b.minHeight = a.dp(48)
         b.setPadding(a.dp(14), 0, a.dp(14), 0)
-        val at = LinearLayout.LayoutParams(MainActivity.WRAP, a.dp(48))
+        val at = LinearLayout.LayoutParams(Screen.WRAP, a.dp(48))
         at.setMargins(0, a.dp(4), a.dp(6), 0)
         to.addView(b, at)
         return b
@@ -646,7 +646,7 @@ class PlanPages(private val a: MainActivity) {
         val box = LinearLayout(a)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(8))
-        box.setBackgroundColor(MainActivity.DEEP)
+        box.setBackgroundColor(Screen.DEEP)
         return box
     }
 
@@ -748,7 +748,7 @@ class PlanPages(private val a: MainActivity) {
                     refresh()
                 }
             }
-            head.addView(t, if (step == 0) rest() else LinearLayout.LayoutParams(a.dp(56), MainActivity.WRAP))
+            head.addView(t, if (step == 0) rest() else LinearLayout.LayoutParams(a.dp(56), Screen.WRAP))
         }
         body.addView(head)
         val busy = HashMap<Int, MutableSet<Int>>() // a dot for each place that has something on that day
@@ -780,9 +780,9 @@ class PlanPages(private val a: MainActivity) {
     /** One day of the month that we see. */
     private fun dated(d: LocalDate, busy: Set<Int>?): View {
         val n = number(d)
-        val t = cell("${d.dayOfMonth}", if (n == day) MainActivity.INK else WHITE)
+        val t = cell("${d.dayOfMonth}", if (n == day) Screen.INK else WHITE)
         if (busy != null) dots(t, busy, n == day)
-        if (n == day) t.background = a.round(MainActivity.FLAME, 22)
+        if (n == day) t.background = a.round(Screen.FLAME, 22)
         if (d == LocalDate.now()) t.paintFlags = t.paintFlags or Paint.UNDERLINE_TEXT_FLAG
         t.contentDescription = d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
         t.setOnClickListener {
@@ -799,7 +799,7 @@ class PlanPages(private val a: MainActivity) {
         val s = SpannableStringBuilder(day.text).append("\n")
         for (c in colours.take(4)) {
             s.append("\u25cf")
-            s.setSpan(ForegroundColorSpan(if (chosen) MainActivity.INK else c), s.length - 1, s.length, 0)
+            s.setSpan(ForegroundColorSpan(if (chosen) Screen.INK else c), s.length - 1, s.length, 0)
             s.setSpan(RelativeSizeSpan(.9f), s.length - 1, s.length, 0)
         }
         day.text = s
@@ -873,7 +873,7 @@ class PlanPages(private val a: MainActivity) {
                 }.show()
         }
         b.minHeight = a.dp(48)
-        row.addView(b, LinearLayout.LayoutParams(MainActivity.WRAP, MainActivity.WRAP))
+        row.addView(b, LinearLayout.LayoutParams(Screen.WRAP, Screen.WRAP))
         return row
     }
 
@@ -987,7 +987,7 @@ class PlanPages(private val a: MainActivity) {
                 say()
             }
         }
-        price.addTextChangedListener(MainActivity.watch { say() })
+        price.addTextChangedListener(Screen.watch { say() })
         val order = if (money) listOf(price, paid, split, does, which, clock) else if (event) listOf(which, clock, price, paid, split) else listOf(does, which, clock, price, paid, split)
         for (v in order) box.addView(v, a.wide(10))
         say()

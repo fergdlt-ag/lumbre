@@ -191,12 +191,12 @@ class OutingPages(private val a: MainActivity) {
             a.prefs.edit().putLong("unstrip", i.id).apply()
             drawStrip(h)
         }
-        line.addView(text, share(MainActivity.WRAP, 0))
+        line.addView(text, share(Screen.WRAP, 0))
         line.addView(shut, LinearLayout.LayoutParams(a.dp(44), a.dp(32)))
         strip.addView(line)
         val hill = ProfileView(a)
         hill.show(plan, at)
-        val size = LinearLayout.LayoutParams(MainActivity.FILL, a.dp(58))
+        val size = LinearLayout.LayoutParams(Screen.FILL, a.dp(58))
         size.setMargins(0, 0, a.dp(6), 0)
         strip.addView(hill, size)
         strip.setOnClickListener { map(i) }
@@ -313,12 +313,12 @@ class OutingPages(private val a: MainActivity) {
         plan = null
         ending = false
         val root = column()
-        root.setBackgroundColor(MainActivity.DEEP)
+        root.setBackgroundColor(Screen.DEEP)
         root.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
         val top = LinearLayout(a)
         top.addView(a.backArrow())
         val place = a.field(a.getString(R.string.where_to), "")
-        top.addView(place, share(MainActivity.WRAP, 8))
+        top.addView(place, share(Screen.WRAP, 8))
         root.addView(top)
         val found = column()
         root.addView(found)
@@ -357,19 +357,19 @@ class OutingPages(private val a: MainActivity) {
         which.isBaselineAligned = false // all three as high as the highest
         for (b in arrayOf(there, here, file)) {
             b.textSize = 15f
-            which.addView(b, share(MainActivity.FILL, if (b === there) 0 else 8))
+            which.addView(b, share(Screen.FILL, if (b === there) 0 else 8))
         }
         root.addView(which, a.wide(8))
         val hint = a.words(R.string.pick_place, 14, false)
         val tips = LinearLayout(a)
         tips.gravity = Gravity.CENTER_VERTICAL
-        tips.addView(hint, share(MainActivity.WRAP, 0))
+        tips.addView(hint, share(Screen.WRAP, 0))
         if (to != null) tips.addView(garmin)
         root.addView(tips, a.wide(4))
         val hill = ProfileView(a)
         hill.visibility = View.GONE
-        root.addView(hill, LinearLayout.LayoutParams(MainActivity.FILL, a.dp(64)))
-        val all = LinearLayout.LayoutParams(MainActivity.FILL, 0, 1f)
+        root.addView(hill, LinearLayout.LayoutParams(Screen.FILL, a.dp(64)))
+        val all = LinearLayout.LayoutParams(Screen.FILL, 0, 1f)
         all.setMargins(0, a.dp(6), 0, 0)
         root.addView(map, all)
 
@@ -407,7 +407,7 @@ class OutingPages(private val a: MainActivity) {
             }
         }
         var look: Runnable? = null
-        place.addTextChangedListener(MainActivity.watch { words ->
+        place.addTextChangedListener(Screen.watch { words ->
             val request = ++searchId
             look?.let { place.removeCallbacks(it) }
             found.removeAllViews()
@@ -474,11 +474,11 @@ class OutingPages(private val a: MainActivity) {
             }, back.get(Calendar.HOUR_OF_DAY), back.get(Calendar.MINUTE), DateFormat.is24HourFormat(a)).show()
         }
         val foot = LinearLayout(a)
-        foot.addView(hour, share(MainActivity.WRAP, 0))
+        foot.addView(hour, share(Screen.WRAP, 0))
         foot.addView(a.button(R.string.set_off, true) {
             AlertDialog.Builder(a).setTitle(a.recipients()).setMessage(R.string.outing_help)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.set_off) { _, _ -> go(to, place.text.toString(), back.timeInMillis) }.show()
-        }, share(MainActivity.WRAP, 8))
+        }, share(Screen.WRAP, 8))
         return foot
     }
 
@@ -567,33 +567,33 @@ class OutingPages(private val a: MainActivity) {
         private val mineOnly = LinearLayout(a)
 
         init {
-            root.setBackgroundColor(MainActivity.DEEP)
+            root.setBackgroundColor(Screen.DEEP)
             root.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12))
             root.addView(a.backArrow())
             title.text = r.called(i.author) + (if (i.text.isEmpty()) "" else ": " + i.text)
             root.addView(title)
             root.addView(how, a.wide(4))
             root.addView(left, a.wide(4))
-            root.addView(hill, LinearLayout.LayoutParams(MainActivity.FILL, a.dp(80)))
+            root.addView(hill, LinearLayout.LayoutParams(Screen.FILL, a.dp(80)))
             view.contentDescription = a.getString(R.string.outing)
             view.let = Runnable { see(me, guide?.here != null) }
             see(me, false)
             details.background = a.round(DARK, 22)
             buds.minHeight = a.dp(48)
             val frame = FrameLayout(a)
-            frame.addView(view, FrameLayout.LayoutParams(MainActivity.FILL, MainActivity.FILL))
+            frame.addView(view, FrameLayout.LayoutParams(Screen.FILL, Screen.FILL))
             frame.addView(me, corner(a.dp(44), Gravity.TOP or Gravity.END))
             frame.addView(details, corner(a.dp(44), Gravity.TOP or Gravity.START))
-            frame.addView(buds, corner(MainActivity.WRAP, Gravity.BOTTOM or Gravity.END))
-            val rest = LinearLayout.LayoutParams(MainActivity.FILL, 0, 1f)
+            frame.addView(buds, corner(Screen.WRAP, Gravity.BOTTOM or Gravity.END))
+            val rest = LinearLayout.LayoutParams(Screen.FILL, 0, 1f)
             rest.setMargins(0, a.dp(12), 0, a.dp(8))
             root.addView(frame, rest)
             see(closest, false)
             root.addView(closest, a.wide(0))
             root.addView(abroad, a.wide(8))
             root.addView(again, a.wide(8))
-            mineOnly.addView(a.button(R.string.hour_more, false) { r.back(i, false) }, share(MainActivity.WRAP, 0))
-            mineOnly.addView(a.button(R.string.im_back, true) { r.back(i, true) }, share(MainActivity.WRAP, 8))
+            mineOnly.addView(a.button(R.string.hour_more, false) { r.back(i, false) }, share(Screen.WRAP, 0))
+            mineOnly.addView(a.button(R.string.im_back, true) { r.back(i, true) }, share(Screen.WRAP, 8))
             root.addView(mineOnly, a.wide(8))
         }
 
@@ -604,7 +604,7 @@ class OutingPages(private val a: MainActivity) {
         }
 
         private fun corner(height: Int, where: Int): FrameLayout.LayoutParams {
-            val p = FrameLayout.LayoutParams(MainActivity.WRAP, height, where)
+            val p = FrameLayout.LayoutParams(Screen.WRAP, height, where)
             p.setMargins(a.dp(8), a.dp(8), a.dp(8), a.dp(8))
             return p
         }
@@ -743,7 +743,7 @@ class OutingPages(private val a: MainActivity) {
                 it.gravity = Gravity.CENTER
                 it.maxLines = 2
                 it.ellipsize = TextUtils.TruncateAt.END
-                row.addView(it, share(MainActivity.WRAP, 0))
+                row.addView(it, share(Screen.WRAP, 0))
             }
             shown++
             val way = Spot.way(here, best.at())
@@ -783,7 +783,7 @@ class OutingPages(private val a: MainActivity) {
             bar.addView(text, share(a.dp(BAR), 0))
             val stop = a.button(R.string.share_off, true) { unshare() }
             stop.textSize = 14f
-            bar.addView(stop, LinearLayout.LayoutParams(MainActivity.WRAP, a.dp(BAR - 8)))
+            bar.addView(stop, LinearLayout.LayoutParams(Screen.WRAP, a.dp(BAR - 8)))
         }
         if (was != (who != null)) a.window.decorView.requestApplyInsets()
     }
@@ -797,7 +797,7 @@ class OutingPages(private val a: MainActivity) {
             @Suppress("DEPRECATION") bar.setPadding(a.dp(14), i.systemWindowInsetTop, a.dp(8), 0)
             i
         }
-        a.addContentView(bar, FrameLayout.LayoutParams(MainActivity.FILL, MainActivity.WRAP, Gravity.TOP))
+        a.addContentView(bar, FrameLayout.LayoutParams(Screen.FILL, Screen.WRAP, Gravity.TOP))
         return bar
     }
 
