@@ -389,7 +389,7 @@ class PlanPages(private val a: MainActivity) {
         if (drawn == now) return // reading it all takes time, and this is asked often
         drawn = now
         val seen = seen()
-        val mine = seen.indices.sumOf { live[it].hearth.tasks.mine(seen[it]) } // each tribe has its own number for us
+        val mine = seen.sumOf { h.tasks.mine(it) } // each tribe has its own number for us
         handle.text = if (mine > 0) "\u2611$mine" else "\u2611"
         handle.contentDescription = a.getString(R.string.plans) + (if (mine > 0) ". " + a.getString(R.string.for_you, mine) else "")
         if (d == null) return
