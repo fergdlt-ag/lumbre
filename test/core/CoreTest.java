@@ -28,6 +28,7 @@ public final class CoreTest {
         TribeTest.now = TribeTest.START + Math.floorMod(seed, 60 * Keys.DAY); // any hour of the day
         System.out.println("luck: SEED=" + seed + " ./test.sh" + (a.length > 0 ? " " + a[0] : ""));
         if (a.length > 0) {
+            CostsTest.run();
             near();
             reach();
             TribeTest.outing();
