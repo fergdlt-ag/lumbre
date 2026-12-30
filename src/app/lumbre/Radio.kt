@@ -25,15 +25,12 @@ import android.text.format.DateUtils
 import android.util.Log
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.function.Consumer
 import kotlin.math.max
 
 /**
@@ -44,6 +41,7 @@ import kotlin.math.max
 class Radio : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val sender = worker()                   // all network writing
+    @JvmField val relays = Relays(this, sender, { sealed, from -> hear(sealed, from) }, { yes -> link(yes) })
     private val speaker = worker()                  // one voice at a time
     private val ears = HashMap<Long, Ear>()         // what is being said, by message
     private val gate = Gate()
@@ -53,8 +51,6 @@ class Radio : Service() {
     @Volatile private var blue: Blue? = null
     @Volatile private var blocked = false           // Bluetooth is off, or not allowed
     private val reach = Reach(SystemClock.elapsedRealtime())
-    private val relays: MutableMap<String, Relay> = ConcurrentHashMap() // one, or two while the family moves: see Server
-    private val reached: MutableSet<String> = ConcurrentHashMap.newKeySet() // those that answer now
     private var network: Network? = null
     private lateinit var wake: PowerManager.WakeLock
     private lateinit var glancing: PowerManager.WakeLock
@@ -105,27 +101,21 @@ class Radio : Service() {
         Loud.restore(this)
         adopt()
         val connections = getSystemService(ConnectivityManager::class.java)
-        if (connections.activeNetwork == null) covered = false
-        tune()
+        if (connections.activeNetwork == null) relays.network(false)
+        relays.tune()
         networks = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) {
-                if (network != null && network != n) sender.execute { each { it.reconnect() } } // Wi-Fi to mobile, or back
+                if (network != null && network != n) relays.reconnect() // Wi-Fi to mobile, or back
                 val back = network == null
                 network = n
-                sender.execute {
-                    covered = true
-                    each { it.network(true) }
-                }
+                relays.network(true)
                 openLan()
                 if (back) beat()
             }
 
             override fun onLost(n: Network) {
                 network = null // no coverage: hang up, and stop trying until Android finds some
-                sender.execute {
-                    covered = false
-                    each { it.network(false) }
-                }
+                relays.network(false)
                 openLan()
             }
         }
@@ -162,8 +152,7 @@ class Radio : Service() {
         getSystemService(AlarmManager::class.java).cancel(beatIntent())
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         sender.execute {
-            each { it.close() }
-            relays.clear()
+            relays.close()
             lan?.close()
             blue?.close()
         }
@@ -194,7 +183,7 @@ class Radio : Service() {
         if (!more) return
         go(camp(Vault.prefs(this).getInt("here", 0)) ?: camps[0])
         if (camps.size < 2) return
-        tune()
+        relays.tune()
         keys()
         for (one in camps) one.hearth.hello()
     }
@@ -233,7 +222,7 @@ class Radio : Service() {
         if (here === c) go(camps[0])
         Vault.forget(this, c.id)
         notices.left(c)
-        tune()
+        relays.tune()
         keys()
         return true
     }
@@ -355,12 +344,9 @@ class Radio : Service() {
     /** A light pulse every few minutes. Between pulses the phone is free to sleep. */
     private fun beat() {
         wake.acquire(3000)
-        sender.execute { // new day, new meeting point
-            val same = Keys.today() == topicsDay
-            each { if (same) it.beat() else it.reconnect() }
-        }
+        relays.beat()
         if (beats % 3 == 0) for (c in camps) if (c.mute == 0L && silent(c)) c.glance = SystemClock.elapsedRealtime() + 40_000 // the others may be waiting in the spare place
-        tune()
+        relays.tune()
         refreshLan()
         val lost = reach.lost(SystemClock.elapsedRealtime())
         if (linked && silent() && reach.peek(SystemClock.elapsedRealtime(), screen)) { // they may be near and without coverage
@@ -421,90 +407,20 @@ class Radio : Service() {
         main.postDelayed(lookout, 5000)
         beats = 0
         beat()
-        sender.execute { each { it.hurry() } }
+        relays.hurry()
         main.postDelayed({ // a dead line shows up as an unanswered pulse
-            if (on === this) sender.execute { each { it.beat() } }
+            if (on === this) relays.check()
         }, 6000) // Relay allows five seconds for the answer
     }
 
-    private var covered = true // is there any network? Only for "sender"
-
-    private inline fun each(what: (Relay) -> Unit) {
-        for (r in relays.values) what(r)
+    /** We are connected, or no longer. */
+    private fun link(yes: Boolean) {
+        linked = yes
+        reach.link(yes, SystemClock.elapsedRealtime())
+        if (yes) told = false
+        else wake.acquire(Reach.CALM + 3000)
+        main.postDelayed({ look() }, (if (yes) Reach.STAY else Reach.CALM) + 500)
     }
-
-    private inline fun each(c: Camp, what: (Relay) -> Unit) {
-        for ((place, r) in relays) if (c.meets(place)) what(r)
-    }
-
-    /** Connects where the family meets now, and hangs up everywhere else. */
-    fun tune() = sender.execute {
-        if (on !== this) return@execute
-        val wanted = LinkedHashSet<String>()
-        val now = SystemClock.elapsedRealtime()
-        for (c in camps) {
-            val s = c.hearth.server()
-            wanted.addAll(s.places())
-            if (s.spare().isNotEmpty() && covered && (c.mute > 0 && now - c.mute > 3 * 60_000 || now < c.glance)) wanted.add(s.spare())
-        }
-        for (place in ArrayList(relays.keys)) if (place !in wanted) {
-            relays.remove(place)?.close()
-            answers(place, false)
-        }
-        for (place in wanted) if (!relays.containsKey(place)) connect(place)
-    }
-
-    private fun connect(place: String) {
-        var r: Relay? = null
-        val relay = Relay(place, { topics(place) }, { hear(it, r) }, { up -> sender.execute { if (relays[place] === r) answers(place, up) } })
-        r = relay
-        relays[place] = relay
-        if (!covered) relay.network(false)
-    }
-
-    /** A server answers, or no longer does. We are connected while any of them does. */
-    private fun answers(place: String, up: Boolean) {
-        val before = reached.isNotEmpty()
-        if (up) reached.add(place)
-        else reached.remove(place)
-        val after = reached.isNotEmpty()
-        val now = SystemClock.elapsedRealtime()
-        for (c in camps) {
-            c.hearth.online = reached.any { c.meets(it) }
-            if (c.hearth.server().places().any { it in reached }) c.mute = 0
-            else if (c.mute == 0L) {
-                c.mute = now
-                main.postDelayed({ tune() }, 3 * 60_000 + 500)
-            }
-        }
-        if (before != after) {
-            linked = after
-            reach.link(after, now)
-            if (!after) wake.acquire(Reach.CALM + 3000)
-            else told = false
-            main.postDelayed({ look() }, (if (after) Reach.STAY else Reach.CALM) + 500)
-        }
-        if (up) for (c in camps) if (c.meets(place)) {
-            c.hearth.reached(place)
-            c.hearth.hello()
-        }
-        changed()
-    }
-
-    /** Moves the family, once the new place has answered. */
-    fun move(place: String, told: Consumer<Boolean>) = Thread({
-        val up = CountDownLatch(1)
-        val c = here
-        val r = Relay(place, { topics(c) }, { }, { yes -> if (yes) up.countDown() })
-        val works = try {
-            up.await(20, TimeUnit.SECONDS)
-        } catch (e: InterruptedException) {
-            false
-        }
-        r.close()
-        if (works) c.hearth.move(place)
-        main.post { told.accept(works) }
-    }, "move").start()
 
     private fun openLan() = sender.execute {
         val old = lan
@@ -659,21 +575,6 @@ class Radio : Service() {
 
     fun near(): Boolean = lan?.open() == true
 
-    @Volatile private var topicsDay = Keys.today()
-
-    /** What our tribes that meet there listen to. One connection carries them all. */
-    private fun topics(place: String): List<String> = camps.filter { it.meets(place) }.flatMap { topics(it) }
-
-    private fun topics(c: Camp): List<String> {
-        val t = ArrayList<String>()
-        val today = Keys.today()
-        topicsDay = today
-        for (d in today - 1..today + 1) for (k in c.hearth.ring()) if (d >= k.day) t.add(k.topic(d))
-        val now = c.hearth.ring()[0]
-        for (m in c.follows) t.add(now.topic(max(today, now.day), m))
-        return t
-    }
-
     // ---------------------------------------------------------------- talking
 
     fun arm(trip: Item, device: AudioDeviceInfo?): Boolean {
@@ -757,7 +658,7 @@ class Radio : Service() {
     }
 
     fun keys() {
-        sender.execute { each { it.reconnect() } } // to listen at the new meeting points
+        relays.reconnect() // to listen at the new meeting points
         openBlue()
     }
 
@@ -767,11 +668,11 @@ class Radio : Service() {
         sender.execute {
             val sealed = k.seal(p, stream, seq)
             val day = (p.time / Keys.DAY).toInt()
-            if (p.big() && !p.near) each(c) { it.send(k.topic(day, p.voice), sealed) } // photos and videos take one road only
+            if (p.big() && !p.near) relays.send(c, k.topic(day, p.voice), sealed) // photos and videos take one road only
             else {
                 lan?.send(sealed)
                 blue?.send(sealed, null)
-                if (!p.big() && p.type != Packet.HERE) each(c) { it.send(k.topic(day), sealed) }
+                if (!p.big() && p.type != Packet.HERE) relays.send(c, k.topic(day), sealed)
             }
         }
     }
@@ -832,7 +733,7 @@ class Radio : Service() {
         sender.execute {
             val l = lan
             if (l != null && from !== l) l.send(sealed)
-            each(c) { it.send(key.topic(p.day), sealed) }
+            relays.send(c, key.topic(p.day), sealed)
         }
     }
 
@@ -844,7 +745,7 @@ class Radio : Service() {
         c.follows.removeIf { it.contentEquals(media) }
         if (yes) c.follows.add(media)
         val k = c.hearth.ring()[0]
-        sender.execute { each(c) { it.follow(k.topic(max(Keys.today(), k.day), media), yes) } }
+        relays.follow(c, k.topic(max(Keys.today(), k.day), media), yes)
     }
 
     fun arrived(c: Camp, i: Item) {

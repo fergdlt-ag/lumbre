@@ -93,7 +93,7 @@ class Camp(@JvmField val radio: Radio, @JvmField val id: Int, keys: Keys) : Hear
 
     override fun alarm(t: Thing) = radio.notices.alarm(this, t)
 
-    override fun places() = radio.tune()
+    override fun places() = radio.relays.tune()
 
     override fun piece(i: Item, n: Int, audio: ByteArray) = radio.piece(this, i, n, audio)
 
