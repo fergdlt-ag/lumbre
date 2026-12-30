@@ -1527,16 +1527,17 @@ public final class DeviceTest extends Instrumentation {
             plan(radio().camps.get(1), Collections.singleton(leo.h.me), "cine", 1);
             int before = forUs(); // counted over both tribes, and each of them knows us by another number
             Camp home = radio().camps.get(0), football = radio().camps.get(1);
-            Task ours = football.hearth.tasks.add(Hearth.nobody());
-            football.hearth.tasks.write(ours, Task.TEXT, Tasks.text("hinchar el balon"));
-            football.hearth.tasks.write(ours, Task.WHO, Task.number(home.hearth.me));
+            check(radio().here == football, "the task is in the tribe that is not on the screen");
+            Task ours = home.hearth.tasks.add(Hearth.nobody());
+            home.hearth.tasks.write(ours, Task.TEXT, Tasks.text("sacar la basura"));
+            home.hearth.tasks.write(ours, Task.WHO, Task.number(football.hearth.me));
             Thread.sleep(2000);
             check(forUs() == before, "our number of one tribe means nothing in the other");
-            football.hearth.tasks.write(ours, Task.WHO, Task.number(football.hearth.me));
+            home.hearth.tasks.write(ours, Task.WHO, Task.number(home.hearth.me));
             until("one more for us", () -> forUs() == before + 1);
-            football.hearth.tasks.write(ours, Task.DONE, Task.flag(true));
+            home.hearth.tasks.write(ours, Task.DONE, Task.flag(true));
             until("and done", () -> forUs() == before);
-            football.hearth.tasks.write(ours, Task.DROP, Task.flag(true));
+            home.hearth.tasks.write(ours, Task.DROP, Task.flag(true));
             clickStart(app.getString(R.string.plans));
             click(R.string.tasks);
             sees("regar las plantas");
