@@ -850,7 +850,7 @@ public final class DeviceTest extends Instrumentation {
             java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
             one.compress(Bitmap.CompressFormat.PNG, 90, pink);
             Tiles.web = url -> {
-                SystemClock.sleep(300);
+                SystemClock.sleep(url.contains("namedplace") && !url.contains("filter=") ? 2500 : 300); // what is around us comes after the first word of the satellites
                 if (url.contains("namedplace") && url.contains("filter=")) {
                     String filter = android.net.Uri.parse(url).getQueryParameter("filter");
                     if (filter.contains("pedro")) {
