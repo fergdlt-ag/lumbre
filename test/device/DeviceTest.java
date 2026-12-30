@@ -1487,10 +1487,17 @@ public final class DeviceTest extends Instrumentation {
                 return;
             }
             until("it is chosen", () -> radio().nearby.mode() == Reach.DIRECT);
-            until("it looks for the others", () -> direct() != null);
+            until("it looks for the others", () -> app.getString(R.string.direct_looking).equals(direct()));
             check(!radio().nearby.blueOn(), "without Bluetooth");
             Thread.sleep(25_000); // more than one turn: it opens the network, and looks for that of others
-            check(direct() != null, "and goes on");
+            check(app.getString(R.string.direct_looking).equals(direct()), "and goes on: " + direct());
+            shell("svc wifi disable");
+            try {
+                until("it says that the Wi-Fi is off", 30, () -> app.getString(R.string.direct_off).equals(direct()));
+            } finally {
+                shell("svc wifi enable");
+            }
+            until("and goes on by itself when it is on again", 60, () -> app.getString(R.string.direct_looking).equals(direct()));
             open(); // Android may be showing something
             home();
             click(R.string.more);

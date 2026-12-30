@@ -212,6 +212,8 @@
     </string-array>
     <string name="direct_only">Linked by direct Wi-Fi: %1$d</string>
     <string name="direct_looking">Looking for phones by direct Wi-Fi</string>
+    <string name="direct_off">Direct Wi-Fi needs the Wi-Fi switched on</string>
+    <string name="direct_bad">Direct Wi-Fi does not start. Lumbre keeps trying</string>
     <string name="direct_none">This phone cannot make a direct Wi-Fi</string>
     <string name="direct_denied">Without that permission Lumbre cannot make a direct Wi-Fi with your family</string>
     <string name="why_direct">With direct Wi-Fi your phones talk to each other without a router and without internet. Everybody has to choose it on their own phone. It spends more battery than Bluetooth, so go back to Automatic when you do not need it.</string>

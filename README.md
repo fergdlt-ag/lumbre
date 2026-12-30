@@ -124,9 +124,11 @@ one that needs a library would be an app of its own, so that Lumbre never depend
 - **The same Wi-Fi**, even without internet: by itself, with nothing to choose.
 - **Direct Wi-Fi** (Android 10 or newer): **More > How we reach each other > Direct Wi-Fi always on**, on every phone. One phone opens a
   network for the others, without a router, and nobody has to choose or accept anything on it: its name and password come from the key of
-  the tribe and change every day. The phones take turns to open it and to look for it, so it can take a minute until they are linked.
-  Out of reach they look again every three minutes, and at once when you open Lumbre or send something. It should reach farther than
-  Bluetooth, and it spends more. **How far, and how much, is not measured yet.** No app may switch the Wi-Fi on: Lumbre shows you where.
+  the tribe and change every day. The phones take turns of 20 seconds to open it and to look for it,
+  one turn for each person of the tribe, so two of them can take a minute until they are linked, and in a tribe of twelve up to four.
+  Out of reach they look again every three minutes (a tribe of nine or more does not rest), and at once when you open Lumbre or send something.
+  Two groups that have each linked on their own do not join when they meet, unless somebody chooses it again.
+  It should reach farther than Bluetooth, and it spends more. **How far, and how much, is not measured yet.** No app may switch the Wi-Fi on: Lumbre shows you where.
 - **Hotspot**: turn on one phone's hotspot and join it from the others. That is Wi-Fi without internet, too.
 
 **Get ready beforehand:** let everybody join while all is well, choose "always" when Lumbre asks about Bluetooth, and try it once.

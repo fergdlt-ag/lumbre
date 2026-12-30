@@ -211,6 +211,8 @@
     </string-array>
     <string name="direct_only">Unidos por Wi-Fi directo: %1$d</string>
     <string name="direct_looking">Buscando móviles por Wi-Fi directo</string>
+    <string name="direct_off">El Wi-Fi directo necesita el Wi-Fi encendido</string>
+    <string name="direct_bad">El Wi-Fi directo no arranca. Lumbre lo sigue intentando</string>
     <string name="direct_none">Este móvil no puede crear un Wi-Fi directo</string>
     <string name="direct_denied">Sin ese permiso, Lumbre no puede crear un Wi-Fi directo con tu familia</string>
     <string name="why_direct">Con el Wi-Fi directo, vuestros móviles hablan entre sí sin router y sin internet. Cada uno tiene que elegirlo en su móvil. Gasta más batería que el Bluetooth, así que vuelve a Automático cuando no lo necesites.</string>

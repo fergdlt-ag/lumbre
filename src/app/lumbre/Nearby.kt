@@ -24,6 +24,7 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
     @Volatile private var lan: Lan? = null
     @Volatile private var blue: Blue? = null
     private var direct: Direct? = null       // only from the main thread
+    private var directKey: Keys? = null      // whose it is
     @Volatile private var blocked = false    // Bluetooth is off, or not allowed
     private lateinit var glancing: PowerManager.WakeLock
     private lateinit var multicast: WifiManager.MulticastLock
@@ -179,14 +180,16 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
 
     fun blueCount() = blue?.count() ?: 0
 
-    /** How the direct Wi-Fi is doing, or null if there is none. Only from the main thread. */
+    /** How the direct Wi-Fi is doing, or null if nobody has chosen it. Only from the main thread. */
     fun direct(): String? {
-        val n = (direct ?: return null).count
-        return if (n > 0) radio.getString(R.string.direct_only, n) else radio.getString(R.string.direct_looking)
+        if (mode() != Reach.DIRECT) return null
+        val d = direct ?: return radio.getString(R.string.direct_denied)
+        return if (d.count > 0) radio.getString(R.string.direct_only, d.count)
+            else radio.getString(if (!d.on()) R.string.direct_off else if (d.failing) R.string.direct_bad else R.string.direct_looking)
     }
 
     /** Could somebody reach us now without the internet? Then it is worth waking up. */
-    fun reachable() = blue != null || direct != null || lost() && wifi()
+    fun reachable() = blue != null || mode() == Reach.DIRECT || lost() && wifi()
 
     fun near(device: Long): Boolean = near(radio.here, device)
 
@@ -287,37 +290,44 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         radio.changed()
     }
 
-    /** Opens or closes the direct Wi-Fi. "Hurry": somebody is looking, so without waiting for an appointment. */
-    private fun openDirect(hurry: Boolean) {
+    /**
+     * Opens or closes the direct Wi-Fi: that of the tribe on the screen, with the key that it has now. Whoever goes to another tribe, or
+     * is no longer in this one, does not stay on it. "Hurry": somebody is looking, so without waiting for an appointment.
+     */
+    fun openDirect(hurry: Boolean) {
         main.post {
+            val h = radio.hearth
             val old = direct
-            val wanted = if (Radio.on === radio && mode() == Reach.DIRECT && may()) network() else null
-            if (wanted != null && old != null && (old.name == wanted[0] || old.count > 0)) { // a new day does not cut anybody off
+            val key = if (Radio.on === radio && mode() == Reach.DIRECT && h.me != 0 && may()) h.ring()[0] else null
+            val both = key?.direct(max((radio.now() / Keys.DAY).toInt(), key.day))
+            // a new day does not cut anybody off
+            if (key != null && old != null && directKey?.same(key) == true && (old.count > 0 || old.name == both!![0])) {
+                turns(old, h)
                 if (old.count == 0) if (hurry) old.hurry() else old.next()
                 return@post
             }
             direct = null
+            directKey = key
             old?.close()
-            if (wanted != null) {
-                val h = radio.hearth
-                val all = (h.others().map { it.device } + h.peers.me).sorted()
-                direct = Direct(radio, wanted[0], wanted[1], all.indexOf(h.peers.me), all.size, { radio.now() }) { linked() }
+            if (key != null) {
+                val d = Direct(radio, both!![0], both[1], { radio.now() }) { linked() }
+                direct = d
+                turns(d, h)
+                d.hurry()
             }
             ears(Radio.screen)
-            if (old != null || wanted != null) radio.changed()
+            if (old != null || key != null) radio.changed()
         }
+    }
+
+    /** The same order in every phone. */
+    private fun turns(d: Direct, h: Hearth) {
+        val all = (h.others().map { it.device } + h.peers.me).sorted()
+        d.among(all.indexOf(h.peers.me), all.size)
     }
 
     private fun may() = Build.VERSION.SDK_INT >= 29 && radio.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT) &&
         needs(Build.VERSION.SDK_INT).all { Screen.may(radio, it) }
-
-    /** Of the tribe that is on the screen, or null while nobody has let us in. */
-    private fun network(): Array<String>? {
-        val h = radio.hearth
-        if (h.me == 0) return null
-        val k = h.ring()[0]
-        return k.direct(max((radio.now() / Keys.DAY).toInt(), k.day))
-    }
 
     /** Somebody came or went. The new network needs a moment until it has an address. */
     private fun linked() {

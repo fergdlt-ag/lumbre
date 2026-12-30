@@ -188,6 +188,7 @@ class Radio : Service() {
         hearth = c.hearth
         Vault.prefs(this).edit().putInt("here", c.id).apply()
         ears()
+        nearby.openDirect(screen)
         changed()
     }
 
@@ -483,6 +484,7 @@ class Radio : Service() {
     fun keys() {
         relays.reconnect() // to listen at the new meeting points
         nearby.openBlue()
+        nearby.openDirect(false)
     }
 
     fun send(c: Camp, p: Packet, stream: ByteArray, seq: Int, k: Keys) {
