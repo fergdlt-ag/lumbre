@@ -302,8 +302,15 @@ class Radio : Service() {
 
     private val passed = HashSet<String>() // what we have said on this outing
     private var passing = 0L
-    private var lately = IntArray(2)
-    private val found = Runnable { work.post { nearby(lately) } } // what is around us has just arrived
+    private var lately: IntArray? = null // where we were last, on that same outing
+    private val found = Runnable { work.post { arrived() } }
+
+    /** What is around us has just come from the web. It says nothing on another outing, which does not know yet where it is. */
+    @Synchronized
+    private fun arrived() {
+        val at = lately
+        if (at != null && passing == out()?.hearth?.outings?.outing()?.id) nearby(at)
+    }
 
     /** Water, a hut, a pass or a peak that we come close to: each is said once on an outing. */
     @Synchronized
