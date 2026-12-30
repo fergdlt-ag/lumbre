@@ -59,7 +59,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
         for (p in h.others()) menu.add("👤", r.called(p.id) + (if (p.admin) "  \u2605" else "") + "\n" + heard(p)) { person(r, h, p) }
         if (h.admin()) {
             menu.add("➕", R.string.invite) { invite(0) }
-            menu.add("🚚", R.string.move) { a.move() }
+            menu.add("🚚", R.string.move) { a.tribes.move() }
         }
         menu.show(a.getString(R.string.family))
     }
@@ -176,7 +176,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
     /** The button in the middle does something, and leaves the question where it was. */
     private fun stay(d: AlertDialog): AlertDialog {
         val blue: Button? = d.getButton(AlertDialog.BUTTON_NEUTRAL)
-        blue?.setOnClickListener { a.reach(MainActivity.MEET) }
+        blue?.setOnClickListener { a.more.reach(MorePages.MEET) }
         return d
     }
 

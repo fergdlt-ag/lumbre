@@ -280,7 +280,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
             it.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
             it.text = lines.joinToString("\n")
             it.setOnClickListener(if (apart != null) View.OnClickListener { a.people.meet(r, h, apart) }
-                else if (cut && r.blocked()) View.OnClickListener { a.reach(if (r.mode() == Reach.ASK) MainActivity.ONCE else r.mode()) } else null)
+                else if (cut && r.blocked()) View.OnClickListener { a.more.reach(if (r.mode() == Reach.ASK) MorePages.ONCE else r.mode()) } else null)
         }
     }
 
