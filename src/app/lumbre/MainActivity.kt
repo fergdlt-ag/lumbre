@@ -95,8 +95,8 @@ class MainActivity : Screen() {
         } else if (updates.obey(a) || r == null) return
         else if (a == "listen") r.listen(if (pendingCamp < 0) r.here else r.camp(pendingCamp))
         else if (a == "reach") {
-            if (r.mode() == Reach.ASK) more.offer()
-            else more.reach(r.mode())
+            if (r.nearby.mode() == Reach.ASK) more.offer()
+            else more.reach(r.nearby.mode())
         }
     }
 
@@ -258,9 +258,9 @@ class MainActivity : Screen() {
     /** After sending anything: did it have a way out? */
     fun sent() {
         val r = Radio.on ?: return
-        r.wrote()
+        r.nearby.wrote()
         tribes.said()
-        if (r.offer(true)) more.offer()
+        if (r.nearby.offer(true)) more.offer()
     }
 
     fun home() = fires.home()

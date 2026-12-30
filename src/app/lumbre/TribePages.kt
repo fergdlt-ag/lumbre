@@ -324,7 +324,7 @@ class TribePages(a: MainActivity) : Pages(a) {
                 val place = address(f)
                 if (place != null && place != r.hearth.server().now) {
                     a.toast(R.string.up_wait)
-                    r.move(place) { ok -> if (!a.isFinishing) a.tell(if (ok) R.string.move_ok else R.string.move_bad) }
+                    r.relays.move(r.here, place) { ok -> if (!a.isFinishing) a.tell(if (ok) R.string.move_ok else R.string.move_bad) }
                 }
             }.show()
     }
