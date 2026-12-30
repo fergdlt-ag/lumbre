@@ -148,7 +148,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
             behind.invalidate()
         }
         a.show(layers, root)
-        refresh()
+        a.refresh()
     }
 
     /** Where one writes, with the plus on one side, and on the other the microphone until there is something to send. */

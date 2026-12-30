@@ -504,7 +504,7 @@ class MainActivity : Screen() {
     // ---------------------------------------------------------------- what the radio knows
 
     /** Paints it. Called whenever anything changes. */
-    private fun refresh() {
+    fun refresh() {
         val r = Radio.on
         if (r != null && elsewhere(r)) return
         for (p in pages) p.refresh()
