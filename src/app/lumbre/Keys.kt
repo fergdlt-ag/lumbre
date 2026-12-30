@@ -98,7 +98,7 @@ class Keys private constructor(
     fun seal(p: Packet, stream: ByteArray, seq: Int): ByteArray {
         val d = (p.time / DAY).toInt()
         val head = ByteBuffer.allocate(HEAD).putInt(d).put(stream).putInt(seq).array()
-        return head + gcm(Cipher.ENCRYPT_MODE, d, stream, seq, head).doFinal(p.pack())
+        return head + sure { gcm(Cipher.ENCRYPT_MODE, d, stream, seq, head).doFinal(p.pack()) }
     }
 
     /** Returns null for anything that is not a genuine, recent packet from this family. */
@@ -179,10 +179,17 @@ class Keys private constructor(
         private fun hex(raw: ByteArray) = raw.joinToString("") { String.format("%02x", it) }
 
         @JvmStatic
-        fun hmac(key: ByteArray, data: ByteArray): ByteArray {
+        fun hmac(key: ByteArray, data: ByteArray): ByteArray = sure {
             val m = Mac.getInstance("HmacSHA256")
             m.init(SecretKeySpec(key, "HmacSHA256"))
-            return m.doFinal(data)
+            m.doFinal(data)
+        }
+
+        /** What every phone can do. If this one cannot, that is no matter of a wrong packet, and must not look like one. */
+        internal inline fun <T> sure(what: () -> T): T = try {
+            what()
+        } catch (e: GeneralSecurityException) {
+            throw IllegalStateException(e)
         }
     }
 }

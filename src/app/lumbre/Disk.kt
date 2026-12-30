@@ -22,7 +22,7 @@ class Disk(private val dir: File, key: ByteArray) {
 
     /** A name that says nothing to whoever sees the list of files. */
     fun hide(name: String): String {
-        val m = MessageDigest.getInstance("SHA-256")
+        val m = Keys.sure { MessageDigest.getInstance("SHA-256") }
         m.update(key.encoded)
         return m.digest(name.toByteArray()).copyOf(16).joinToString("") { String.format("%02x", it) }
     }
