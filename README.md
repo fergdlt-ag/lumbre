@@ -12,6 +12,12 @@ No accounts, no phone numbers, no ads, no libraries, no cloud. About 10,000 line
 4. Hold the red button to talk. Let go when you finish. While you are listening, with Lumbre open, both volume keys held together do the same.
    If your phone uses those two keys for an accessibility shortcut (TalkBack, for example), that one comes first: it can be changed in Android's settings, under Accessibility.
 
+**Bluetooth headset walkie (Android 12+).** Open your own active outing, then **Details > Headset walkie**. Check the names and enable it for this outing. Allow the microphone and the ongoing notification. A foreground microphone service lets the gesture work with the screen locked. Audio settings select the Bluetooth call device while talking. Enabling alone sends nothing.
+
+First use **Test button** to check for automatic playback without opening the microphone. Disable autoplay on the headset. With a single Bluetooth call headset connected, wait five seconds after enabling, then use its play/pause gesture twice, one to three seconds apart. The first beep asks for confirmation. Wait for the ready tone, speak, then repeat the gesture to stop. Each turn lasts at most 15 seconds including connection time. The recipients are those of the outing, even if another chat is open. As with the red button, talking enables listening for replies.
+
+Android chooses which app gets the key. Another player may take it, and other system media controls can send the same command. Use this only when ready to speak. Disable it from the map or the notification. Returning, stopping sharing, changing tribe, losing the headset or reaching the agreed return time ends the grant. It never survives a service restart.
+
 **What Android asks for.** Notifications let you know when somebody writes, speaks or is late coming back. You can listen and write without a microphone. Lumbre asks for it when you try to speak, check the sound or use the camera for photos and videos with sound. Scanning a QR only needs the camera.
 Bluetooth finds nearby phones or sensors. Before Android 12, Android calls that a location permission. An outing uses precise location to share your route with the people in the conversation, including with the screen off.
 If messages arrive late, **More > Listen while the phone sleeps** lets you change how Android saves battery. This may cost more battery. You can change permissions in the phone settings under Apps > Lumbre.

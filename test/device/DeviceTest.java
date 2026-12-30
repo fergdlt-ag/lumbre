@@ -945,6 +945,23 @@ public final class DeviceTest extends Instrumentation {
             clickStart("Al monte");
             click(R.string.details);
             sees(R.string.on_map);
+            if (Build.VERSION.SDK_INT >= 31) {
+                check(radio().headset == null, "an outing alone cannot arm the microphone");
+                sees(R.string.buds);
+                headsetKeys();
+                if (Headset.find(app.getSystemService(android.media.AudioManager.class)) == null) {
+                    click(R.string.buds);
+                    click(R.string.buds_test);
+                    sees(R.string.buds_test_help);
+                    check(!radio().recording && radio().headset == null, "button test never arms the microphone");
+                    click(app.getString(android.R.string.ok));
+                    click(R.string.buds);
+                    click(R.string.buds_arm);
+                    sees(R.string.buds_missing);
+                    click(app.getString(android.R.string.ok));
+                    check(!radio().recording && radio().headset == null, "no fallback to phone microphone");
+                }
+            }
             click(R.string.strip_on);
             back();
             until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
@@ -2035,6 +2052,29 @@ public final class DeviceTest extends Instrumentation {
     /** What the campfire shows above somebody. */
     private static String spot(String type, String name, double lat, double lon) {
         return "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[" + lon + "," + lat + "]},\"properties\":{\"tipo\":\"" + type + "\",\"etiqueta\":\"" + name + "\"}}";
+    }
+
+    private static void headsetKeys() {
+        Headset.Buttons b = new Headset.Buttons(0);
+        int play = android.view.KeyEvent.KEYCODE_MEDIA_PLAY, pause = android.view.KeyEvent.KEYCODE_MEDIA_PAUSE;
+        int toggle = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        check(b.command(1000, toggle, 4000, 4000, false) == 0, "initial autoplay ignored");
+        check(b.command(10123, toggle, 5000, 5000, false) == 0, "an app cannot start a transmission");
+        check(b.command(1000, toggle, 5000, 8000, false) == 0, "old press");
+        check(b.command(1000, pause, 5000, 5000, false) == 0, "pause cannot start");
+        check(b.command(1000, play, 6000, 6000, false) == Headset.Buttons.CONFIRM, "autoplay cannot start");
+        check(b.command(1000, play, 6100, 6110, false) == 0, "duplicate press");
+        check(b.command(1000, play, 9500, 9500, false) == Headset.Buttons.CONFIRM, "confirmation expired");
+        check(b.command(1000, play, 10400, 10400, false) == Headset.Buttons.BEGIN, "confirm play");
+        check(b.command(1000, pause, 11000, 11000, true) == Headset.Buttons.END, "stop");
+        check(b.command(1002, toggle, 12000, 12000, false) == Headset.Buttons.CONFIRM, "a single toggle may also be autoplay");
+        check(b.command(1002, toggle, 13000, 13000, false) == Headset.Buttons.BEGIN, "second gesture begins");
+        check(b.command(1002, toggle, 14000, 14000, true) == Headset.Buttons.END, "one gesture stops");
+        check(b.command(1000, play, 15000, 15000, false) == Headset.Buttons.CONFIRM, "new request");
+        check(b.command(1002, play, 16000, 16000, false) == Headset.Buttons.CONFIRM, "different controller");
+        check(b.command(1002, toggle, 17000, 17000, false) == Headset.Buttons.CONFIRM, "different key");
+        b.cooldown(17500);
+        check(b.command(1002, toggle, 18000, 18000, false) == 0, "route change cancels confirmation");
     }
 
     /** On the mountain, with the map open. The satellites have just said that we are at 40.85, -3.95. */
