@@ -51,7 +51,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import java.io.BufferedInputStream
@@ -72,13 +71,14 @@ import kotlin.math.roundToInt
 
 /** The screens: welcome, who are you, the fire, the invitation, the scanner, the messages. */
 class MainActivity : Screen() {
-    val waypoint = Waypoint(this)
     @JvmField val outings = OutingPages(this)
     val updates = Updates(this)
     val take = TakePages(this)
     val tribes = TribePages(this)
     val plugins = PluginPages(this)
     private val plans = PlanPages(this)
+    private val volume = Volume(this)
+    private val pages = listOf(plans, outings, tribes, plugins, take, volume) // Back goes to the first that wants it
 
     // On the fire, while it is there
     private var fire: FireView? = null
@@ -122,7 +122,7 @@ class MainActivity : Screen() {
     var circle = 0L                           // the open conversation
         private set
     private val asked = TreeSet<Int>()
-    var viewing = false
+    private var viewing = false
     var returnChat = false
     private var inviting = false
     private var naming = false
@@ -140,7 +140,7 @@ class MainActivity : Screen() {
         animal = prefs.getInt("animal", 0)
         clean()
         if (b != null) {
-            waypoint.restore(b)
+            for (p in pages) p.restore(b)
             b.getIntArray("chosen")?.let { chosen.addAll(it.asIterable()) }
         }
         if (!Vault.any(this)) {
@@ -162,9 +162,9 @@ class MainActivity : Screen() {
     /** If Android closes us while the gallery is open, a photo for one person must not end up with everybody. */
     override fun onSaveInstanceState(b: Bundle) {
         super.onSaveInstanceState(b)
-        waypoint.save(b)
+        for (p in pages) p.save(b)
         b.putIntArray("chosen", chosen.toIntArray())
-        b.putBoolean("chat", chat != null || viewing && returnChat || restoreChat)
+        b.putBoolean("chat", chat != null || (viewing || pages.any { it.viewing }) && returnChat || restoreChat)
         pendingChat?.let { b.putLong("pending", it) }
     }
 
@@ -201,7 +201,7 @@ class MainActivity : Screen() {
 
     override fun onResume() {
         super.onResume()
-        outings.resume()
+        for (p in pages) p.resume()
         Radio.screen = true
         Radio.watcher = Runnable { refresh() }
         if (Vault.any(this)) {
@@ -213,9 +213,7 @@ class MainActivity : Screen() {
     }
 
     override fun onPause() {
-        outings.pause()
-        keys.forget()
-        byKeys = false
+        for (p in pages) p.pause()
         Radio.screen = false
         Radio.reading = ""
         Radio.watcher = null
@@ -224,16 +222,16 @@ class MainActivity : Screen() {
             it.visible(false)
         }
         if (scan != null) welcome()
-        if (camera != null || player != null) returnFromMedia() // let go of the camera and the sound
+        if (camera != null || player != null) goBack() // let go of the camera and the sound
         super.onPause()
     }
 
     @Deprecated("The way back on every Android that we know")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (plans.isOpen()) plans.close()
-        else if (scan != null || naming || tribes.mapped() || plugins.isOpen()) begin()
-        else if (viewing) returnFromMedia()
+        if (pages.any { it.back() }) return
+        if (scan != null || naming) begin()
+        else if (viewing) goBack()
         else if (inviting || chat != null) {
             chosen.clear() // at the fire we speak to everybody
             home()
@@ -247,12 +245,14 @@ class MainActivity : Screen() {
 
     // ---------------------------------------------------------------- 1. welcome, and who are you
 
-    private fun returnFromMedia() {
+    /** From a picture or a map to where we were. */
+    fun goBack() {
         if (returnChat && Radio.on != null) messages(chosen)
         else begin()
     }
 
-    private fun begin() {
+    /** The first screen: the fire, or the welcome if there is none. */
+    fun begin() {
         if (Vault.any(this)) home()
         else welcome()
     }
@@ -289,10 +289,10 @@ class MainActivity : Screen() {
         note = null
         faces = null
         Radio.reading = ""
-        outings.leave()
-        tribes.leave()
-        plans.leave()
-        plugins.leave()
+        for (p in pages) {
+            p.leave()
+            p.viewing = false
+        }
         ended = null
         around = ""
         closeScan()
@@ -336,17 +336,9 @@ class MainActivity : Screen() {
         page.addView(quiet(R.string.personal_map) { personalMap() }, wide(8))
     }
 
-    /** Whoever holds the phone for a moment should not begin to count for its owner. */
-    @Suppress("DEPRECATION")
-    fun prove() {
-        val i: Intent? = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(getString(R.string.talk_count), getString(R.string.talk_prove))
-        if (i == null) tribes.count(true) // this phone has no lock
-        else startActivityForResult(i, 6)
-    }
-
     fun scan() {
         if (allowed(Manifest.permission.CAMERA)) scanner()
-        else ask(2, R.string.why_scan, Manifest.permission.CAMERA)
+        else ask(Allow.SCAN, R.string.why_scan, Manifest.permission.CAMERA)
     }
 
     /** A name and an animal, and in. With a QR we join a family, without one we start it. */
@@ -454,7 +446,7 @@ class MainActivity : Screen() {
         home()
         Radio.start(this)
         if (firstFamily && Build.VERSION.SDK_INT >= 33 && !allowed(Manifest.permission.POST_NOTIFICATIONS))
-            ask(1, R.string.why_notices, Manifest.permission.POST_NOTIFICATIONS)
+            ask(Allow.NOTICES, R.string.why_notices, Manifest.permission.POST_NOTIFICATIONS)
     }
 
     // ---------------------------------------------------------------- 2. the fire
@@ -603,10 +595,7 @@ class MainActivity : Screen() {
     private fun refresh() {
         val r = Radio.on
         if (r != null && elsewhere(r)) return
-        outings.refresh()
-        tribes.refresh()
-        plans.refresh()
-        plugins.refresh()
+        for (p in pages) p.refresh()
         if (r != null) {
             val h = r.hearth
             if ((pendingChat != null || restoreChat) && opened(h)) return
@@ -1027,112 +1016,23 @@ class MainActivity : Screen() {
         s.says = words.joinToString(", ")
     }
 
-    // ---------------------------------------------------------------- the volume, and talking with its keys
-
-    /** Whoever taps play wants to hear something. */
-    private fun audible() {
-        if (Loud.get(this) == 0) loud()
-    }
-
-    private var knob: AlertDialog? = null
-    private lateinit var level: SeekBar // on it
-
-    /** The volume of Lumbre, which is not that of the phone. */
-    private fun loud() {
-        if (knob != null) return
-        level = SeekBar(this)
-        level.max = Loud.MOST
-        level.progress = Loud.get(this)
-        level.setPadding(dp(28), dp(22), dp(28), dp(22))
-        level.contentDescription = getString(R.string.loud)
-        level.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar, v: Int, finger: Boolean) {
-                Loud.set(this@MainActivity, v)
-                hide(4000)
-            }
-
-            override fun onStartTrackingTouch(s: SeekBar) {}
-
-            override fun onStopTrackingTouch(s: SeekBar) {
-                Radio.on?.taste()
-            }
-        })
-        val d = AlertDialog.Builder(this).setTitle(if (Loud.outside(this)) R.string.loud_ears else R.string.loud).setMessage(R.string.keys_help).setView(level).create()
-        d.setOnKeyListener { _, code, e -> turn(code, e) }
-        d.setOnDismissListener { knob = null }
-        knob = d
-        d.show()
-        hide(6000)
-    }
-
-    private val gone = Runnable { knob?.dismiss() }
-
-    private fun hide(ms: Long) {
-        level.removeCallbacks(gone)
-        level.postDelayed(gone, ms)
-    }
-
-    private val keys = Chord()
-    private var loudBefore = 0
-    private var byKeys = false
-    private val late = Runnable { does(keys.late()) }
-
-    /** While Lumbre is on the screen, the volume keys move its own volume. Both held together talk, if we are listening. */
-    private fun turn(code: Int, e: KeyEvent): Boolean {
-        val up = code == KeyEvent.KEYCODE_VOLUME_UP
-        if (!up && code != KeyEvent.KEYCODE_VOLUME_DOWN || fire == null && chat == null && player == null) return false
-        if (e.action == KeyEvent.ACTION_DOWN) {
-            val again = e.repeatCount > 0
-            if (!again) {
-                window.decorView.removeCallbacks(late)
-                window.decorView.postDelayed(late, Chord.WAIT)
-            }
-            val what = keys.press(up, again)
-            if (what == Chord.NOTHING && !again) loudBefore = Loud.get(this)
-            does(what)
-        } else if (e.action == KeyEvent.ACTION_UP) does(keys.release(up))
-        return true
-    }
-
-    private fun does(what: Int) {
-        if (what == Chord.LOUDER || what == Chord.SOFTER) {
-            Loud.set(this, Loud.get(this) + (if (what == Chord.LOUDER) 1 else -1))
-            loud()
-            level.progress = Loud.get(this)
-        } else if (what == Chord.TALK) {
-            Loud.set(this, loudBefore) // the first finger may have moved it
-            if (knob != null) {
-                level.progress = loudBefore
-                level.removeCallbacks(gone) // it stays while we talk: the keys belong to its window
-            }
-            val r = Radio.on
-            if (r == null || r.hearth.me == 0 || player != null) return
-            if (!r.listening) {
-                toast(R.string.keys_listen)
-                return
-            }
-            byKeys = true
-            window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            hold(true)
-        } else if (what == Chord.STOP && byKeys) {
-            byKeys = false
-            hold(false)
-            if (knob != null) hide(1000)
-        }
-    }
-
     /** The button to talk, or the keys. */
-    private fun hold(yes: Boolean) {
+    fun hold(yes: Boolean) {
         val r = Radio.on ?: return
         if (!allowed(Manifest.permission.RECORD_AUDIO)) {
-            if (yes) ask(3, R.string.why_talk, Manifest.permission.RECORD_AUDIO)
+            if (yes) ask(Allow.TALK, R.string.why_talk, Manifest.permission.RECORD_AUDIO)
             return
         }
         r.talk(yes, TreeSet(chosen))
         if (!yes) sent()
     }
 
-    override fun dispatchKeyEvent(e: KeyEvent) = turn(e.keyCode, e) || super.dispatchKeyEvent(e)
+    override fun dispatchKeyEvent(e: KeyEvent) = volume.turn(e.keyCode, e) || super.dispatchKeyEvent(e)
+
+    /** Are we where voices sound, so that the volume keys are for them? */
+    fun sounds() = fire != null || chat != null || playing()
+
+    fun playing() = player != null
 
     // ---------------------------------------------------------------- the menu of the fire
 
@@ -1202,10 +1102,10 @@ class MainActivity : Screen() {
         val r = Radio.on
         if (r == null || r.recording || r.speaking != null) return
         if (!allowed(Manifest.permission.RECORD_AUDIO)) {
-            ask(9, R.string.why_sound, Manifest.permission.RECORD_AUDIO)
+            ask(Allow.SOUND, R.string.why_sound, Manifest.permission.RECORD_AUDIO)
             return
         }
-        audible()
+        volume.audible()
         val d = AlertDialog.Builder(this).setTitle(R.string.sound).setMessage(getString(R.string.sound_wait)).setCancelable(false).show()
         val a = getSystemService(AudioManager::class.java)
         val volume = "${Build.MODEL} ${Build.VERSION.RELEASE} · volume ${Loud.get(this)}/${Loud.MOST}, phone ${a.getStreamVolume(AudioManager.STREAM_MUSIC)}/${a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}"
@@ -1238,7 +1138,7 @@ class MainActivity : Screen() {
         updates.menu(h, menu)
         menu.add("🗺", R.string.personal_map) { personalMap() }
         if (r != null && r.last != null && r.speaking == null && !r.recording) menu.add("🔁", R.string.replay) {
-            audible()
+            volume.audible()
             Radio.on?.replay()
         }
         if (inside != null && h != null) {
@@ -1250,7 +1150,7 @@ class MainActivity : Screen() {
         }
         menu.add("📡", R.string.reach) { reachMenu() }
         if (h != null) menu.add("✏\uFE0F", R.string.rename) { rename() }
-        menu.add("🔊", R.string.loud) { loud() }
+        menu.add("🔊", R.string.loud) { volume.show() }
         if (inside != null) {
             menu.add("🎧", R.string.sound) { sound() }
             menu.add("❓", R.string.signs) { signs() }
@@ -1282,14 +1182,14 @@ class MainActivity : Screen() {
         val needs = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
             else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION) // older Androids file Bluetooth search under location
         if (blue && !needs.all { allowed(it) }) {
-            ask(4, R.string.why_blue, *needs)
+            ask(Allow.BLUE, R.string.why_blue, *needs)
             return
         }
         if (how != ONCE && how != MEET) prefs.edit().putInt("reach", how).commit()
         val r = Radio.on
         val now = how != Reach.AUTO || r == null || !r.linked // with coverage there is no hurry
         val a: BluetoothAdapter? = getSystemService(BluetoothManager::class.java).adapter
-        if (blue && now && a != null && !a.isEnabled) startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 3)
+        if (blue && now && a != null && !a.isEnabled) startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), Bring.BLUE)
         if (r == null) return
         if (how == ONCE) r.only()
         else if (how == MEET) r.meet()
@@ -1544,7 +1444,7 @@ class MainActivity : Screen() {
         val r = Radio.on
         if (r == null || r.hearth.me == 0) return
         if (!allowed(Manifest.permission.CAMERA) || !allowed(Manifest.permission.RECORD_AUDIO)) {
-            ask(5, R.string.why_camera, Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            ask(Allow.CAMERA, R.string.why_camera, Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
             return
         }
         val to = Readers(tribe(), chosen)
@@ -1621,27 +1521,17 @@ class MainActivity : Screen() {
     }
 
     private fun gallery() = startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
-        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")), 1)
+        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")), Bring.PICTURE)
 
     public override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         val u = if (result == RESULT_OK) data?.data else null
-        if (code == Waypoint.SAVE) {
-            waypoint.result(u)
-            return
-        }
-        if (code == 3) Radio.on?.openBlue() // Bluetooth is on, or not
-        if (code == TakePages.PROOF && result == RESULT_OK) take.proved()
-        if (code == 6 && result == RESULT_OK) tribes.count(true)
-        if (u == null) return
-        when (code) {
-            1 -> chosenFrom(u)
-            2 -> away { // a photo of the invitation, taken with any camera
-                val raw = Pictures.invitation(Pictures.fromGallery(this, u))
-                val k = Keys.fromBytes(raw)
-                Runnable { if (k != null) scanned(k) else tell(if (Keys.ours(raw)) R.string.scan_old else R.string.scan_none) }
-            }
-            4 -> outings.open(u)
-            TakePages.CODE -> take.into(u)
+        for (p in pages) p.brought(code, result == RESULT_OK, u)
+        if (code == Bring.BLUE) Radio.on?.openBlue() // it is on, or not
+        if (code == Bring.PICTURE && u != null) chosenFrom(u)
+        if (code == Bring.CODE && u != null) away { // a photo of the invitation, taken with any camera
+            val raw = Pictures.invitation(Pictures.fromGallery(this, u))
+            val k = Keys.fromBytes(raw)
+            Runnable { if (k != null) scanned(k) else tell(if (Keys.ours(raw)) R.string.scan_old else R.string.scan_none) }
         }
     }
 
@@ -1731,11 +1621,11 @@ class MainActivity : Screen() {
         foot.addView(button(R.string.send, true) {
             val c = Radio.on?.camp(to.tribe)
             film = null // it goes with the message now, not with the screen
-            returnFromMedia()
+            goBack()
             send(c)
             sent()
         }, wide(8))
-        foot.addView(button(R.string.discard, false) { returnFromMedia() }, wide(8))
+        foot.addView(button(R.string.discard, false) { goBack() }, wide(8))
         full(b, foot)
     }
 
@@ -1973,7 +1863,7 @@ class MainActivity : Screen() {
         if (i.kind == Item.VOICE) bubble.setOnClickListener {
             if (h.missing(i)) missing()
             if (i.length > 0) {
-                audible()
+                volume.audible()
                 r.play(i) // what there is of it
             }
         }
@@ -2055,7 +1945,7 @@ class MainActivity : Screen() {
         foot.setBackgroundColor(0xCC17405A.toInt())
         foot.setPadding(dp(24), dp(16), dp(24), dp(16))
         foot.addView(hint)
-        foot.addView(button(R.string.scan_photo, false) { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 2) })
+        foot.addView(button(R.string.scan_photo, false) { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), Bring.CODE) })
         val root = FrameLayout(this)
         root.addView(view, FrameLayout.LayoutParams(FILL, FILL))
         root.addView(foot, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM))
@@ -2108,27 +1998,29 @@ class MainActivity : Screen() {
     }
 
     override fun onRequestPermissionsResult(code: Int, p: Array<String>, granted: IntArray) {
-        if (code == 12) outings.located()
-        else if (code == 11) plugins.allowed()
-        else if (granted.isEmpty()) return
-        else if (granted.any { it != PackageManager.PERMISSION_GRANTED }) {
-            if (code != 1) refused(code) // the weekly reminder offers notification settings
-        } else when (code) {
-            2 -> scanner()
-            3 -> toast(R.string.press_again) // never start recording after a permission dialog
-            4 -> reach(wish)
-            5 -> camera()
-            7 -> outings.outing()
-            9 -> sound()
+        if (code != Allow.NEAR && code != Allow.SENSOR) { // those look for themselves at what they have got
+            if (granted.isEmpty()) return
+            if (granted.any { it != PackageManager.PERMISSION_GRANTED }) {
+                if (code != Allow.NOTICES) refused(code) // the weekly reminder offers its settings
+                return
+            }
+        }
+        for (one in pages) one.granted(code)
+        when (code) {
+            Allow.SCAN -> scanner()
+            Allow.TALK -> toast(R.string.press_again) // never start recording after a permission dialog
+            Allow.BLUE -> reach(wish)
+            Allow.CAMERA -> camera()
+            Allow.SOUND -> sound()
         }
     }
 
     private fun refused(code: Int) {
         val why = when (code) {
-            2 -> R.string.why_scan
-            4 -> R.string.blue_denied
-            5 -> R.string.why_camera
-            7 -> R.string.need_place
+            Allow.SCAN -> R.string.why_scan
+            Allow.BLUE -> R.string.blue_denied
+            Allow.CAMERA -> R.string.why_camera
+            Allow.PLACE -> R.string.need_place
             else -> R.string.need_mic
         }
         AlertDialog.Builder(this).setMessage(why).setNegativeButton(R.string.later, null)

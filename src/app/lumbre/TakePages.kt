@@ -29,7 +29,12 @@ import java.util.Locale
  * A copy of what we have, in a folder that the person chooses: one with the conversations and voices, and one with the photos and videos.
  * Android gives us that folder and no other. The copy is no longer sealed, and the screen says so.
  */
-class TakePages(private val a: MainActivity) {
+class TakePages(a: MainActivity) : Pages(a) {
+    override fun brought(what: Int, well: Boolean, file: Uri?) {
+        if (what == Bring.PROOF && well) proved()
+        if (what == Bring.FOLDER && file != null) into(file)
+    }
+
     /** What was chosen, and how far we are. */
     private class Job(val camp: Camp, val words: Boolean, val pictures: Boolean, val circles: Map<Long, String>) {
         var proved = 0L // when the owner of the phone said yes
@@ -100,7 +105,7 @@ class TakePages(private val a: MainActivity) {
         }
         if (Build.VERSION.SDK_INT < 30) {
             val i: Intent? = lock.createConfirmDeviceCredentialIntent(a.getString(R.string.take), a.getString(R.string.take_prove))
-            if (i != null) a.startActivityForResult(i, PROOF)
+            if (i != null) a.startActivityForResult(i, Bring.PROOF)
             return
         }
         val finger = a.getSystemService(BiometricManager::class.java).canAuthenticate(Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
@@ -118,13 +123,13 @@ class TakePages(private val a: MainActivity) {
     }
 
     /** It is the owner. Now, where to? */
-    fun proved() {
+    private fun proved() {
         val j = job ?: return
         j.proved = SystemClock.elapsedRealtime()
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Pictures"))
         try {
-            a.startActivityForResult(i, CODE)
+            a.startActivityForResult(i, Bring.FOLDER)
         } catch (e: ActivityNotFoundException) {
             a.toast(R.string.up_failed)
         }
@@ -149,7 +154,7 @@ class TakePages(private val a: MainActivity) {
     }
 
     /** The folder has been chosen. */
-    fun into(tree: Uri) {
+    private fun into(tree: Uri) {
         val j = job
         job = null
         if (j == null || j.proved == 0L || SystemClock.elapsedRealtime() - j.proved > PROVED) {
@@ -346,8 +351,6 @@ class TakePages(private val a: MainActivity) {
     }
 
     companion object {
-        const val CODE = 7
-        const val PROOF = 8
         private const val PROVED = 5 * 60_000 // for how long a fingerprint is worth: the time to choose a folder
         private const val INCOMPLETE = "incomplete"
         private var job: Job? = null          // chosen, while Android asks for the folder. It outlives the screen
