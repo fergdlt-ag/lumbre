@@ -16,12 +16,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.Editable
@@ -36,11 +33,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.view.View
-import android.view.ViewGroup.LayoutParams
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
@@ -53,21 +46,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.io.BufferedInputStream
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.FileInputStream
-import java.io.IOException
-import java.io.InputStream
 import java.util.Date
 import java.util.TreeSet
-import java.util.UUID
-import java.util.concurrent.Executors
 import java.util.function.Consumer
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** The screens: welcome, who are you, the fire, the invitation, the scanner, the messages. */
 class MainActivity : Screen() {
@@ -77,8 +61,9 @@ class MainActivity : Screen() {
     val tribes = TribePages(this)
     val plugins = PluginPages(this)
     private val plans = PlanPages(this)
+    private val photos = PhotoPages(this)
     private val volume = Volume(this)
-    private val pages = listOf(plans, outings, tribes, plugins, take, volume) // Back goes to the first that wants it
+    private val pages = listOf(plans, outings, photos, tribes, plugins, take, volume) // Back goes to the first that wants it
 
     // On the fire, while it is there
     private var fire: FireView? = null
@@ -122,14 +107,10 @@ class MainActivity : Screen() {
     var circle = 0L                           // the open conversation
         private set
     private val asked = TreeSet<Int>()
-    private var viewing = false
     var returnChat = false
     private var inviting = false
     private var naming = false
     private var scan: ScanView? = null
-    private var camera: CameraView? = null
-    private var film: File? = null // the video that is being taken or looked at. It goes with the screen
-    private var player: MediaPlayer? = null
     private var animal = 0
     private var entries = 0
     private var relay = RELAY
@@ -138,7 +119,7 @@ class MainActivity : Screen() {
         super.onCreate(b)
         volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys are for the voices, also while nobody speaks
         animal = prefs.getInt("animal", 0)
-        clean()
+        photos.clean()
         if (b != null) {
             for (p in pages) p.restore(b)
             b.getIntArray("chosen")?.let { chosen.addAll(it.asIterable()) }
@@ -164,7 +145,7 @@ class MainActivity : Screen() {
         super.onSaveInstanceState(b)
         for (p in pages) p.save(b)
         b.putIntArray("chosen", chosen.toIntArray())
-        b.putBoolean("chat", chat != null || (viewing || pages.any { it.viewing }) && returnChat || restoreChat)
+        b.putBoolean("chat", chat != null || pages.any { it.viewing } && returnChat || restoreChat)
         pendingChat?.let { b.putLong("pending", it) }
     }
 
@@ -213,7 +194,6 @@ class MainActivity : Screen() {
     }
 
     override fun onPause() {
-        for (p in pages) p.pause()
         Radio.screen = false
         Radio.reading = ""
         Radio.watcher = null
@@ -221,8 +201,8 @@ class MainActivity : Screen() {
             it.talk(false, chosen)
             it.visible(false)
         }
+        for (p in pages) p.pause()
         if (scan != null) welcome()
-        if (camera != null || player != null) goBack() // let go of the camera and the sound
         super.onPause()
     }
 
@@ -231,7 +211,6 @@ class MainActivity : Screen() {
     override fun onBackPressed() {
         if (pages.any { it.back() }) return
         if (scan != null || naming) begin()
-        else if (viewing) goBack()
         else if (inviting || chat != null) {
             chosen.clear() // at the fire we speak to everybody
             home()
@@ -239,7 +218,7 @@ class MainActivity : Screen() {
     }
 
     override fun onDestroy() {
-        film?.delete()
+        for (p in pages) p.end()
         super.onDestroy()
     }
 
@@ -296,16 +275,6 @@ class MainActivity : Screen() {
         ended = null
         around = ""
         closeScan()
-        camera?.close()
-        camera = null
-        film?.delete()
-        film = null
-        player?.let {
-            it.release()
-            Loud.end(applicationContext)
-        }
-        player = null
-        viewing = false
         leaveInvite()
         fire = null
         chat = null
@@ -791,7 +760,7 @@ class MainActivity : Screen() {
     }
 
     /** Says plainly what is missing and why, and offers one more try. */
-    private fun missing() {
+    fun missing() {
         AlertDialog.Builder(this).setTitle(R.string.missing_title).setMessage(R.string.missing_help)
             .setNegativeButton(R.string.guard_close, null)
             .setPositiveButton(R.string.retry) { _, _ ->
@@ -1032,7 +1001,9 @@ class MainActivity : Screen() {
     /** Are we where voices sound, so that the volume keys are for them? */
     fun sounds() = fire != null || chat != null || playing()
 
-    fun playing() = player != null
+    fun playing() = photos.playing()
+
+    fun inChat() = chat != null
 
     // ---------------------------------------------------------------- the menu of the fire
 
@@ -1388,7 +1359,7 @@ class MainActivity : Screen() {
     /** Everything that is not words or voice. */
     private fun plus() {
         val menu = Menu(this)
-        menu.add("📷", R.string.camera) { camera() }
+        menu.add("📷", R.string.camera) { photos.camera() }
         menu.add("⛰\uFE0F", R.string.outing) { outings.outing() }
         menu.add("🗺", R.string.personal_map) { personalMap() }
         for ((sign, text) in listOf("👍" to R.string.im_ok, "📍" to R.string.where, "🆘" to R.string.help)) menu.add(sign, text) { post(getString(text)) }
@@ -1434,321 +1405,16 @@ class MainActivity : Screen() {
         }
     }
 
-    // ---------------------------------------------------------------- 6. photos and videos
-
     fun recipients(): String = getString(R.string.only_for, if (chosen.isEmpty()) getString(R.string.everybody) else names(chosen))
-
-    /** Tap for a photo, hold for a video. Nothing is sent before the person has seen it. */
-    private fun camera() {
-        returnChat = chat != null
-        val r = Radio.on
-        if (r == null || r.hearth.me == 0) return
-        if (!allowed(Manifest.permission.CAMERA) || !allowed(Manifest.permission.RECORD_AUDIO)) {
-            ask(Allow.CAMERA, R.string.why_camera, Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-            return
-        }
-        val to = Readers(tribe(), chosen)
-        leaveAll()
-        viewing = true
-        val cam = CameraView(this)
-        camera = cam
-        val hint = words(R.string.camera_help, 16, false)
-        hint.text = recipients() + "\n" + getString(R.string.camera_help)
-        val shutter = RoundButton(this, RoundButton.CAMERA)
-        shutter.show(false, getString(R.string.camera))
-        shutter.onChange = Consumer { cam.photo { reviewPhoto(it, to) } } // for screen readers
-        val finish = {
-            shutter.show(false, getString(R.string.camera))
-            val f = film
-            film = null
-            if (f != null) {
-                if (cam.done()) reviewFilm(f, to)
-                else f.delete()
-            }
-        }
-        cam.onFull = Runnable { finish() }
-        val wait = Handler(Looper.getMainLooper())
-        var filming = false
-        val start = Runnable {
-            val f = copy()
-            filming = cam.record(f)
-            if (filming) film = f
-            else f.delete()
-            shutter.show(filming, getString(R.string.camera))
-        }
-        shutter.setOnTouchListener { _, e ->
-            val a = e.actionMasked
-            if (a == MotionEvent.ACTION_DOWN) wait.postDelayed(start, 350)
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                wait.removeCallbacks(start)
-                if (filming) finish()
-                else if (a == MotionEvent.ACTION_UP) cam.photo { reviewPhoto(it, to) }
-                filming = false
-            }
-            true
-        }
-        val bar = LinearLayout(this)
-        bar.gravity = Gravity.CENTER
-        bar.addView(quiet(R.string.gallery) { gallery() }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        bar.addView(shutter, LinearLayout.LayoutParams(dp(110), dp(110)))
-        bar.addView(quiet(R.string.flip) { cam.flip() }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        val foot = foot()
-        foot.setBackgroundColor(0xB317405A.toInt())
-        foot.addView(hint)
-        foot.addView(bar)
-        val root = FrameLayout(this)
-        root.setBackgroundColor(Color.BLACK)
-        root.addView(cam, FrameLayout.LayoutParams(FILL, FILL))
-        root.addView(foot, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM))
-        overlayArrow(root)
-        show(root, foot)
-    }
-
-    /** What stands under a picture. */
-    private fun foot(): LinearLayout {
-        val foot = LinearLayout(this)
-        foot.orientation = LinearLayout.VERTICAL
-        foot.setPadding(dp(12), dp(12), dp(12), dp(12))
-        return foot
-    }
-
-    /** A video on its way in. The only files that are ever open, each with a name of its own, and only for a moment. */
-    private fun copy() = File(cacheDir, "film-" + UUID.randomUUID() + ".mp4")
-
-    /** No video stays that nobody has sent. */
-    private fun clean() {
-        cacheDir.listFiles { _, name -> name.startsWith("film") }?.forEach { it.delete() }
-    }
-
-    private fun gallery() = startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
-        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")), Bring.PICTURE)
 
     public override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         val u = if (result == RESULT_OK) data?.data else null
         for (p in pages) p.brought(code, result == RESULT_OK, u)
         if (code == Bring.BLUE) Radio.on?.openBlue() // it is on, or not
-        if (code == Bring.PICTURE && u != null) chosenFrom(u)
         if (code == Bring.CODE && u != null) away { // a photo of the invitation, taken with any camera
             val raw = Pictures.invitation(Pictures.fromGallery(this, u))
             val k = Keys.fromBytes(raw)
             Runnable { if (k != null) scanned(k) else tell(if (Keys.ours(raw)) R.string.scan_old else R.string.scan_none) }
-        }
-    }
-
-    /** A photo or a video from the gallery. */
-    private fun chosenFrom(u: Uri) {
-        val to = Readers(tribe(), chosen)
-        if (contentResolver.getType(u)?.startsWith("video/") != true) {
-            away {
-                val b = Pictures.fromGallery(this, u)
-                Runnable { reviewPhoto(b, to) }
-            }
-            return
-        }
-        val film = copy()
-        away({ film.delete() }) {
-            var whole = false
-            try {
-                Pictures.clean(this, u, film)
-                whole = true
-                Runnable { reviewFilm(film, to) }
-            } catch (e: IOException) {
-                Runnable { tell(if (e.message == "too big") R.string.too_big else R.string.bad_film) }
-            } finally {
-                if (!whole) film.delete()
-            }
-        }
-    }
-
-    /** The tribe where a photo was taken or chosen, and the people in it. Both stay with it until it has gone, whatever is on the screen meanwhile. */
-    private class Readers(val tribe: Int, people: Set<Int>) {
-        val people: Set<Int> = TreeSet(people)
-    }
-
-    /** The one on the screen, also while the radio begins. */
-    private fun tribe() = Radio.on?.here?.id ?: prefs.getInt("here", 0)
-
-    private fun reviewPhoto(b: Bitmap, to: Readers) = check(b, to, null) { c ->
-        away {
-            val jpeg = Pictures.jpeg(b)
-            share(c, to, Item.PHOTO, ByteArrayInputStream(jpeg), jpeg.size, b.width, b.height)
-        }
-    }
-
-    private fun reviewFilm(film: File, to: Readers) = away({ film.delete() }) {
-        val d = Pictures.describe(film.path)
-        if (d == null || film.length() > Item.MOST) {
-            film.delete()
-            Runnable { tell(if (d == null) R.string.bad_film else R.string.too_big) }
-        } else Runnable { check(d[2] as Bitmap, to, film) { c -> shareFilm(c, to, film, d[0] as Int, d[1] as Int) } }
-    }
-
-    /** The open copy loses its name at once: only we still read it, and with the last byte it is gone. */
-    private fun shareFilm(c: Camp?, to: Readers, film: File, wide: Int, high: Int) {
-        val size = film.length().toInt()
-        val from = try {
-            FileInputStream(film)
-        } catch (e: IOException) {
-            tell(R.string.bad_film)
-            return
-        } finally {
-            film.delete()
-        }
-        away { BufferedInputStream(from, 1 shl 16).use { share(c, to, Item.VIDEO, it, size, wide, high) } }
-    }
-
-    private fun share(c: Camp?, to: Readers, kind: Int, from: InputStream, size: Int, wide: Int, high: Int): Runnable? {
-        val there = c != null && Radio.on?.camps?.contains(c) == true // we may have left it
-        val i = if (c != null && there) c.hearth.share(kind, from, size, wide, high, to.people) else null
-        return if (i == null) Runnable { tell(R.string.no_room) } else null
-    }
-
-    /** What it looks like and whom it is for, before it goes. If another tribe has come to the screen, it goes nowhere. */
-    private fun check(b: Bitmap, to: Readers, of: File?, send: (Camp?) -> Unit) {
-        if (to.tribe != tribe()) {
-            of?.delete()
-            return
-        }
-        leaveAll()
-        film = of
-        chosen.clear()
-        chosen.addAll(to.people)
-        viewing = true
-        val foot = foot()
-        val who = words(R.string.everybody, 20, true)
-        who.text = recipients()
-        foot.addView(who)
-        foot.addView(button(R.string.send, true) {
-            val c = Radio.on?.camp(to.tribe)
-            film = null // it goes with the message now, not with the screen
-            goBack()
-            send(c)
-            sent()
-        }, wide(8))
-        foot.addView(button(R.string.discard, false) { goBack() }, wide(8))
-        full(b, foot)
-    }
-
-    private fun full(b: Bitmap, foot: LinearLayout) {
-        val v = ImageView(this)
-        v.setImageBitmap(b)
-        v.adjustViewBounds = true
-        framed(v, foot)
-    }
-
-    /** Something large, with the way back above it and what can be done below. */
-    private fun framed(v: View, foot: LinearLayout) {
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(DEEP)
-        root.addView(backArrow())
-        root.addView(v, LinearLayout.LayoutParams(FILL, 0, 1f))
-        root.addView(foot)
-        show(root, root)
-    }
-
-    /** One photo or video, as large as the screen. */
-    private fun view(i: Item) {
-        val h = Radio.on?.hearth ?: return
-        val to = TreeSet(chosen)
-        away {
-            val b = Pictures.show(h, i, 1600)
-            Runnable { if (b == null) tell(R.string.bad_film) else view(h, i, b, to) }
-        }
-    }
-
-    private fun view(h: Hearth, i: Item, b: Bitmap, to: Set<Int>) {
-        leaveAll()
-        viewing = true
-        returnChat = true
-        val foot = foot()
-        foot.orientation = LinearLayout.HORIZONTAL
-        val half = LinearLayout.LayoutParams(0, WRAP, 1f)
-        half.setMargins(dp(4), 0, dp(4), 0)
-        foot.addView(button(R.string.save, false) {
-            if (Build.VERSION.SDK_INT < 29) tell(R.string.save_old)
-            else away {
-                Pictures.save(this, h, i)
-                Runnable { toast(R.string.saved) }
-            }
-        }, half)
-        foot.addView(button(R.string.done, true) { messages(to) }, LinearLayout.LayoutParams(half))
-        if (i.kind == Item.PHOTO) full(b, foot)
-        else play(h, i, b, foot)
-    }
-
-    private fun play(h: Hearth, i: Item, b: Bitmap, foot: LinearLayout) {
-        val v = SurfaceView(this)
-        val stage = FrameLayout(this)
-        val glass = resources.displayMetrics
-        val high = min(glass.widthPixels * b.height / b.width, glass.heightPixels * 7 / 10)
-        stage.addView(v, FrameLayout.LayoutParams(high * b.width / b.height, high, Gravity.CENTER))
-        framed(stage, foot)
-        if (player == null) Loud.begin(applicationContext)
-        val p = MediaPlayer()
-        player = p
-        stage.setOnClickListener {
-            if (player === p) {
-                if (p.isPlaying) p.pause()
-                else p.start()
-            }
-        }
-        v.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                if (player !== p) return
-                try {
-                    p.setDisplay(holder)
-                    p.setDataSource(Pictures.source(h, i))
-                    p.setOnPreparedListener { it.start() }
-                    p.prepareAsync()
-                } catch (e: RuntimeException) {
-                    toast(R.string.bad_film)
-                }
-            }
-
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, wide: Int, high: Int) {}
-
-            override fun surfaceDestroyed(holder: SurfaceHolder) {}
-        })
-    }
-
-    private fun weight(bytes: Int) = "${max(1, (bytes / 1048576f).roundToInt())} MB"
-
-    private val painter = Executors.newSingleThreadExecutor()
-
-    /** The picture inside a bubble, or a line that says how it is doing. */
-    private fun picture(bubble: LinearLayout, text: TextView, h: Hearth, i: Item) {
-        val photo = i.kind == Item.PHOTO
-        val name = getString(if (photo) R.string.photo else R.string.video)
-        if (!photo && i.time < System.currentTimeMillis() - Voices.KEEP) {
-            text.setText(R.string.film_gone)
-            return
-        }
-        if (!i.whole) {
-            val here = h.progress(i)
-            text.text = (if (h.missing(i)) "\u26a0  " else "") +
-                (if (here > 0) "$name  $here %" else if (photo) getString(R.string.photo_coming) else getString(R.string.film_tap, weight(i.size)))
-            bubble.setOnClickListener {
-                if (h.missing(i)) missing()
-                else if (!photo) h.wish(i)
-            }
-            return
-        }
-        val v = ImageView(this)
-        val wide = dp(220)
-        v.scaleType = ImageView.ScaleType.CENTER_CROP
-        v.contentDescription = name
-        bubble.addView(v, 0, LinearLayout.LayoutParams(wide, if (i.wide > 0) min(dp(300), wide * i.high / i.wide) else wide))
-        text.text = if (photo) "" else "\u25b6  $name"
-        if (photo) text.visibility = View.GONE
-        bubble.setOnClickListener { view(i) }
-        val ready = Pictures.SMALL.get(i.id)
-        if (ready != null) v.setImageBitmap(ready)
-        else painter.execute {
-            Pictures.show(h, i, 480)?.let { b ->
-                Pictures.SMALL.put(i.id, b)
-                runOnUiThread { v.setImageBitmap(b) }
-            }
         }
     }
 
@@ -1857,7 +1523,7 @@ class MainActivity : Screen() {
         bubble.background = round((if (mine) 0xFFFFD08A else if (i.family) 0xFF2F5A6E else 0xFF6B4A78).toInt(), 20)
         bubble.addView(text)
         bubble.addView(small)
-        if (i.media()) picture(bubble, text, h, i)
+        if (i.media()) photos.picture(bubble, text, h, i)
         if (i.kind == Item.TEXT && i.text.startsWith(Shop.CART)) bubble.setOnClickListener { plans.shopping() }
         if (i.kind == Item.OUTING) outings.route(bubble, text, h, i)
         if (i.kind == Item.VOICE) bubble.setOnClickListener {
@@ -2010,7 +1676,6 @@ class MainActivity : Screen() {
             Allow.SCAN -> scanner()
             Allow.TALK -> toast(R.string.press_again) // never start recording after a permission dialog
             Allow.BLUE -> reach(wish)
-            Allow.CAMERA -> camera()
             Allow.SOUND -> sound()
         }
     }
