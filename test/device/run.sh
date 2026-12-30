@@ -89,6 +89,8 @@ esac
 if ! diff $O/wanted $O/passed; then # a feature without its test, or a test that did not pass
     echo "== what Android says"
     adb logcat -d -v brief '*:S' lumbre:V lumbretest:V AndroidRuntime:E | tail -120
+    echo "== what fell, ours or Android's"
+    adb logcat -d -v brief -b crash | tail -60
     exit 1
 fi
 echo "all $(wc -l < $O/wanted) features work"
