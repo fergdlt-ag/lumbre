@@ -16,7 +16,6 @@ import android.util.Log
 import android.view.Surface
 import android.view.WindowManager
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** Where we are and which way the phone points, only while the open map is on the screen. Nothing of this is sent or kept. */
 class Guide(private val c: Context, private val moved: Runnable) : SensorEventListener, LocationListener {
@@ -49,7 +48,7 @@ class Guide(private val c: Context, private val moved: Runnable) : SensorEventLi
 
     override fun onLocationChanged(l: Location) {
         if (l.hasAccuracy() && l.accuracy > 200) return
-        here = intArrayOf((l.latitude * 1e6).roundToInt(), (l.longitude * 1e6).roundToInt())
+        here = intArrayOf(Spot.millionths(l.latitude), Spot.millionths(l.longitude))
         north = GeomagneticField(l.latitude.toFloat(), l.longitude.toFloat(), l.altitude.toFloat(), System.currentTimeMillis()).declination
         moved.run()
     }

@@ -7,7 +7,6 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -79,7 +78,7 @@ class Spots private constructor(private val disk: Disk) {
                     val at = (if (f.isNull("geometry")) null else first(f.getJSONObject("geometry").opt("coordinates"))) ?: continue
                     val type = says.optString(if (swiss) "objektart" else "tipo")
                     val name = says.optString(if (swiss) "name" else "etiqueta").trim { it <= ' ' }
-                    Spot.add(out, Spot(Spot.kind(type, name), name, (at[1] * 1e6).roundToInt(), (at[0] * 1e6).roundToInt()))
+                    Spot.add(out, Spot(Spot.kind(type, name), name, Spot.millionths(at[1]), Spot.millionths(at[0])))
                 }
                 had += if (swiss) 200 else some.length() // there each of their tables has its own pages
                 if (some.length() == 0 || o.has("numberMatched") && had >= o.getInt("numberMatched") || swiss && some.length() < 200) break
