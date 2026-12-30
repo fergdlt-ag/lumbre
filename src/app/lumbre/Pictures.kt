@@ -19,6 +19,7 @@ import android.util.LruCache
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -230,18 +231,30 @@ object Pictures {
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, "Lumbre " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(i.time)))
         v.put(MediaStore.MediaColumns.MIME_TYPE, if (video) "video/mp4" else "image/jpeg")
         v.put(MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/Lumbre" else "Pictures/Lumbre")
+        v.put(MediaStore.MediaColumns.IS_PENDING, 1) // nobody sees it until it is whole
         val r = c.contentResolver
         val u = r.insert(if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: throw IOException("no gallery")
-        (r.openOutputStream(u) ?: throw IOException("no gallery")).use { out ->
-            val b = ByteArray(64 * Packet.BIG)
-            var at = 0
-            while (true) {
-                val n = h.read(i, at.toLong(), b, 0, b.size)
-                if (n <= 0) break
-                out.write(b, 0, n)
-                at += n
-            }
-            if (at != i.size) throw IOException("incomplete")
+        var whole = false
+        try {
+            (r.openOutputStream(u) ?: throw IOException("no gallery")).use { copy(h, i, it) }
+            v.clear()
+            v.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            if (r.update(u, v, null, null) != 1) throw IOException("no gallery")
+            whole = true
+        } finally {
+            if (!whole) r.delete(u, null, null)
         }
+    }
+
+    private fun copy(h: Hearth, i: Item, out: OutputStream) {
+        val b = ByteArray(64 * Packet.BIG)
+        var at = 0
+        while (true) {
+            val n = h.read(i, at.toLong(), b, 0, b.size)
+            if (n <= 0) break
+            out.write(b, 0, n)
+            at += n
+        }
+        if (at != i.size) throw IOException("incomplete")
     }
 }
