@@ -18,9 +18,10 @@ printf "hw.camera.back=$([ "${3:-}" = scan ] && echo virtualscene || echo emulat
 if [ "${3:-}" = scan ]; then
     CAMERA=virtualscene
     P=$(mktemp -d) # an invitation on the wall, right in front of the camera
-    javac -encoding UTF-8 -d "$P" src/app/lumbre/Kem.java src/app/lumbre/Keys.java src/app/lumbre/Packet.java src/app/lumbre/Qr.java test/device/Poster.java
+    BUILT=build/classes:build/kotlin/kotlinc/lib/kotlin-stdlib.jar
+    javac -encoding UTF-8 -cp "$BUILT" -d "$P" test/device/Poster.java
     W="$ANDROID_HOME/emulator/resources"
-    java -cp "$P" app.lumbre.Poster "$P/lumbre.png"; cp "$P/lumbre.png" "$W/"
+    java -cp "$P:$BUILT" app.lumbre.Poster "$P/lumbre.png"; cp "$P/lumbre.png" "$W/"
     printf 'poster lumbre\nsize 1 1\nposition 0 0 -1.8\nrotation 0 0 0\ndefault lumbre.png\n' >> "$W/Toren1BD.posters"
 fi
 # The Android 16 host renderer can lose the display buffer during screen capture.
