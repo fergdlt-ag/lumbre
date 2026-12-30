@@ -268,19 +268,19 @@ class ChatPages(a: MainActivity) : Pages(a) {
         drawFaces(open.faces, r, h)
         val alone = if (a.chosen.size == 1) h.tribe.get(a.chosen.first()) else null
         val apart = alone?.takeIf { h.unproven(it.id) || h.misses(it.id) } // something waits until we meet
-        val cut = !r.linked && !r.near()
+        val cut = !r.linked && !r.nearby.wifi()
         val lines = ArrayList<String>()
         if (a.chosen.isNotEmpty()) {
             val held = h.unproven(a.chosen)
             lines.add(if (held.isNotEmpty()) a.getString(R.string.held_note, a.names(held)) else a.getString(if (apart != null) R.string.back_note else R.string.only_you, a.names(a.chosen)))
         }
         if (apart != null) lines.add(a.getString(R.string.together_now))
-        if (cut) lines.add(if (r.blueCount() > 0) a.getString(R.string.blue_only, r.blueCount())
-            else a.getString(if (r.blocked()) R.string.blue_enable else if (r.blueOn()) R.string.blue_looking else R.string.unlinked))
+        if (cut) lines.add(if (r.nearby.blueCount() > 0) a.getString(R.string.blue_only, r.nearby.blueCount())
+            else a.getString(if (r.nearby.blocked()) R.string.blue_enable else if (r.nearby.blueOn()) R.string.blue_looking else R.string.unlinked))
         open.note.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
         open.note.text = lines.joinToString("\n")
         open.note.setOnClickListener(if (apart != null) View.OnClickListener { a.people.meet(r, h, apart) }
-            else if (cut && r.blocked()) View.OnClickListener { a.more.reach(if (r.mode() == Reach.ASK) MorePages.ONCE else r.mode()) } else null)
+            else if (cut && r.nearby.blocked()) View.OnClickListener { a.more.reach(if (r.nearby.mode() == Reach.ASK) MorePages.ONCE else r.nearby.mode()) } else null)
     }
 
     /** The conversations: everybody, each person, and the groups that somebody has begun. Always in the same order. */

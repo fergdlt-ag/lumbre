@@ -163,7 +163,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
         if (p == null) return
         knockedAs = now
         val back = h.tribe.get(p.id)?.gone == false
-        val help = (if (r.near(p.device)) "" else a.getString(R.string.knock_passing, p.name) + "\n\n") + a.getString(R.string.knock_help, h.peers.code(p.device) ?: "…")
+        val help = (if (r.nearby.near(p.device)) "" else a.getString(R.string.knock_passing, p.name) + "\n\n") + a.getString(R.string.knock_help, h.peers.code(p.device) ?: "…")
         val b = AlertDialog.Builder(a).setCancelable(false)
             .setTitle(a.getString(if (back) R.string.knock_back else R.string.knock, p.name))
             .setMessage(if (sure) help else a.getString(R.string.knock_far, p.name))
@@ -204,7 +204,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
         val question = meeting?.takeIf { it.isShowing } ?: return
         val p = h.tribe.get(met)?.takeUnless { it.gone } // perhaps on yet another phone by now
         if (p == null) question.dismiss()
-        if (p == null || !r.near(p.device)) return
+        if (p == null || !r.nearby.near(p.device)) return
         question.dismiss()
         asked(r).add(p.device)
         if (h.unproven(p.id)) isIt(r, h, p)
@@ -241,7 +241,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
         if (guards(r, h) || a.updates.ask(h)) return
         val doubts = h.doubts()
         asked(r).retainAll(doubts.mapTo(TreeSet()) { it.device })
-        val here = doubts.firstOrNull { r.near(it.device) && asked(r).add(it.device) }
+        val here = doubts.firstOrNull { r.nearby.near(it.device) && asked(r).add(it.device) }
         if (here != null) { // now that we are together
             isIt(r, h, here)
             return

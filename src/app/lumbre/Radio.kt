@@ -12,8 +12,6 @@ import android.location.LocationManager
 import android.media.AudioDeviceInfo
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -24,7 +22,6 @@ import android.os.SystemClock
 import android.text.format.DateUtils
 import android.util.Log
 import java.io.IOException
-import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
@@ -42,19 +39,14 @@ class Radio : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val sender = worker()                   // all network writing
     @JvmField val relays = Relays(this, sender, { sealed, from -> hear(sealed, from) }, { yes -> link(yes) })
+    @JvmField val nearby = Nearby(this, sender, { sealed, from -> hear(sealed, from) })
     private val speaker = worker()                  // one voice at a time
     private val ears = HashMap<Long, Ear>()         // what is being said, by message
     private val gate = Gate()
     @JvmField val notices = Notices(this)
     private lateinit var work: Handler              // the memory of the tribe, away from the screen
-    @Volatile private var lan: Lan? = null
-    @Volatile private var blue: Blue? = null
-    @Volatile private var blocked = false           // Bluetooth is off, or not allowed
-    private val reach = Reach(SystemClock.elapsedRealtime())
     private var network: Network? = null
     private lateinit var wake: PowerManager.WakeLock
-    private lateinit var glancing: PowerManager.WakeLock
-    private lateinit var multicast: WifiManager.MulticastLock
     private lateinit var networks: ConnectivityManager.NetworkCallback
     private val telling = AtomicBoolean()
     private var beats = 0
@@ -78,7 +70,7 @@ class Radio : Service() {
 
     // ---------------------------------------------------------------- life
 
-    private fun lock(name: String): PowerManager.WakeLock {
+    internal fun lock(name: String): PowerManager.WakeLock {
         val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, name)
         lock.setReferenceCounted(false)
         return lock
@@ -94,9 +86,7 @@ class Radio : Service() {
         t.start()
         work = Handler(t.looper)
         wake = lock("lumbre:voice")
-        glancing = lock("lumbre:look")
-        multicast = applicationContext.getSystemService(WifiManager::class.java).createMulticastLock("lumbre")
-        multicast.setReferenceCounted(false)
+        nearby.begin()
         on = this
         Loud.restore(this)
         val connections = getSystemService(ConnectivityManager::class.java)
@@ -109,19 +99,19 @@ class Radio : Service() {
                 val back = network == null
                 network = n
                 relays.network(true)
-                openLan()
+                nearby.openLan()
                 if (back) beat()
             }
 
             override fun onLost(n: Network) {
                 network = null // no coverage: hang up, and stop trying until Android finds some
                 relays.network(false)
-                openLan()
+                nearby.openLan()
             }
         }
         connections.registerDefaultNetworkCallback(networks, main)
         for (c in camps) for (circle in c.hearth.waiting()) notices.unread(c, circle, false) // after a restart they would be gone
-        main.postDelayed({ look() }, Reach.CALM + 500)
+        nearby.lookIn(Reach.CALM)
         if (screen) visible(true)
         else beat()
     }
@@ -153,13 +143,12 @@ class Radio : Service() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         sender.execute {
             relays.close()
-            lan?.close()
-            blue?.close()
+            nearby.close()
         }
         sender.shutdown()
         speaker.shutdownNow()
         getSystemService(LocationManager::class.java).removeUpdates(steps)
-        multicast.release()
+        nearby.end()
         changed()
     }
 
@@ -347,17 +336,10 @@ class Radio : Service() {
         relays.beat()
         if (beats % 3 == 0) for (c in camps) if (c.mute == 0L && silent(c)) c.glance = SystemClock.elapsedRealtime() + 40_000 // the others may be waiting in the spare place
         relays.tune()
-        refreshLan()
-        val lost = reach.lost(SystemClock.elapsedRealtime())
-        if (linked && silent() && reach.peek(SystemClock.elapsedRealtime(), screen)) { // they may be near and without coverage
-            // A phone that falls asleep would not switch Bluetooth off until it wakes, many minutes later.
-            if (reach.blue(mode(), SystemClock.elapsedRealtime(), false)) glancing.acquire(Reach.PEEK + 3000)
-            main.postDelayed({ look() }, Reach.PEEK + 500)
-        }
-        openBlue()
+        nearby.beat(linked && silent())
         Updates.watch(this)
         changed()
-        val heard = linked || blueCount() > 0 || (screen || lost) && near() // is there anybody to talk to?
+        val heard = linked || nearby.blueCount() > 0 || (screen || nearby.lost()) && nearby.wifi() // is there anybody to talk to?
         if (beats++ % 3 == 0 && heard) hello()
         // Each return to the screen resets beats. It need not scan all the recordings again.
         val now = SystemClock.elapsedRealtime()
@@ -370,7 +352,7 @@ class Radio : Service() {
         worry()
         Plugin.beat(this)
         // Without coverage or Bluetooth there is no reason to wake the phone: Android calls us when the network is back.
-        val reachable = network != null || blue != null || lost && near()
+        val reachable = network != null || nearby.reachable()
         getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(if (reachable) AlarmManager.ELAPSED_REALTIME_WAKEUP else AlarmManager.ELAPSED_REALTIME,
             SystemClock.elapsedRealtime() + (if (reachable) BEAT else 30 * 60_000), beatIntent())
     }
@@ -380,8 +362,13 @@ class Radio : Service() {
         if (listening && !recording && speaking == null && SystemClock.elapsedRealtime() - active > QUIET) listen(false)
     }
 
-    private fun hello() {
+    fun hello() {
         for (c in camps) work.post { c.hearth.hello() }
+    }
+
+    /** To those who are next to us, while somebody is looking. */
+    fun stillHere() {
+        for (c in camps) work.post { c.hearth.here() }
     }
 
     /** Is somebody missing who was here today? Phones greet each other every twelve minutes. */
@@ -393,18 +380,8 @@ class Radio : Service() {
 
     /** Called when the screen shows or hides the app. */
     fun visible(yes: Boolean) {
-        main.removeCallbacks(lookout)
-        sender.execute {
-            val b = blue
-            if (b != null && b.open()) b.search(!yes)
-        }
-        if (!yes) {
-            if (!reach.lost(SystemClock.elapsedRealtime())) multicast.release() // listening for Wi-Fi multicast costs battery
-            return
-        }
-        multicast.acquire()
-        openLan()
-        main.postDelayed(lookout, 5000)
+        nearby.visible(yes)
+        if (!yes) return
         beats = 0
         beat()
         relays.hurry()
@@ -416,164 +393,9 @@ class Radio : Service() {
     /** We are connected, or no longer. */
     private fun link(yes: Boolean) {
         linked = yes
-        reach.link(yes, SystemClock.elapsedRealtime())
-        if (yes) told = false
-        else wake.acquire(Reach.CALM + 3000)
-        main.postDelayed({ look() }, (if (yes) Reach.STAY else Reach.CALM) + 500)
+        if (!yes) wake.acquire(Reach.CALM + 3000)
+        nearby.link(yes)
     }
-
-    private fun openLan() = sender.execute {
-        val old = lan
-        lan = null
-        old?.close()
-        try {
-            lan = Lan { hear(it, lan) }
-        } catch (e: IOException) {
-            // No local network. The relay carries everything.
-        }
-        changed()
-    }
-
-    private var turns = 0
-
-    /** Opens, reopens or closes Bluetooth, whatever the moment calls for. */
-    fun openBlue() = sender.execute {
-        val old = blue
-        val wanted = Build.VERSION.SDK_INT >= 29 && reach.blue(mode(), SystemClock.elapsedRealtime(), bridge())
-        if (!wanted) blocked = false
-        // One name is called out and the others are only listened for. With several tribes they take turns, while nobody is here.
-        val turn = if (blueCount() > 0) turns else if (camps.size < 2) 0 else beats
-        turns = turn
-        val names = ArrayList<UUID>()
-        for (n in camps.indices) for (k in camps[(n + turn) % camps.size].hearth.ring()) names.add(k.beacon(max(Keys.today(), k.day)))
-        if (if (old == null) !wanted else wanted && old.open() && old.names == names) return@execute
-        blue = null
-        old?.close()
-        blocked = false
-        if (wanted) try {
-            blue = Blue(this, names, { x, from -> hear(x, from) }, {
-                for (c in camps) c.hearth.hello() // a phone came or went: compare messages
-                changed()
-            }, !screen)
-        } catch (e: Exception) {
-            blocked = true
-            Log.w("lumbre", "bluetooth", e) // off, or not allowed. The next beat tries again
-        }
-        changed()
-    }
-
-    /** What to do without coverage, as chosen in this phone. */
-    fun mode(): Int {
-        val p = Vault.prefs(this)
-        return p.getInt("reach", if (p.getBoolean("blue", false)) Reach.ALWAYS else Reach.ASK)
-    }
-
-    /** Somebody hears the family only through our Bluetooth. */
-    private fun bridge() = camps.any { c -> c.hearth.others().any { roads(c, it.device) and (Roads.BLUE or Roads.NET) == Roads.BLUE } }
-
-    /** Is there anybody whom Bluetooth might bring closer? */
-    private fun apart() = camps.any { c -> c.hearth.me != 0 && c.hearth.others().any { roads(c, it.device) and (Roads.BLUE or Roads.WIFI) == 0 } }
-
-    /** Coverage came or went a moment ago: is it time for Bluetooth, for Wi-Fi alone, or for a question? */
-    private fun look() {
-        if (on !== this) return
-        openBlue()
-        val lost = reach.lost(SystemClock.elapsedRealtime())
-        if (lost) multicast.acquire() // Wi-Fi without internet still joins those who are on it
-        else {
-            if (!screen) multicast.release()
-            notices.covered()
-        }
-        changed()
-        if (!lost || screen || Build.VERSION.SDK_INT < 29 || !apart()) return
-        main.postDelayed({ offerBlue() }, 40_000) // a longer wait before disturbing somebody who is not looking
-    }
-
-    private var told = false // the notification, once for each time without coverage
-
-    private fun offerBlue() {
-        if (on !== this || screen || !reach.lost(SystemClock.elapsedRealtime())) return
-        val p = Vault.prefs(this)
-        val ask = mode() == Reach.ASK && now() - p.getLong("reach.asked", 0) > Keys.DAY
-        if (!ask && !blocked || blueCount() > 0 || told) return
-        told = true
-        if (ask) p.edit().putLong("reach.asked", now()).apply()
-        notices.noCoverage(blocked)
-    }
-
-    /** Should the screen ask now? */
-    fun offer(sending: Boolean) = Build.VERSION.SDK_INT >= 29 && apart() && reach.ask(mode(), SystemClock.elapsedRealtime(), sending)
-
-    /** Bluetooth is wanted, and Android does not let us. */
-    fun blocked() = blocked && blue == null && (mode() == Reach.ALWAYS || reach.lost(SystemClock.elapsedRealtime()))
-
-    fun only() {
-        reach.once()
-        openBlue()
-    }
-
-    /** Bluetooth for a few minutes, so that two phones can tell that they are together. */
-    fun meet() {
-        reach.meet(SystemClock.elapsedRealtime())
-        openBlue()
-        main.postDelayed({ look() }, Reach.TRY + 1000)
-    }
-
-    fun near(device: Long): Boolean = near(here, device)
-
-    fun near(c: Camp, device: Long): Boolean {
-        if (c.roads.near(device, now())) return true
-        refreshLan()
-        return false
-    }
-
-    private var looked = 0L
-
-    /** A Wi-Fi or a hotspot that has just come up must not go unnoticed. */
-    private fun refreshLan() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - looked < 4000) return
-        looked = now
-        sender.execute {
-            if (lan?.stale() != false) {
-                openLan()
-                main.postDelayed({ hello() }, 1000) // whoever is there will want to know
-            }
-        }
-    }
-
-    /** Android says nothing when this phone becomes a hotspot: its own network stays as it was. So we look, while somebody is looking at us. */
-    private val lookout = object : Runnable {
-        override fun run() {
-            main.removeCallbacks(this)
-            if (on !== this@Radio) return
-            refreshLan()
-            if (screen && (near() || blueCount() > 0)) for (c in camps) work.post { c.hearth.here() }
-            if (screen) main.postDelayed(this, 5000)
-        }
-    }
-
-    /** Something of ours went out. If somebody does not get it, they may be near and without coverage. */
-    fun wrote() {
-        main.postDelayed({
-            if (on === this && linked && hearth.unanswered(now() - 60_000)) {
-                reach.look(SystemClock.elapsedRealtime(), Reach.TRY)
-                openBlue()
-                main.postDelayed({ look() }, Reach.TRY + 1000)
-            }
-        }, 12_000)
-    }
-
-    fun blueOn() = blue != null
-
-    fun blueCount() = blue?.count() ?: 0
-
-    /** How a phone of the family can be reached now. */
-    fun roads(device: Long): Int = roads(here, device)
-
-    private fun roads(c: Camp, device: Long): Int = c.roads.of(device, now()) and (if (blueCount() > 0) 0.inv() else Roads.BLUE.inv())
-
-    fun near(): Boolean = lan?.open() == true
 
     // ---------------------------------------------------------------- talking
 
@@ -659,19 +481,18 @@ class Radio : Service() {
 
     fun keys() {
         relays.reconnect() // to listen at the new meeting points
-        openBlue()
+        nearby.openBlue()
     }
 
     fun send(c: Camp, p: Packet, stream: ByteArray, seq: Int, k: Keys) {
-        refreshLan()
+        nearby.refresh()
         if (p.time / Keys.DAY < k.day) return // this phone's clock is wrong
         sender.execute {
             val sealed = k.seal(p, stream, seq)
             val day = (p.time / Keys.DAY).toInt()
             if (p.big() && !p.near) relays.send(c, k.topic(day, p.voice), sealed) // photos and videos take one road only
             else {
-                lan?.send(sealed)
-                blue?.send(sealed, null)
+                nearby.send(sealed)
                 if (!p.big() && p.type != Packet.HERE) relays.send(c, k.topic(day), sealed)
             }
         }
@@ -701,7 +522,7 @@ class Radio : Service() {
             val p = o.packet
             val stream = p.stream!!
             if (p.member == c.hearth.peers.me) return
-            if (blue?.prove(from) == true) changed()
+            if (nearby.prove(from)) changed()
             val far = from is Relay
             if (p.type == Packet.HERE) {
                 if (!far && gate.fresh(stream, p.seq, now())) present(c, p.member)
@@ -709,7 +530,7 @@ class Radio : Service() {
             }
             // Versions up to 1.29 do not say it. But nobody else has the key of a door, so nobody has passed this on.
             if (!far && o.key.epoch == 0) present(c, p.member)
-            val road = if (far) Roads.NET else if (from === lan) Roads.WIFI else Roads.BLUE // counts even if another road was quicker
+            val road = if (far) Roads.NET else nearby.road(from) // counts even if another road was quicker
             if (!p.big() && p.type != Packet.BYE && c.roads.heard(p.member, road, now())) changed()
             if (!gate.fresh(stream, p.seq, now())) return
             wake.acquire(3000)
@@ -728,11 +549,10 @@ class Radio : Service() {
 
     /** Every phone is a bridge: from the internet to Bluetooth, from Bluetooth to more Bluetooth, and back. */
     private fun passOn(c: Camp, sealed: ByteArray, p: Packet, key: Keys, from: Any?) {
-        if (!(p.big() && from is Relay)) blue?.send(sealed, from)
+        if (!(p.big() && from is Relay)) nearby.passByBlue(sealed, from)
         if (!p.offline || p.big() || from is Relay) return
         sender.execute {
-            val l = lan
-            if (l != null && from !== l) l.send(sealed)
+            nearby.passByWifi(sealed, from)
             relays.send(c, key.topic(p.day), sealed)
         }
     }

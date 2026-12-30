@@ -178,13 +178,13 @@ class FirePages(a: MainActivity) : Pages(a) {
         if (h.lockedOut()) return a.getString(R.string.locked_out) to a.getString(R.string.locked_help)
         val code = h.doorCode()
         return a.getString(R.string.entering) to
-            if (code != null) a.getString(R.string.entering_code, code) else a.getString(if (r.linked || r.near()) R.string.entering_help else R.string.unlinked)
+            if (code != null) a.getString(R.string.entering_code, code) else a.getString(if (r.linked || r.nearby.wifi()) R.string.entering_help else R.string.unlinked)
     }
 
     /** Everybody in their place, and what is said over the fire, large and small. */
     private fun atTheFire(open: Views, r: Radio, h: Hearth): Pair<String, String> {
         val fire = open.fire
-        val ours = (if (r.blueCount() > 0) Roads.BLUE else 0) or (if (r.near()) Roads.WIFI else 0) or (if (r.linked) Roads.NET else 0)
+        val ours = (if (r.nearby.blueCount() > 0) Roads.BLUE else 0) or (if (r.nearby.wifi()) Roads.WIFI else 0) or (if (r.linked) Roads.NET else 0)
         sign(seat(fire, h.me, h.name, h.animal, true), IntArray(2), r.sounding(), ours, null)
         val others = h.others()
         a.chosen.retainAll(others.mapTo(TreeSet()) { it.id })
@@ -199,7 +199,7 @@ class FirePages(a: MainActivity) : Pages(a) {
             s.unproven = h.unproven(p.id)
             val b = if (a.prefs.getBoolean("grow", true)) h.bond(p.id) else null
             if (b != null) s.size = b.size
-            sign(s, h.waiting(p.id), awake && p.ears, if (awake) r.roads(p.device) else 0, b)
+            sign(s, h.waiting(p.id), awake && p.ears, if (awake) r.nearby.roads(p.device) else 0, b)
         }
         val alone = others.isEmpty()
         val missed = who != 0 && r.speaking == null
@@ -213,10 +213,10 @@ class FirePages(a: MainActivity) : Pages(a) {
             else a.getString(R.string.hello)
         val held = h.unproven(a.chosen)
         val still = !r.recording && !missed // nothing that is more urgent
-        val close = r.blueCount()
+        val close = r.nearby.blueCount()
         val one = if (a.chosen.size == 1) h.tribe.get(a.chosen.first()) else null
         val detail = if (still && !r.linked && close > 0) a.getString(R.string.blue_only, close) // the most important first
-            else if (still && !r.linked && !alone && r.blueOn()) a.getString(R.string.blue_looking)
+            else if (still && !r.linked && !alone && r.nearby.blueOn()) a.getString(R.string.blue_looking)
             else if (there && !r.recording && !r.ours(now))
                 a.getString(if (r.speaking !== now) R.string.speaks_there else if (now.item?.family == true) R.string.speaks else R.string.speaks_private, r.called(now))
             else if (still && abs(r.now() - Keys.wrongClock) < 15 * 60_000) a.getString(R.string.wrong_clock)
@@ -225,7 +225,7 @@ class FirePages(a: MainActivity) : Pages(a) {
             else a.getString(if (r.recording) R.string.release
                 else if (alone) R.string.alone_help
                 else if (missed) R.string.tap_speaker
-                else if (!r.linked) (if (r.near()) R.string.near else R.string.unlinked)
+                else if (!r.linked) (if (r.nearby.wifi()) R.string.near else R.string.unlinked)
                 else if (h.returning()) R.string.coming_back
                 else if (a.chosen.isNotEmpty()) R.string.only_help
                 else R.string.tap_face)

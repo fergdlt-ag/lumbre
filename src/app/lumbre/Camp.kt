@@ -101,7 +101,7 @@ class Camp(@JvmField val radio: Radio, @JvmField val id: Int, keys: Keys) : Hear
 
     override fun news(what: Int, p: Tribe.Person) = radio.news(this, what, p)
 
-    override fun near(device: Long) = radio.near(this, device)
+    override fun near(device: Long) = radio.nearby.near(this, device)
 
     override fun roomy() = radio.roomy()
 
