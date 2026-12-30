@@ -899,11 +899,11 @@ class Radio : Service() {
             if (blue?.prove(from) == true) changed()
             val far = from is Relay
             if (p.type == Packet.HERE) {
-                if (!far && gate.fresh(stream, p.seq, now())) here(c, p.member)
+                if (!far && gate.fresh(stream, p.seq, now())) present(c, p.member)
                 return
             }
             // Versions up to 1.29 do not say it. But nobody else has the key of a door, so nobody has passed this on.
-            if (!far && o.key.epoch == 0) here(c, p.member)
+            if (!far && o.key.epoch == 0) present(c, p.member)
             val road = if (far) Roads.NET else if (from === lan) Roads.WIFI else Roads.BLUE // counts even if another road was quicker
             if (!p.big() && p.type != Packet.BYE && c.roads.heard(p.member, road, now())) changed()
             if (!gate.fresh(stream, p.seq, now())) return
@@ -916,7 +916,7 @@ class Radio : Service() {
     }
 
     /** This phone is next to us. */
-    private fun here(c: Camp, device: Long) {
+    private fun present(c: Camp, device: Long) {
         work.post { c.hearth.days.seen(device) } // not under the lock of the gate
         if (c.roads.here(device, now())) changed()
     }
