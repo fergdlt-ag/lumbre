@@ -27,14 +27,7 @@ import kotlin.math.min
 
 /** The conversations: the row of them, what has been said in the one that is open, and writing in it. */
 class ChatPages(a: MainActivity) : Pages(a) {
-    private var chat: LinearLayout? = null
-    private lateinit var scroll: ScrollView
-    private lateinit var find: EditText
-    private var backdrop: FireView? = null
-    private var note: TextView? = null        // above the conversation, what is not as usual
-    private var talk: Talk? = null
-    private var swap = {}                     // the microphone or "send", whichever makes sense now
-    private var write: EditText? = null
+    private var open: Views? = null           // while one is on the screen
     private val drafts = HashMap<String, String>() // begun and not sent, one for each conversation
 
     private var camp = 0                      // the tribe of the open conversation
@@ -43,35 +36,46 @@ class ChatPages(a: MainActivity) : Pages(a) {
     private var shown = 0
     private var drawn = ""
 
-    private var faces: LinearLayout? = null   // the other conversations
-    private var around = ""                   // those that are drawn
-    private var along = 0                     // how far that row was moved
+    private var around = ""                   // the other conversations that are drawn
+    private var along = 0                     // how far their row was moved
 
-    fun isOpen() = chat != null
+    /** What an open conversation is drawn with. Nothing of it stays when it closes. */
+    private class Views(
+        val backdrop: FireView,
+        val faces: LinearLayout,              // the other conversations
+        val note: TextView,                   // above the conversation, what is not as usual
+        val find: EditText,
+        val chat: LinearLayout,
+        val scroll: ScrollView,
+        val writing: Writing
+    )
+
+    private class Writing(
+        val bar: View,
+        val line: EditText,
+        val talk: Talk,
+        val swap: () -> Unit                  // the microphone or "send", whichever makes sense now
+    )
+
+    fun isOpen() = open != null
 
     override fun leave() {
-        write?.let { drafts[place()] = it.text.toString() }
-        write = null
-        swap = {}
-        talk = null
-        note = null
-        backdrop = null
-        faces = null
+        open?.let { drafts[place()] = it.writing.line.text.toString() }
+        open = null
         around = ""
-        chat = null
         Radio.reading = ""
     }
 
     override fun refresh() {
         val r = Radio.on
-        if (chat == null) return
+        if (open == null) return
         if (r == null || r.hearth.me == 0 || r.hearth.others().isEmpty() || a.chosen.any { r.hearth.tribe.get(it)?.gone != false }) a.home()
         else draw(r, r.hearth)
     }
 
     /** From a conversation one goes to the fire, and there we speak to everybody. */
     override fun back(): Boolean {
-        if (chat == null) return false
+        if (open == null) return false
         a.chosen.clear()
         a.home()
         return true
@@ -96,7 +100,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor((if (family) 0xB310202C else 0xCC341C3E).toInt()) // another light, so that nobody mistakes one for the other
         root.setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(4))
-        find = a.field(a.getString(R.string.search), "")
+        val find = a.field(a.getString(R.string.search), "")
         find.visibility = View.GONE
         find.addTextChangedListener(Screen.watch {
             search = it
@@ -107,7 +111,6 @@ class ChatPages(a: MainActivity) : Pages(a) {
         start.setMargins(0, a.dp(9), a.dp(4), 0)
         top.addView(a.backArrow(), start)
         val faces = LinearLayout(a)
-        this.faces = faces
         val row = HorizontalScrollView(a)
         row.isHorizontalScrollBarEnabled = false
         row.addView(faces)
@@ -116,29 +119,27 @@ class ChatPages(a: MainActivity) : Pages(a) {
         root.addView(top)
         root.addView(a.outings.strip(), a.wide(4))
         val note = a.words(R.string.unlinked, 15, false)
-        this.note = note
         note.setPadding(a.dp(8), a.dp(4), a.dp(8), 0)
         root.addView(note)
         root.addView(find, a.wide(8))
 
         val chat = LinearLayout(a)
-        this.chat = chat
         chat.orientation = LinearLayout.VERTICAL
         chat.gravity = Gravity.BOTTOM
-        scroll = ScrollView(a)
+        val scroll = ScrollView(a)
         scroll.isFillViewport = true
         scroll.addView(chat, FrameLayout.LayoutParams(Screen.FILL, Screen.WRAP))
         root.addView(scroll, LinearLayout.LayoutParams(Screen.FILL, 0, 1f))
 
         val says = a.small(R.string.hold)
-        val bar = writing(people, says)
+        val writing = writing(people, says)
+        val bar = writing.bar
         root.addView(bar)
         says.gravity = Gravity.END
         says.setPadding(a.dp(8), 0, a.dp(8), a.dp(4))
         root.addView(says)
         val layers = FrameLayout(a)
         val behind = FireView(a)
-        backdrop = behind
         behind.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         layers.addView(behind, FrameLayout.LayoutParams(Screen.FILL, Screen.FILL))
         layers.addView(root, FrameLayout.LayoutParams(Screen.FILL, Screen.FILL))
@@ -147,12 +148,13 @@ class ChatPages(a: MainActivity) : Pages(a) {
             behind.foot = min(layers.height / 2, a.dp(196))
             behind.invalidate()
         }
+        open = Views(behind, faces, note, find, chat, scroll, writing)
         a.show(layers, root)
         a.refresh()
     }
 
     /** Where one writes, with the plus on one side, and on the other the microphone until there is something to send. */
-    private fun writing(people: Set<Int>, says: TextView): View {
+    private fun writing(people: Set<Int>, says: TextView): Writing {
         val family = people.isEmpty()
         val line = a.field(if (family) a.getString(R.string.write) else a.getString(R.string.write_to, a.names(people)), "")
         line.isSingleLine = false
@@ -161,7 +163,6 @@ class ChatPages(a: MainActivity) : Pages(a) {
         line.setHintTextColor(0xFFDCCFBE.toInt())
         line.background = a.round((if (family) 0xFF1B3341 else 0xFF2A1933).toInt(), 26)
         line.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        write = line
         val plus = RoundButton(a, RoundButton.PLUS)
         plus.show(false, a.getString(R.string.plus))
         plus.onChange = Consumer { plus() }
@@ -169,12 +170,11 @@ class ChatPages(a: MainActivity) : Pages(a) {
         send.show(false, a.getString(R.string.send))
         send.onChange = Consumer { if (post(line.text.toString())) line.setText("") }
         val talk = Talk(a, says)
-        this.talk = talk
         val voice = talk.button
         val big = FrameLayout(a)
         big.addView(voice, FrameLayout.LayoutParams(Screen.FILL, Screen.FILL))
         big.addView(send, FrameLayout.LayoutParams(Screen.FILL, Screen.FILL))
-        swap = {
+        val swap = {
             val empty = voice.on || line.text.toString().trim { it <= ' ' }.isEmpty() // never from under a finger
             voice.visibility = if (empty) View.VISIBLE else View.INVISIBLE
             send.visibility = if (empty) View.INVISIBLE else View.VISIBLE
@@ -196,7 +196,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         bar.addView(plus, LinearLayout.LayoutParams(add, add))
         bar.addView(line, LinearLayout.LayoutParams(0, Screen.WRAP, 1f))
         bar.addView(big, LinearLayout.LayoutParams(large, large))
-        return bar
+        return Writing(bar, line, talk, swap)
     }
 
     /** A private conversation in another tribe. */
@@ -229,10 +229,12 @@ class ChatPages(a: MainActivity) : Pages(a) {
         menu.add("🗺", R.string.personal_map) { a.personalMap() }
         for ((sign, text) in listOf("👍" to R.string.im_ok, "📍" to R.string.where, "🆘" to R.string.help)) menu.add(sign, text) { post(a.getString(text)) }
         menu.add("🔍", R.string.search) {
-            val open = find.visibility == View.VISIBLE
-            find.setText("")
-            find.visibility = if (open) View.GONE else View.VISIBLE
-            if (!open) find.requestFocus()
+            open?.find?.let {
+                val shown = it.visibility == View.VISIBLE
+                it.setText("")
+                it.visibility = if (shown) View.GONE else View.VISIBLE
+                if (!shown) it.requestFocus()
+            }
         }
         menu.show()
     }
@@ -257,14 +259,13 @@ class ChatPages(a: MainActivity) : Pages(a) {
 
     /** The open conversation, and the line above it that says what is not as usual. */
     private fun draw(r: Radio, h: Hearth) {
-        talk?.draw(r)
-        swap()
-        backdrop?.let {
-            it.listening = r.sounding()
-            it.invalidate()
-        }
+        val open = open ?: return
+        open.writing.talk.draw(r)
+        open.writing.swap()
+        open.backdrop.listening = r.sounding()
+        open.backdrop.invalidate()
         drawChat()
-        drawFaces(r, h)
+        drawFaces(open.faces, r, h)
         val alone = if (a.chosen.size == 1) h.tribe.get(a.chosen.first()) else null
         val apart = alone?.takeIf { h.unproven(it.id) || h.misses(it.id) } // something waits until we meet
         val cut = !r.linked && !r.near()
@@ -276,17 +277,14 @@ class ChatPages(a: MainActivity) : Pages(a) {
         if (apart != null) lines.add(a.getString(R.string.together_now))
         if (cut) lines.add(if (r.blueCount() > 0) a.getString(R.string.blue_only, r.blueCount())
             else a.getString(if (r.blocked()) R.string.blue_enable else if (r.blueOn()) R.string.blue_looking else R.string.unlinked))
-        note?.let {
-            it.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-            it.text = lines.joinToString("\n")
-            it.setOnClickListener(if (apart != null) View.OnClickListener { a.people.meet(r, h, apart) }
-                else if (cut && r.blocked()) View.OnClickListener { a.more.reach(if (r.mode() == Reach.ASK) MorePages.ONCE else r.mode()) } else null)
-        }
+        open.note.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
+        open.note.text = lines.joinToString("\n")
+        open.note.setOnClickListener(if (apart != null) View.OnClickListener { a.people.meet(r, h, apart) }
+            else if (cut && r.blocked()) View.OnClickListener { a.more.reach(if (r.mode() == Reach.ASK) MorePages.ONCE else r.mode()) } else null)
     }
 
     /** The conversations: everybody, each person, and the groups that somebody has begun. Always in the same order. */
-    private fun drawFaces(r: Radio, h: Hearth) {
-        val faces = faces ?: return
+    private fun drawFaces(faces: LinearLayout, r: Radio, h: Hearth) {
         val others = h.others().map { it.id }
         val groups = h.circles().filter { !it.family }.map { partners(h, it) }.filter { it.size > 1 && others.containsAll(it) }.toMutableList()
         if (a.chosen.size > 1 && a.chosen !in groups) groups.add(TreeSet(a.chosen))
@@ -319,7 +317,8 @@ class ChatPages(a: MainActivity) : Pages(a) {
 
     private fun drawChat() {
         val r = Radio.on ?: return
-        val chat = chat ?: return
+        val open = open ?: return
+        val chat = open.chat
         val h = r.hearth
         if (Radio.screen && a.hasWindowFocus() && !a.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             h.read(circle)
@@ -350,7 +349,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
             before = day
             chat.addView(bubble(r, i, clock.format(Date(i.time))), a.wide(8))
         }
-        if (shown == 60) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        if (shown == 60) open.scroll.post { open.scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     /** Everything that changes how a message looks. */

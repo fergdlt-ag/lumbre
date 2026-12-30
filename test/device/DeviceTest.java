@@ -879,6 +879,18 @@ public final class DeviceTest extends Instrumentation {
             }
             check(refused && gallery(true).equals(had), "half a picture leaves nothing in the gallery");
         });
+        test("nothing-stays", () -> { // of a screen that we have left
+            home();
+            java.lang.ref.WeakReference<View> fire = onScreen();
+            chat();
+            java.lang.ref.WeakReference<View> chat = onScreen();
+            check(!gone(chat), "it is on the screen");
+            until("over a conversation, the fire has gone from memory", () -> gone(fire));
+            click(R.string.navigate_back);
+            click(R.string.more); // the keyboard looks elsewhere
+            back();
+            until("and at the fire, the conversation", () -> gone(chat));
+        });
         test("outing", () -> {
             android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
             shell("appops set app.lumbre android:mock_location allow");
@@ -2070,6 +2082,16 @@ public final class DeviceTest extends Instrumentation {
         int n = 0;
         for (Item c : p.h.circles()) for (Item i : p.h.circle(c.circle(), "")) if (i.kind == Item.VOICE) n++;
         return n;
+    }
+
+    private static boolean gone(java.lang.ref.WeakReference<View> v) {
+        Runtime.getRuntime().gc();
+        return v.get() == null;
+    }
+
+    /** All that is drawn now, without holding it. */
+    private java.lang.ref.WeakReference<View> onScreen() {
+        return new java.lang.ref.WeakReference<>(((android.view.ViewGroup) screen.findViewById(android.R.id.content)).getChildAt(0));
     }
 
     /** How many open copies of videos there are. */
