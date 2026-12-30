@@ -81,6 +81,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     internal val patience = Patience(world)
     private val album = Album(this)
     private val tapes = Tapes(this)
+    private val past = Past(this)
     private val parts = arrayOf(outings, tasks, things, days) // the subjects that have a file of their own
 
     /** The family key, then older ones for whoever was away when it changed, and the doors we have opened with a QR. */
@@ -110,8 +111,6 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
 
     private val doubts = TreeSet<Int>()               // changed phones, and nobody here has said "it is them"
     @JvmField val unproven: MutableSet<Long> = HashSet() // the phones an admin put in somebody's place, until we say "it is them"
-    private val trusted = HashSet<Long>()             // new phones that may have their history back
-    private val sources = LinkedHashMap<Long, String>() // who offers us our history, and how far we are
     private val tickets = HashMap<String, LongArray>() // {person or 0, until}
     private val knocking = LinkedHashMap<Long, Tribe.Person>() // scanned a QR, and wait for an admin to say who it is
     private val newcomers = HashSet<Long>()           // of those, who came with a QR for somebody new
@@ -126,12 +125,10 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     private var answering = false
     private var saving = false
     private var dirtyMail = false
-    private var dirtyTribe = false
+    internal var dirtyTribe = false
     private var gotDoor = false
     private var knocks = 0
 
-    private val asking = HashSet<Long>()
-    private val batch = HashMap<Long, TreeSet<String>>() // what has come of the page we asked for, over several tries
     private var asked = 0L
 
     private var bonds: Map<Int, Bond> = HashMap()
@@ -312,13 +309,10 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     private fun remember(): ByteArray {
         val t = tribe.toBytes()
         val people = tribe.people()
-        val b = ByteBuffer.allocate(76 + 12 * people.size + t.size + 4 * doubts.size + 8 * trusted.size + 40 * sources.size + 40)
+        val b = ByteBuffer.allocate(76 + 12 * people.size + t.size + 4 * doubts.size + past.size() + 40)
         b.putInt(me).putLong(welcomed).put(if (closed) 1 else 0).putInt(t.size).put(t).putInt(doubts.size)
         for (d in doubts) b.putInt(d)
-        b.putInt(trusted.size)
-        for (d in trusted) b.putLong(d)
-        b.putInt(sources.size)
-        for ((device, at) in sources) b.putLong(device).put(at.toByteArray())
+        past.pack(b)
         val best = approved()
         b.putInt(best?.version ?: 0)
         if (best != null) b.put(bytes(best.hash))
@@ -338,11 +332,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         closed = b.get().toInt() == 1
         for (p in Tribe.read(read(b, ByteArray(b.getInt())))) tribe.merge(p, Long.MAX_VALUE / 2)
         repeat(b.getInt()) { doubts.add(b.getInt()) }
-        repeat(b.getInt()) { trusted.add(b.getLong()) }
-        repeat(b.getInt()) {
-            val device = b.getLong()
-            sources[device] = String(read(b, ByteArray(32)))
-        }
+        past.unpack(b)
         val v = b.getInt()
         if (v != 0) approvals[0] = Approval(v, hex(read(b, ByteArray(32))))
         repeat(if (b.hasRemaining()) b.getInt() else 0) { // files of version 1.10 end before this
@@ -477,7 +467,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
                 i.reached.remove(id)
                 story.touch(i)
             }
-            if (mine) trust(p)
+            if (mine) past.trust(p.device)
             else question(p)
             world.news(MOVED, p)
         } else if (me != 0 && what == Tribe.JOINED) {
@@ -530,19 +520,13 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
                 i.guest = false
                 story.touch(i)
             }
-            trust(p)
+            past.trust(p.device)
             for (i in story.since(world.now() - Mail.KEEP)) if (i.author == me) deliver(i) // what was waiting for this
         }
         dirtyTribe = true
         keep()
         world.changed()
         return true
-    }
-
-    private fun trust(p: Tribe.Person) {
-        trusted.add(p.device)
-        dirtyTribe = true
-        if (peers.ready(p.device)) post(p.device, inside(OFFER, ByteArray(0)), 0, false)
     }
 
     // ---------------------------------------------------------------- where the family meets
@@ -722,7 +706,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         sealOf(i)?.let { post(device, it, 0, false) }
     }
 
-    private fun sealOf(i: Item): ByteArray? {
+    internal fun sealOf(i: Item): ByteArray? {
         val voice = i.voice
         if (i.author != me || !i.whole || i.kind == Item.DELETED || voice == null) return null
         val seal = store(i).clip(voice).seal ?: return null
@@ -780,7 +764,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     }
 
     /** An envelope for a phone that is right here. Nobody keeps it. */
-    private fun hand(device: Long, inside: ByteArray) {
+    internal fun hand(device: Long, inside: ByteArray) {
         seal(device, inside, false)?.let { send(Packet.DIRECT, it.pack(), road(device)) }
     }
 
@@ -994,7 +978,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         }
         for (i in story.since(world.now() - Mail.KEEP)) if (i.author == me && i.isFor(p.id)) deliver(i)
         for (part in parts) part.met(p)
-        if (sources.containsKey(device)) askHistory(device, 6)
+        if (past.source(device)) past.ask(device)
     }
 
     /** Compares what the other phone has with what we have, and hands over the rest. */
@@ -1161,15 +1145,12 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
                 val kept = story.get(entry.id)
                 if (kept != null && kept.kind == Item.DELETED && kept.author == entry.author) mail.done(n, n.proof)
             }
-            kind == OFFER && !sources.containsKey(n.from) -> {
-                if (!first.returning()) return true // we have lost nothing: nobody has a past to give us
-                if (!world.near(n.from)) return false // it comes back when we meet
-                sources[n.from] = Story.place(0, 0)
-                dirtyTribe = true
-                askHistory(n.from, 6)
+            kind == Past.OFFER -> return past.offered(n.from)
+            kind == Past.ASK -> past.give(from, b)
+            kind == Past.END -> if (past.next(n.from, b)) {
+                tapes.fetch()
+                world.changed()
             }
-            kind == ASK -> giveHistory(from, b)
-            kind == END -> nextHistory(n.from, b)
             kind == SERVER && from.admin -> {
                 val s = Server.unpack(b, world.now())
                 if (s != null && s.beats(server)) go(if (s.now == server.now) s else Server(s.number, s.now, server.now, world.now()))
@@ -1338,12 +1319,12 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     /** A message for us. */
     private fun take(i: Item, from: Tribe.Person) {
         if (!i.isFor(me)) return
-        val source = sources.containsKey(from.device)
+        val source = past.source(from.device)
         val history = i.author != from.id // only someone who is giving us our past may hand us the words of others
         if (history && !source) return
         if (history && (!i.isFor(from.id) || i.time > welcomed + Keys.SKEW)) return // a history holds what its giver was told, before we came back
         if (i.time > world.now() + Keys.SKEW) return
-        if (source) batch.getOrPut(from.device) { TreeSet() }.add(Story.place(i.time, i.id))
+        if (source) past.came(from.device, i)
         val previous = story.get(i.id)
         val owner = i.voice?.let { story.byVoice(it) }
         if (i.kind == Item.DELETED) {
@@ -1395,11 +1376,11 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     /** How many messages we know of and could not get. Nothing while we are still busy getting them. */
     @Synchronized
     fun missing(): Int {
-        if (me == 0 || closed || tapes.busy() || album.busy() || asking.isNotEmpty()) return 0
+        if (me == 0 || closed || tapes.busy() || album.busy() || past.busy()) return 0
         val now = world.now()
         return story.since(now - Voices.KEEP).count { it.kind == Item.VOICE && missing(it) } +
             story.partial().count { missing(it) } +
-            sources.keys.count { patience.tried(it) } + // a history that stopped half way
+            past.stuck() +
             mail.all().count { it.to == peers.me && !it.opened && now - it.time > LATE && tribe.byDevice(it.from) != null } // sealed envelopes whose key never came
     }
 
@@ -1417,7 +1398,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         hello()
         tapes.fetch()
         album.pull()
-        for (device in ArrayList(sources.keys)) askHistory(device, 6)
+        past.retry()
         world.changed()
     }
 
@@ -1434,53 +1415,6 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
 
     @Synchronized
     fun wish(i: Item) = album.wish(i)
-
-    // ---------------------------------------------------------------- giving a history back
-
-    private fun askHistory(device: Long, left: Int) {
-        val at = sources[device]
-        if (at == null || !peers.ready(device) || !patience.due(device) || left == 6 && !asking.add(device)) return
-        if (left == 0) {
-            asking.remove(device)
-            patience.failed(device)
-            return
-        }
-        hand(device, inside(ASK, at.toByteArray()))
-        later(5000) { if (at == sources[device]) askHistory(device, left - 1) }
-    }
-
-    private fun giveHistory(p: Tribe.Person, b: ByteBuffer) {
-        if (!trusted.contains(p.device)) return
-        val at = place(b) ?: return
-        val some = story.with(p.id, at, BATCH, me)
-        for (i in some) {
-            hand(p.device, i.pack())
-            sealOf(i)?.let { hand(p.device, it) }
-        }
-        val end = some.lastOrNull()?.let { Story.place(it.time, it.id) } ?: at
-        hand(p.device, inside(END, ByteBuffer.allocate(64 + 4).put(at.toByteArray()).put(end.toByteArray()).putInt(some.size).array()))
-    }
-
-    private fun nextHistory(device: Long, b: ByteBuffer) {
-        val from = place(b)
-        val to = place(b)
-        if (from == null || to == null || from > to) return
-        val count = b.getInt()
-        val came = batch[device] ?: TreeSet()
-        if (from != sources[device] || came.subSet(from, false, to, true).size < count) return // some got lost: the timer asks again
-        dirtyTribe = true
-        batch.remove(device)
-        asking.remove(device)
-        patience.forget(device)
-        if (count == 0) sources.remove(device)
-        else {
-            sources[device] = to
-            askHistory(device, 6)
-        }
-        keep()
-        tapes.fetch()
-        world.changed()
-    }
 
     // ---------------------------------------------------------------- looking back
 
@@ -1588,7 +1522,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     fun doorCode(): String? = if (me == 0) peers.code(inviter) else null
 
     @Synchronized
-    fun returning() = sources.isNotEmpty()
+    fun returning() = past.returning()
 
     /** The conversation with these people: what Item.circle() will say of a message to them. */
     @Synchronized
@@ -1622,9 +1556,6 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         private val SAID = setOf(Item.TEXT, Item.VOICE, Item.PHOTO, Item.VIDEO, Item.OUTING, Item.DELETED)
         private const val CLAIM = 3
         private const val TRIBE = 4
-        private const val OFFER = 5
-        private const val ASK = 6
-        private const val END = 7
         private const val UPDATE = 8
         private const val FAMILY = 11
         private const val SERVER = 13
@@ -1634,7 +1565,6 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         private const val PASSING = 25
 
         const val TICKET = 10 * 60_000L
-        private const val BATCH = 20
         private const val KNOCKS = 24
         const val LATE = 5 * 60_000L
 
@@ -1657,12 +1587,6 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
             c.doFinal(data)
         } catch (e: GeneralSecurityException) {
             null
-        }
-
-        /** A place in a history, or null if it is not one. */
-        private fun place(b: ByteBuffer): String? {
-            val s = String(read(b, ByteArray(32)), Charsets.ISO_8859_1)
-            return if (s.matches(Regex("[0-9a-f]{32}"))) s else null
         }
 
         private fun plain(text: String) = text.trim { it <= ' ' }

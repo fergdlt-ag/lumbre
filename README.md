@@ -249,7 +249,7 @@ After changing the code on purpose, refresh the list:
 
 ## Where things are
 
-`Hearth` all the decisions · `Tapes` what is said, `Album` photos and videos, and `Patience` when to ask again for them · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
+`Hearth` all the decisions · `Tapes` what is said, `Album` photos and videos, `Past` a history given back, and `Patience` when to ask again for them · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay` internet · `Server` which one · `Lan` Wi-Fi · `Blue` Bluetooth · `Voice`, `Ear` sound · `Radio` background service · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
 `Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Agenda`, `Shop`, `Costs`, `PlanPages` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `MainActivity`, `Screen`, `Pages`, `Menu` the window and what every screen is made of · `FirePages`, `ChatPages`, `PhotoPages`, `PeoplePages`, `TribePages`, `JoinPages`, `MorePages`, `Volume`, `Talk` screens · `FireView`, `TribeMap`, `Face`, `RoundButton`, `Animal`, `Symbol`, `Bond`, `Days` what is drawn on them · `Download` the web · `Updates`, `Update` in `github/`, `Approval` updates · `Boot` start
