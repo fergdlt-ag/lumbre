@@ -279,7 +279,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         note?.let {
             it.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
             it.text = lines.joinToString("\n")
-            it.setOnClickListener(if (apart != null) View.OnClickListener { a.meet(r, h, apart) }
+            it.setOnClickListener(if (apart != null) View.OnClickListener { a.people.meet(r, h, apart) }
                 else if (cut && r.blocked()) View.OnClickListener { a.reach(if (r.mode() == Reach.ASK) MainActivity.ONCE else r.mode()) } else null)
         }
     }
@@ -401,7 +401,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         if (i.kind == Item.TEXT && i.text.startsWith(Shop.CART)) bubble.setOnClickListener { a.plans.shopping() }
         if (i.kind == Item.OUTING) a.outings.route(bubble, text, h, i)
         if (i.kind == Item.VOICE) bubble.setOnClickListener {
-            if (h.missing(i)) a.missing()
+            if (h.missing(i)) missing()
             if (i.length > 0) {
                 a.volume.audible()
                 r.play(i) // what there is of it
@@ -423,6 +423,19 @@ class ChatPages(a: MainActivity) : Pages(a) {
         }
         row.addView(bubble)
         return row
+    }
+
+    /** Says plainly what is missing and why, and offers one more try. */
+    fun missing() {
+        AlertDialog.Builder(a).setTitle(R.string.missing_title).setMessage(R.string.missing_help)
+            .setNegativeButton(R.string.guard_close, null)
+            .setPositiveButton(R.string.retry) { _, _ ->
+                Radio.on?.let {
+                    it.visible(true) // looks for a connection first
+                    val h = it.hearth
+                    it.later({ h.retry() }, 1500)
+                }
+            }.show()
     }
 
     /** The word that sends something to the shopping list. */
