@@ -39,27 +39,29 @@ case $PART in
     *) phase $PART;;
 esac
 if [ $PART = life ] || [ $PART = all ]; then
+running() { adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; }
+await() { # a slow phone may tell Lumbre late that there is a new version, or that it has been restarted
+    sleep "$1"
+    running && return
+    for elapsed in $(seq $(($1 + 5)) 5 90); do
+        sleep 5
+        if running; then echo "Radio appeared after $elapsed seconds"; return; fi
+    done
+}
 echo "== update"
 adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 3
 adb shell input keyevent HOME; sleep 2
 adb install --no-incremental -r Lumbre.apk
-sleep 8
-if adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
+await 8
+if running; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
 restart() { # the phone goes off and on again
     adb reboot; sleep 5
     adb wait-for-device
     for i in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
     adb shell input keyevent 82
     # sys.boot_completed can precede delivery of BOOT_COMPLETED to apps.
-    sleep 25
-    if ! running; then
-        for elapsed in $(seq 30 5 90); do
-            sleep 5
-            if running; then echo "Radio appeared after $elapsed seconds"; return; fi
-        done
-    fi
+    await 25
 }
-running() { adb shell dumpsys activity services app.lumbre | grep -q 'ServiceRecord.*app.lumbre/.Radio'; }
 echo "== restart"
 restart
 adb logcat -d -b system -b main -b crash | grep -E 'app.lumbre|BOOT_COMPLETED|[[:space:]]lumbre[[:space:]]*:' | tail -35 || true
