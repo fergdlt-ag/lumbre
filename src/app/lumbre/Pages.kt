@@ -23,6 +23,9 @@ abstract class Pages(protected val a: MainActivity) {
     /** Nobody looks. */
     open fun pause() {}
 
+    /** The whole screen of Lumbre goes. */
+    open fun end() {}
+
     /** Back. True if it was for us. */
     open fun back(): Boolean {
         if (!viewing) return false
