@@ -1,7 +1,6 @@
 package app.lumbre
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.app.NotificationManager
@@ -9,7 +8,6 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -17,7 +15,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
@@ -31,7 +28,6 @@ import android.text.Editable
 import android.text.InputType
 import android.text.Spanned
 import android.text.TextPaint
-import android.text.TextWatcher
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.text.style.BackgroundColorSpan
@@ -44,10 +40,8 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams
 import android.view.WindowManager
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -77,7 +71,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The screens: welcome, who are you, the fire, the invitation, the scanner, the messages. */
-class MainActivity : Activity() {
+class MainActivity : Screen() {
     val waypoint = Waypoint(this)
     @JvmField val outings = OutingPages(this)
     val updates = Updates(this)
@@ -85,7 +79,6 @@ class MainActivity : Activity() {
     val tribes = TribePages(this)
     val plugins = PluginPages(this)
     private val plans = PlanPages(this)
-    lateinit var prefs: SharedPreferences
 
     // On the fire, while it is there
     private var fire: FireView? = null
@@ -144,7 +137,6 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys are for the voices, also while nobody speaks
-        prefs = Vault.prefs(this)
         animal = prefs.getInt("animal", 0)
         clean()
         if (b != null) {
@@ -533,13 +525,6 @@ class MainActivity : Activity() {
         return m
     }
 
-    fun small(text: Int): TextView {
-        val t = words(text, 14, false)
-        t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        t.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO // the button above says it
-        return t
-    }
-
     /** The bottom of the campfire: an ear to listen, a big button to talk, and the messages. */
     private fun controls(): LinearLayout {
         val ear = RoundButton(this, RoundButton.EARS)
@@ -591,43 +576,6 @@ class MainActivity : Activity() {
     }
 
     private fun partners(h: Hearth, i: Item): Set<Int> = if (i.family) emptySet() else i.list.filterTo(TreeSet()) { it != h.me }
-
-    private fun icon(name: String) = ICONS.firstOrNull { name.startsWith(getString(it.first).split("%")[0]) }?.second ?: "👤"
-
-    fun menu(title: Int, items: Map<String, Runnable>) = menu(if (title == 0) null else getString(title), items)
-
-    fun menu(title: String?, items: Map<String, Runnable>) {
-        val names = items.keys.toTypedArray()
-        val rows = object : ArrayAdapter<String>(this, 0, names) {
-            override fun getView(i: Int, old: View?, parent: ViewGroup): View = row(names[i], parent)
-        }
-        val d = AlertDialog.Builder(this).setAdapter(rows) { _, i -> items.getValue(names[i]).run() }
-        if (title != null) d.setTitle(title)
-        d.show()
-    }
-
-    /** One line of a menu: a small picture says it faster than words. */
-    private fun row(name: String, parent: ViewGroup): View {
-        val row = LinearLayout(this)
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.minimumHeight = dp(56)
-        row.setPadding(dp(20), dp(6), dp(20), dp(6))
-        val text = TextView(this)
-        text.text = name
-        text.textSize = 17f
-        text.setTextColor((View.inflate(parent.context, android.R.layout.simple_list_item_1, null) as TextView).textColors)
-        val sign = TextView(this)
-        sign.text = icon(name)
-        sign.textSize = 24f
-        sign.gravity = Gravity.CENTER
-        sign.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        sign.setTextColor(text.textColors)
-        row.addView(sign, LinearLayout.LayoutParams(dp(36), WRAP))
-        val rest = LinearLayout.LayoutParams(0, WRAP, 1f)
-        rest.setMargins(dp(16), 0, 0, 0)
-        row.addView(text, rest)
-        return row
-    }
 
     private fun open(h: Hearth, circle: Long) {
         if (circle == 0L) {
@@ -1009,10 +957,10 @@ class MainActivity : Activity() {
         val others = h.others()
         if (talked && h.admin() && others.isNotEmpty() && others.none { it.admin } && !prefs.getBoolean("second", false)) {
             prefs.edit().putBoolean("second", true).apply()
-            val items = LinkedHashMap<String, Runnable>()
-            for (p in others) items[p.name] = Runnable { h.appoint(p.id, true) }
-            items[getString(R.string.later)] = Runnable { }
-            menu(R.string.second, items)
+            val menu = Menu(this)
+            for (p in others) menu.add("👤", p.name) { h.appoint(p.id, true) }
+            menu.add("⏰", R.string.later) { }
+            menu.show(getString(R.string.second))
         }
     }
 
@@ -1020,13 +968,13 @@ class MainActivity : Activity() {
 
     private fun family(r: Radio) {
         val h = r.hearth
-        val items = LinkedHashMap<String, Runnable>()
-        for (p in h.others()) items[r.called(p.id) + (if (p.admin) "  \u2605" else "") + "\n" + heard(p)] = Runnable { person(r, h, p) }
+        val menu = Menu(this)
+        for (p in h.others()) menu.add("👤", r.called(p.id) + (if (p.admin) "  \u2605" else "") + "\n" + heard(p)) { person(r, h, p) }
         if (h.admin()) {
-            items[getString(R.string.invite)] = Runnable { invite(0) }
-            items[getString(R.string.move)] = Runnable { move() }
+            menu.add("➕", R.string.invite) { invite(0) }
+            menu.add("🚚", R.string.move) { move() }
         }
-        menu(R.string.family, items)
+        menu.show(getString(R.string.family))
     }
 
     /** The last sign of life from their phone. It is not a promise that they are there now. */
@@ -1034,24 +982,24 @@ class MainActivity : Activity() {
         DateUtils.getRelativeTimeSpanString(p.heard, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE))
 
     private fun person(r: Radio, h: Hearth, p: Tribe.Person) {
-        val items = LinkedHashMap<String, Runnable>()
-        items[getString(R.string.messages)] = Runnable { messages(setOf(p.id)) }
-        items[getString(R.string.take)] = Runnable { take.ask(r.here, p.id) }
-        if (h.unproven(p.id) || h.misses(p.id)) items[getString(R.string.together)] = Runnable { meet(r, h, p) }
-        items[getString(R.string.check)] = Runnable {
+        val menu = Menu(this)
+        menu.add("💬", R.string.messages) { messages(setOf(p.id)) }
+        menu.add("💾", R.string.take) { take.ask(r.here, p.id) }
+        if (h.unproven(p.id) || h.misses(p.id)) menu.add("🤝", R.string.together) { meet(r, h, p) }
+        menu.add("🔐", R.string.check) {
             val code = h.peers.code(p.device)
             if (code == null) toast(R.string.not_ready)
             else AlertDialog.Builder(this).setTitle(code).setMessage(R.string.compare).setPositiveButton(android.R.string.ok, null).show()
         }
         if (h.admin()) {
-            items[getString(R.string.new_phone)] = Runnable { invite(p.id) }
-            items[getString(if (p.admin) R.string.admin_off else R.string.admin_on)] = Runnable { h.appoint(p.id, !p.admin) }
-            items[getString(R.string.expel)] = Runnable {
+            menu.add("📱", R.string.new_phone) { invite(p.id) }
+            menu.add(if (p.admin) "👤" else "⭐", if (p.admin) R.string.admin_off else R.string.admin_on) { h.appoint(p.id, !p.admin) }
+            menu.add("🚫", R.string.expel) {
                 AlertDialog.Builder(this).setMessage(getString(R.string.expel_sure, p.name))
                     .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.expel) { _, _ -> h.expel(p.id) }.show()
             }
         }
-        menu(0, items)
+        menu.show()
     }
 
     private fun seat(fire: FireView, person: Int, name: String, kind: Int, awake: Boolean): FireView.Seat {
@@ -1188,13 +1136,6 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- the menu of the fire
 
-    private fun plain(text: CharSequence, size: Float): TextView {
-        val t = TextView(this)
-        t.text = text
-        t.textSize = size
-        return t
-    }
-
     /** What the small signs above the faces mean. */
     private fun signs() {
         val all = LinearLayout(this)
@@ -1293,39 +1234,39 @@ class MainActivity : Activity() {
         val r = Radio.on
         val inside = r?.takeIf { it.hearth.me != 0 }
         val h = inside?.hearth
-        val items = LinkedHashMap<String, Runnable>()
-        updates.menu(h, items)
-        items[getString(R.string.personal_map)] = Runnable { personalMap() }
-        if (r != null && r.last != null && r.speaking == null && !r.recording) items[getString(R.string.replay)] = Runnable {
+        val menu = Menu(this)
+        updates.menu(h, menu)
+        menu.add("🗺", R.string.personal_map) { personalMap() }
+        if (r != null && r.last != null && r.speaking == null && !r.recording) menu.add("🔁", R.string.replay) {
             audible()
             Radio.on?.replay()
         }
         if (inside != null && h != null) {
-            if (h.admin()) items[getString(R.string.invite)] = Runnable { invite(0) }
-            if (h.others().isNotEmpty()) items[getString(R.string.family)] = Runnable { family(inside) }
-            if (TribePages.many()) items[getString(R.string.this_tribe)] = Runnable { tribes.settings(inside.here) }
-            else items[getString(R.string.plugins)] = Runnable { plugins.page() }
-            items[getString(R.string.add_tribe)] = Runnable { tribes.add() }
+            if (h.admin()) menu.add("➕", R.string.invite) { invite(0) }
+            if (h.others().isNotEmpty()) menu.add("👪", R.string.family) { family(inside) }
+            if (TribePages.many()) menu.add("⛺", R.string.this_tribe) { tribes.settings(inside.here) }
+            else menu.add("🔌", R.string.plugins) { plugins.page() }
+            menu.add("🔥", R.string.add_tribe) { tribes.add() }
         }
-        items[getString(R.string.reach)] = Runnable { reachMenu() }
-        if (h != null) items[getString(R.string.rename)] = Runnable { rename() }
-        items[getString(R.string.loud)] = Runnable { loud() }
+        menu.add("📡", R.string.reach) { reachMenu() }
+        if (h != null) menu.add("✏\uFE0F", R.string.rename) { rename() }
+        menu.add("🔊", R.string.loud) { loud() }
         if (inside != null) {
-            items[getString(R.string.sound)] = Runnable { sound() }
-            items[getString(R.string.signs)] = Runnable { signs() }
-            items[getString(R.string.take)] = Runnable { take.ask(inside.here, 0) }
+            menu.add("🎧", R.string.sound) { sound() }
+            menu.add("❓", R.string.signs) { signs() }
+            menu.add("💾", R.string.take) { take.ask(inside.here, 0) }
         }
-        items[getString(R.string.sleep_ok)] = Runnable { asleep() }
-        items[getString(R.string.stop)] = Runnable {
+        menu.add("🔋", R.string.sleep_ok) { asleep() }
+        menu.add("🌙", R.string.stop) {
             Radio.on?.stop()
             finish()
         }
-        items[getString(R.string.channel, Vault.version(this))] = Runnable { tell(R.string.channel_help) }
-        if (!TribePages.many()) items[getString(R.string.leave)] = Runnable {
+        menu.add("ℹ\uFE0F", getString(R.string.channel, Vault.version(this))) { tell(R.string.channel_help) }
+        if (!TribePages.many()) menu.add("🚪", R.string.leave) {
             AlertDialog.Builder(this).setMessage(R.string.leave_sure)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave) { _, _ -> startOver() }.show()
         }
-        menu(0, items)
+        menu.show()
     }
 
     private var wish = Reach.ASK // what was being chosen when Android asked for permission
@@ -1546,18 +1487,18 @@ class MainActivity : Activity() {
 
     /** Everything that is not words or voice. */
     private fun plus() {
-        val items = LinkedHashMap<String, Runnable>()
-        items[getString(R.string.camera)] = Runnable { camera() }
-        items[getString(R.string.outing)] = Runnable { outings.outing() }
-        items[getString(R.string.personal_map)] = Runnable { personalMap() }
-        for (text in intArrayOf(R.string.im_ok, R.string.where, R.string.help)) items[getString(text)] = Runnable { post(getString(text)) }
-        items[getString(R.string.search)] = Runnable {
+        val menu = Menu(this)
+        menu.add("📷", R.string.camera) { camera() }
+        menu.add("⛰\uFE0F", R.string.outing) { outings.outing() }
+        menu.add("🗺", R.string.personal_map) { personalMap() }
+        for ((sign, text) in listOf("👍" to R.string.im_ok, "📍" to R.string.where, "🆘" to R.string.help)) menu.add(sign, text) { post(getString(text)) }
+        menu.add("🔍", R.string.search) {
             val open = find.visibility == View.VISIBLE
             find.setText("")
             find.visibility = if (open) View.GONE else View.VISIBLE
             if (!open) find.requestFocus()
         }
-        menu(0, items)
+        menu.show()
     }
 
     /** The conversations: everybody, each person, and the groups that somebody has begun. Always in the same order. */
@@ -2166,13 +2107,6 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.allow) { _, _ -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }.show()
     }
 
-    /** Ask only when the person wants the feature. Android calls Bluetooth scans location on older phones. */
-    fun ask(code: Int, why: Int, vararg needs: String) {
-        val old = (code == 4 || code == 11) && Build.VERSION.SDK_INT < 31
-        AlertDialog.Builder(this).setMessage(getString(why) + (if (old) "\n\n" + getString(R.string.why_old_location) else "")).setNegativeButton(R.string.later, null)
-            .setPositiveButton(R.string.next_permission) { _, _ -> requestPermissions(needs, code) }.show()
-    }
-
     override fun onRequestPermissionsResult(code: Int, p: Array<String>, granted: IntArray) {
         if (code == 12) outings.located()
         else if (code == 11) plugins.allowed()
@@ -2202,41 +2136,6 @@ class MainActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- small helpers
-
-    fun allowed(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-
-    fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
-
-    fun tell(text: Int) {
-        AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
-    }
-
-    /** Something slow. What it gives is done on the screen afterwards. */
-    fun interface Slow {
-        fun run(): Runnable?
-    }
-
-    /** Does something slow away from the screen, then shows the outcome if we are still here. If we are not, it is "lost". */
-    fun away(lost: () -> Unit = {}, job: Slow) {
-        toast(R.string.up_wait)
-        Thread({
-            val then = try {
-                job.run()
-            } catch (e: IOException) {
-                failed(e)
-            } catch (e: RuntimeException) {
-                failed(e)
-            }
-            runOnUiThread { if (isFinishing || isDestroyed) lost() else then?.run() }
-        }, "away").start()
-    }
-
-    private fun failed(e: Exception): Runnable {
-        Log.w("lumbre", "away", e)
-        return Runnable { toast(R.string.up_failed) }
-    }
-
-    fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
     /** Shows a full-bleed screen and keeps "inner" clear of the status bar, buttons and keyboard. */
     @Suppress("DEPRECATION")
@@ -2270,62 +2169,6 @@ class MainActivity : Activity() {
         return page
     }
 
-    fun words(text: Int, size: Int, title: Boolean): TextView {
-        val v = TextView(this)
-        v.setText(text)
-        v.textSize = size.toFloat()
-        v.setTextColor(FireView.CREAM)
-        v.gravity = Gravity.CENTER
-        if (title) v.typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-        else v.setLineSpacing(0f, 1.15f)
-        return v
-    }
-
-    fun button(text: Int, main: Boolean, tap: View.OnClickListener?): Button {
-        val b = Button(this, null, 0, 0)
-        b.setText(text)
-        b.textSize = 17f
-        b.isAllCaps = false
-        b.gravity = Gravity.CENTER
-        b.isClickable = true
-        b.isFocusable = true
-        b.minHeight = dp(56)
-        b.setPadding(dp(12), dp(8), dp(12), dp(8))
-        b.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        b.setTextColor(if (main) INK else FireView.CREAM)
-        b.background = round(if (main) FLAME else 0x26FFF1D6, 28)
-        b.setOnClickListener(tap)
-        return b
-    }
-
-    private fun quiet(text: Int, tap: View.OnClickListener): Button {
-        val b = button(text, false, tap)
-        b.textSize = 15f
-        b.background = round(0x80203733.toInt(), 26)
-        return b
-    }
-
-    fun field(hint: String, value: String): EditText {
-        val e = EditText(this)
-        e.hint = hint
-        e.setText(value)
-        e.setSingleLine()
-        e.textSize = 19f
-        e.setTextColor(INK)
-        e.setHintTextColor(0x992B2230.toInt())
-        e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        e.setPadding(dp(20), dp(14), dp(20), dp(14))
-        e.background = round(FireView.CREAM, 16)
-        return e
-    }
-
-    fun round(color: Int, radius: Int): GradientDrawable {
-        val g = GradientDrawable()
-        g.setColor(color)
-        g.cornerRadius = dp(radius).toFloat()
-        return g
-    }
-
     private fun choose(v: ImageView, yes: Boolean) {
         v.background = round(if (yes) 0x59F99A2E else 0, 20)
         v.isSelected = yes
@@ -2336,12 +2179,6 @@ class MainActivity : Activity() {
         val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         Animal.draw(Canvas(b), Paint(Paint.ANTI_ALIAS_FLAG), s / 2f, s * (if (kind == 2) .66f else .56f), s * (if (kind == 2) .25f else .31f), kind, true, 0f)
         return b
-    }
-
-    fun wide(top: Int): LinearLayout.LayoutParams {
-        val p = LinearLayout.LayoutParams(FILL, WRAP)
-        p.setMargins(0, dp(top), 0, 0)
-        return p
     }
 
     /** The word that sends something to the shopping list. */
@@ -2356,20 +2193,8 @@ class MainActivity : Activity() {
     companion object {
         /** A public test relay, so the app works on first launch. Any MQTT server can replace it. */
         private val RELAY = Server.OURS.last()
-        const val FILL = LayoutParams.MATCH_PARENT
-        const val WRAP = LayoutParams.WRAP_CONTENT
-        const val DEEP = 0xFF17405A.toInt()
-        const val INK = 0xFF2B2230.toInt()
-        const val FLAME = 0xFFF99A2E.toInt()
         private const val ONCE = -1 // ways to be reached that are not kept
         private const val MEET = -2
-
-        private val ICONS = listOf(R.string.personal_map to "🗺", R.string.camera to "📷", R.string.outing to "⛰\uFE0F", R.string.im_ok to "👍", R.string.where to "📍", R.string.help to "🆘", R.string.search to "🔍",
-            R.string.up_now to "🎁", R.string.replay to "🔁", R.string.invite to "➕", R.string.family to "👪", R.string.reach to "📡", R.string.rename to "✏\uFE0F", R.string.loud to "🔊",
-            R.string.sound to "🎧", R.string.signs to "❓", R.string.sleep_ok to "🔋", R.string.guard to "🚀", R.string.stop to "🌙", R.string.leave to "🚪", R.string.take to "💾", R.string.channel to "ℹ\uFE0F", R.string.move to "🚚",
-            R.string.messages to "💬", R.string.together to "🤝", R.string.check to "🔐", R.string.new_phone to "📱", R.string.admin_on to "⭐", R.string.admin_off to "👤", R.string.expel to "🚫",
-            R.string.later to "⏰", R.string.add_tribe to "🔥", R.string.this_tribe to "⛺", R.string.plugins to "🔌", R.string.thing_name to "✏\uFE0F", R.string.thing_now to "🔄", R.string.ears_when to "👂", R.string.pin to "📌", R.string.unpin to "📌", R.string.tribe_name to "✏\uFE0F",
-            R.string.join to "🔳", R.string.light to "🔥", R.string.light_passing to "🎒")
 
         /** Only our own notifications know this word, so no other app can give us orders. */
         fun pass(c: Context): String {
@@ -2379,15 +2204,6 @@ class MainActivity : Activity() {
             val s = Voices.name(Keys.random(16))
             p.edit().putString("pass", s).commit()
             return s
-        }
-
-        /** Tells what is written in a field, each time that it changes. */
-        fun watch(heard: (String) -> Unit): TextWatcher = object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-
-            override fun afterTextChanged(e: Editable) = heard(e.toString())
         }
 
         /** The word that sends it to the shopping list lights up, so that it is clear where it goes. */

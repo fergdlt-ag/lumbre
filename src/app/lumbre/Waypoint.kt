@@ -12,7 +12,7 @@ import java.io.IOException
 import java.util.Locale
 
 /** One deliberate copy outside the tribe. No track, times, recipients or conversation text. */
-class Waypoint(private val a: MainActivity) {
+class Waypoint(private val a: Screen) {
     private var pending: String? = null
 
     fun choose(goal: IntArray?, end: IntArray?) {

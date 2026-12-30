@@ -82,16 +82,16 @@ class PluginPages(private val a: MainActivity) {
     }
 
     private fun mine(t: Thing) {
-        val items = LinkedHashMap<String, Runnable>()
-        items[a.getString(R.string.thing_name)] = Runnable { name(t.name) { Radio.on?.hearth?.things?.say(t.id, it, null) } }
-        items[a.getString(R.string.thing_now)] = Runnable { Radio.on?.let { Plugin.now(it) } }
-        items[a.getString(R.string.throw_away)] = Runnable {
+        val menu = Menu(a)
+        menu.add("✏\uFE0F", R.string.thing_name) { name(t.name) { Radio.on?.hearth?.things?.say(t.id, it, null) } }
+        menu.add("🔄", R.string.thing_now) { Radio.on?.let { Plugin.now(it) } }
+        menu.add("🗑\uFE0F", R.string.throw_away) {
             Radio.on?.let { r ->
                 for (p in Plugin.ALL) for (serial in p.mine(r.here)) if (p.id(r.here, serial) == t.id) p.mine(r.here, serial, false)
                 r.hearth.things.remove(t.id)
             }
         }
-        a.menu(t.name, items)
+        menu.show(t.name)
     }
 
     private fun name(was: String, then: (String) -> Unit) {

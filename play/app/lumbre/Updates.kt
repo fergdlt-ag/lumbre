@@ -11,7 +11,7 @@ class Updates(a: MainActivity) {
 
     fun ready() = false
 
-    fun menu(h: Hearth?, items: MutableMap<String, Runnable>) {}
+    fun menu(h: Hearth?, menu: Menu) {}
 
     fun ask(h: Hearth) = false
 

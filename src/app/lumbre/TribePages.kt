@@ -197,30 +197,30 @@ class TribePages(private val a: MainActivity) {
 
     fun settings(c: Camp) {
         val says = arrayOf(a.getString(R.string.ears_here), a.getString(R.string.ears_always), a.getString(R.string.ears_rest))
-        val items = LinkedHashMap<String, Runnable>()
-        items[a.getString(R.string.ears_when) + "\n" + says[c.mode()]] = Runnable {
+        val menu = Menu(a)
+        menu.add("👂", a.getString(R.string.ears_when) + "\n" + says[c.mode()]) {
             AlertDialog.Builder(a).setTitle(a.getString(R.string.ears_title, c.name()))
                 .setSingleChoiceItems(says, c.mode()) { d, i ->
                     d.dismiss()
                     c.hear(i)
                 }.setNegativeButton(android.R.string.cancel, null).show()
         }
-        items[a.getString(if (c.pinned()) R.string.unpin else R.string.pin)] = Runnable {
+        menu.add("📌", if (c.pinned()) R.string.unpin else R.string.pin) {
             c.pin(!c.pinned())
             a.home()
         }
-        items[a.getString(R.string.plugins)] = Runnable {
+        menu.add("🔌", R.string.plugins) {
             val r = Radio.on
             r?.go(c)
             if (r != null && r.here === c) a.plugins.page()
         }
-        items[a.getString(R.string.tribe_name)] = Runnable { rename(c) }
-        items[a.getString(R.string.take)] = Runnable { a.take.ask(c, 0) }
-        items[a.getString(R.string.leave)] = Runnable {
+        menu.add("✏\uFE0F", R.string.tribe_name) { rename(c) }
+        menu.add("💾", R.string.take) { a.take.ask(c, 0) }
+        menu.add("🚪", R.string.leave) {
             AlertDialog.Builder(a).setMessage(a.getString(R.string.leave_one, c.name()))
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave) { _, _ -> drop(c) }.show()
         }
-        a.menu(c.name() + (if (c.hearth.passing) "\n" + a.getString(R.string.is_passing) else ""), items)
+        menu.show(c.name() + (if (c.hearth.passing) "\n" + a.getString(R.string.is_passing) else ""))
     }
 
     /** What is written there, as short as a name has to be. */
@@ -244,14 +244,14 @@ class TribePages(private val a: MainActivity) {
     // ---------------------------------------------------------------- one more
 
     fun add() {
-        val items = LinkedHashMap<String, Runnable>()
-        items[a.getString(R.string.join)] = Runnable { a.scan() }
-        items[a.getString(R.string.light)] = Runnable { a.who(null) }
-        items[a.getString(R.string.light_passing)] = Runnable {
+        val menu = Menu(a)
+        menu.add("🔳", R.string.join) { a.scan() }
+        menu.add("🔥", R.string.light) { a.who(null) }
+        menu.add("🎒", R.string.light_passing) {
             a.who(null)
             passing = true
         }
-        a.menu(a.getString(R.string.add_tribe), items)
+        menu.show(a.getString(R.string.add_tribe))
     }
 
     /** While coming into one more: what we call it, and also the first, if it never needed a name. */
