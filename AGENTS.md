@@ -8,7 +8,7 @@ Read README.md and test/FEATURES.md first. Check the latest main and relevant is
 - Each tribe has its own identity, keys, messages, admins and relay choices. Fix recipients when a message is created. Preserve who can see earlier messages when people join, leave or replace a phone.
 - Expect phones to be offline, asleep, on different versions and receiving packets out of order. Avoid polling when Android can tell us about connectivity. Consider power use with the screen off.
 - Explain permissions in plain English and Spanish at the point of use. Keep unrelated features usable after denial. Make sensitive actions, especially sharing a route, visible and easy to stop.
-- The core moves from Java to Kotlin one file at a time, so that an iPhone can use it later. Change either the language or the behaviour of a file, never both in one PR. The tests stay as they are and decide. Do not touch a file of the core that an open migration PR is moving.
+- The app is Kotlin, so that an iPhone can use its core later. The tests stay in Java: they decided while the code under them changed its language.
 - Keep Android code out of the core. Hearth makes decisions, Camp connects one tribe to Radio, Radio shares Android services. Look at Part for independent features and Plugin for optional sensors.
 - Use Android and Java APIs and the existing shell build. Keep the GitHub updater in github/ and out of the Play build. Keep signing keys private and separate.
 

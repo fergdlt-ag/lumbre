@@ -1,7 +1,7 @@
 # Lumbre
 
 A walkie-talkie and message exchange for one family. Everyone sits around the same fire.
-No accounts, no phone numbers, no ads, no cloud, and no libraries but that of its own language. Java, on its way to Kotlin.
+No accounts, no phone numbers, no ads, no cloud, and no libraries but that of its own language. That one is Kotlin.
 
 ## Use it
 
