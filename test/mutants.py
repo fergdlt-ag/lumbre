@@ -100,11 +100,13 @@ def attempt(name, change=None):
             if code.count(now) != 1: return 'BROKEN: the code has changed, bring this list up to date', ''
             open(path, 'w', encoding='utf-8').write(code.replace(now, without))
         sources = [glob.glob(os.path.join(d, 'src/app/lumbre', f + '.*'))[0] for f in CORE] + sorted(glob.glob(os.path.join(d, 'test/core/*.java')))
-        if change and change[0].endswith('.java') and WHOLE: shutil.copytree(WHOLE, d + '/out') # its Kotlin is the same
-        else:
-            build = subprocess.run([KOTLIN + '/bin/kotlinc', '-no-reflect', '-jvm-target', '1.8', '-d', d + '/out', *sources], capture_output=True, text=True)
-            if build.returncode: return 'BROKEN: does not compile', build.stderr
-            if not change: shutil.copytree(d + '/out', KEPT)
+        kotlinc = [KOTLIN + '/bin/kotlinc', '-no-reflect', '-jvm-target', '1.8', '-d', d + '/out']
+        if change and 'const val' not in change[1]: # only what a function does: the other files stay as they were compiled
+            shutil.copytree(KEPT, d + '/out')
+            build = subprocess.run([*kotlinc, '-cp', KEPT, '-Xfriend-paths=' + KEPT, path], capture_output=True, text=True)
+        else: build = subprocess.run([*kotlinc, *sources], capture_output=True, text=True)
+        if build.returncode: return 'BROKEN: does not compile', build.stderr
+        if not change: shutil.copytree(d + '/out', KEPT)
         lib = d + '/out' + os.pathsep + KOTLIN + '/lib/kotlin-stdlib.jar'
         build = subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', lib, '-d', d + '/out', *[s for s in sources if s.endswith('.java')]], capture_output=True, text=True)
         if build.returncode: return 'BROKEN: does not compile', build.stderr
@@ -118,16 +120,15 @@ CORE = re.search(r'for f in (.*?); do', open(os.path.join(HERE, 'test.sh')).read
 print('SEED=' + SEED)
 TEMP = tempfile.TemporaryDirectory()
 KOTLIN = subprocess.run(['sh', os.path.join(HERE, 'kotlin.sh'), TEMP.name + '/compiler'], capture_output=True, text=True, check=True).stdout.strip()
-KEPT, WHOLE = TEMP.name + '/kotlin', ''
+KEPT = TEMP.name + '/kotlin'
 result, log = attempt('nothing')
-print('nothing taken away:', result)
+print('nothing taken away:', result, flush=True)
 if result != 'passes': sys.exit(log or 1)
-WHOLE = KEPT
 bad = 0
 workers = concurrent.futures.ThreadPoolExecutor(os.cpu_count()) # each one has a copy of its own
 for (name, *_), (result, log) in zip(M, workers.map(lambda m: attempt(m[0], m[1:]), M)):
     good = result.startswith('noticed')
-    print('  ok ' if good else 'FAILED', name, '->', result)
+    print('  ok ' if good else 'FAILED', name, '->', result, flush=True)
     if not good: print(log[-3000:])
     bad += not good
 sys.exit(1 if bad else 0)
