@@ -784,7 +784,42 @@ public final class DeviceTest extends Instrumentation {
             m.setDataSource(f.getPath());
             int ms = Integer.parseInt(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
             check(ms > 1500 && "yes".equals(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)), "and it plays, " + ms + " ms");
-            check(!new File(app.getCacheDir(), "film.mp4").exists(), "no open copy stays behind");
+            check(films() == 0, "no open copy stays behind");
+        });
+        test("two-videos", () -> {
+            if (Build.VERSION.SDK_INT < 29) return;
+            File whole = new File(dir("whole"), "whole.mp4"), silent = new File(dir("silent"), "silent.mp4");
+            Files.write(whole.toPath(), bytes(luna, luna.latest(Item.VIDEO)));
+            silence(whole, silent);
+            check(tracks(whole) == 2 && tracks(silent) == 1, "one with sound and one without");
+            android.net.Uri a = toGallery(whole), b = toGallery(silent);
+            long before = luna.latest(Item.VIDEO).id;
+            try {
+                chat();
+                runOnMainSync(() -> ((MainActivity) screen).onActivityResult(1, Activity.RESULT_OK, new Intent().setData(a)));
+                sees(R.string.discard);
+                runOnMainSync(() -> { // the second is copied while the first waits to be sent
+                    ((MainActivity) screen).onActivityResult(1, Activity.RESULT_OK, new Intent().setData(b));
+                    SystemClock.sleep(3000);
+                    java.util.ArrayList<View> send = new java.util.ArrayList<>();
+                    screen.getWindow().getDecorView().findViewsWithText(send, app.getString(R.string.send), View.FIND_VIEWS_WITH_TEXT);
+                    send.get(0).performClick();
+                });
+                until("Luna has another video", 120, () -> luna.latest(Item.VIDEO).id != before && luna.latest(Item.VIDEO).whole);
+                File got = new File(dir("got"), "got.mp4");
+                Files.write(got.toPath(), bytes(luna, luna.latest(Item.VIDEO)));
+                check(tracks(got) == 2, "it is the one that was on the screen");
+                long first = luna.latest(Item.VIDEO).id;
+                sees(R.string.discard);
+                check(films() == 1, "the second waits for its own answer");
+                back();
+                until("nothing of it stays", () -> films() == 0);
+                Thread.sleep(2000);
+                check(luna.latest(Item.VIDEO).id == first, "and it has not gone");
+            } finally {
+                app.getContentResolver().delete(a, null, null);
+                app.getContentResolver().delete(b, null, null);
+            }
         });
         test("photo-receive", () -> {
             chat();
@@ -2022,6 +2057,53 @@ public final class DeviceTest extends Instrumentation {
         int n = 0;
         for (Item c : p.h.circles()) for (Item i : p.h.circle(c.circle(), "")) if (i.kind == Item.VOICE) n++;
         return n;
+    }
+
+    /** How many open copies of videos there are. */
+    private int films() {
+        return app.getCacheDir().list((d, name) -> name.startsWith("film")).length;
+    }
+
+    private android.net.Uri toGallery(File film) throws Exception {
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, "test-" + SystemClock.elapsedRealtimeNanos() + ".mp4");
+        v.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+        android.net.Uri u = app.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+        try (java.io.OutputStream out = app.getContentResolver().openOutputStream(u)) {
+            Files.copy(film.toPath(), out);
+        }
+        return u;
+    }
+
+    private static int tracks(File film) throws Exception {
+        android.media.MediaExtractor from = new android.media.MediaExtractor();
+        from.setDataSource(film.getPath());
+        int n = from.getTrackCount();
+        from.release();
+        return n;
+    }
+
+    /** The same video without its sound. */
+    private static void silence(File film, File to) throws Exception {
+        android.media.MediaExtractor from = new android.media.MediaExtractor();
+        from.setDataSource(film.getPath());
+        android.media.MediaMuxer out = new android.media.MediaMuxer(to.getPath(), android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        for (int i = 0; i < from.getTrackCount(); i++) {
+            if (!from.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME).startsWith("video/")) continue;
+            out.addTrack(from.getTrackFormat(i));
+            from.selectTrack(i);
+        }
+        out.start();
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(1 << 20);
+        android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
+        for (int n; (n = from.readSampleData(b, 0)) >= 0; from.advance()) {
+            boolean key = (from.getSampleFlags() & android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0;
+            info.set(0, n, from.getSampleTime(), key ? android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+            out.writeSampleData(0, b, info);
+        }
+        out.stop();
+        out.release();
+        from.release();
     }
 
     private static byte[] bytes(Pal p, Item i) {

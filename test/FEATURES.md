@@ -29,6 +29,7 @@ A new feature starts with a new line here.
 | `listen` | At rest it only rings; tapping plays what was said, and then what comes next; replay |
 | `photo-send` | Take a photo, look at it, send it |
 | `video-send` | Hold for a video, send it; no open copy stays behind |
+| `two-videos` | A second video chosen while the first waits to be sent has a copy of its own: what goes is what was on the screen, and what is put away leaves nothing behind (Android 10+) |
 | `photo-receive` | A photo arrives by itself, is shown, and can be saved |
 | `outing` | Bluetooth walkie (Android 12+) stays off until explicitly enabled. Check stale, repeated, untrusted, play-only and toggle commands and refusal without a headset. On hardware check locked screen, audio source, recipient list, calls, disconnect, 15-second cut-off and notification stop. Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. With Colmenar Viejo in the centre, Cerro San Pedro finds the nearby IGN summit even when CartoCiudad misses it. The personal map opened from + sends only the selected pin to Maps (intercepted in tests), without starting a shared outing. Garmin also offers GPX. Cancel before sharing. The profile stays over the conversation until it is put away; "I'm back" ends it |
 | `mountain-guide` | On an outing, coming close to water, a hut, a pass or a peak gives one notice; the open map shows us with an arrow, what is around, the nearest of each with its distance, and the others who are out |
