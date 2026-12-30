@@ -412,9 +412,9 @@ class Radio : Service() {
     /** Too much radon, for example. Also with the screen on. */
     fun alarm(c: Camp, t: Thing) = tell(7, "notes", c.title(t.name), getString(R.string.radon_high, (t.says.getValue(Thing.RADON) / 100.0).roundToLong()), "things@${c.id}")
 
-    /** Something to do, for us. */
+    /** Something to do, for us. As with messages, what is only for some never shows outside the app. */
     fun asked(c: Camp, by: Tribe.Person, t: Task) {
-        if (!screen) tell(6, "notes", c.title(getString(R.string.for_us, by.name)), t.text(), "plans ${t.circle()}@${c.id}")
+        if (!screen) tell(6, "notes", c.title(getString(R.string.for_us, by.name)), if (t.family) t.text() else getString(R.string.private_task), "plans ${t.circle()}@${c.id}")
     }
 
     fun back(c: Camp, i: Item) {
