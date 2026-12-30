@@ -2,29 +2,18 @@ package app.lumbre
 
 import android.Manifest
 import android.app.AlertDialog
-import android.app.TimePickerDialog
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
-import android.text.format.DateFormat
 import android.util.Log
 import android.view.Gravity
 import android.view.View
-import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.io.BufferedInputStream
 import java.io.IOException
 import java.text.NumberFormat
-import java.util.Calendar
-import java.util.Locale
 import java.util.TreeSet
 
 /** The screens of an outing: planning it, the open map, the profile over the conversation and the red bar while somebody sees us. */
@@ -33,15 +22,15 @@ class OutingPages(a: MainActivity) : Pages(a) {
     private val locator = Locator(a)
     private val bar = RedBar(a)
     private val buds = BudsButton(a)
-    private var open: Open? = null // the outing that fills the screen
-    private val arrived = Runnable { a.runOnUiThread { open?.draw() } } // more of what is around it
+    private var planning: Planning? = null // these two fill the screen
+    private var open: OpenOuting? = null
+    val arrived = Runnable { a.runOnUiThread { open?.draw() } } // more of what is around the open one
 
     /** Another screen takes our place. */
     override fun leave() {
         strip = null
-        planned = null
-        locate = null
-        searchId++
+        planning?.close()
+        planning = null
         pause()
         open = null
     }
@@ -49,12 +38,12 @@ class OutingPages(a: MainActivity) : Pages(a) {
     /** Nobody looks: the satellites and the compass rest. */
     override fun pause() {
         buds.stop()
-        open?.guide?.stop()
+        open?.rest()
         locator.stop()
     }
 
     override fun resume() {
-        open?.guide?.start()
+        open?.wake()
     }
 
     /** Something has changed: the open outing is drawn again. */
@@ -71,27 +60,10 @@ class OutingPages(a: MainActivity) : Pages(a) {
 
     /** The place over a conversation where the mountain goes. */
     fun strip(): View {
-        val v = column()
+        val v = a.column()
         v.visibility = View.GONE
         strip = v
         return v
-    }
-
-    private fun column(): LinearLayout {
-        val v = LinearLayout(a)
-        v.orientation = LinearLayout.VERTICAL
-        return v
-    }
-
-    /** A share of the row, as wide as the others. */
-    private fun share(height: Int, left: Int): LinearLayout.LayoutParams {
-        val p = LinearLayout.LayoutParams(0, height, 1f)
-        p.setMargins(a.dp(left), 0, 0, 0)
-        return p
-    }
-
-    private fun see(v: View, yes: Boolean) {
-        v.visibility = if (yes) View.VISIBLE else View.GONE
     }
 
     /** Where to, and until when. Whoever is in a conversation sees where we are, until we are back. */
@@ -120,30 +92,18 @@ class OutingPages(a: MainActivity) : Pages(a) {
     /** A map without recipients, even before joining a family. No GPS or outing. */
     fun personal(fromChat: Boolean) = plan(null, fromChat)
 
-    private var goal: IntArray? = null // of the outing that we are planning
-    private var end: IntArray? = null
-    private var ending = false         // the next tap on the map says where we end
-    private var plan: Plan? = null     // from a GPX file
-    private var planned: ((Plan) -> Unit)? = null // the screen that waits for it
-
-    /** A GPX file: from Wikiloc, from a watch, from a friend. */
-    private fun open(file: Uri) = Thread({
-        val read = quietly("gpx") { a.contentResolver.openInputStream(file)?.use { Plan.read(BufferedInputStream(it)) } }
-        a.runOnUiThread { if (read == null) a.tell(R.string.gpx_bad) else planned?.invoke(read) }
-    }, "gpx").start()
-
-    /** Null if it could not be read. */
-    private fun <T> quietly(name: String, read: () -> T): T? {
-        val e = try {
-            return read()
-        } catch (e: IOException) {
-            e
-        } catch (e: RuntimeException) {
-            e
-        }
-        Log.w("lumbre", name, e)
-        return null
+    /** Nobody: only a map for ourselves. An empty set means the whole family. */
+    private fun plan(to: Set<Int>?, fromChat: Boolean) {
+        a.leaveAll()
+        viewing = true
+        a.returnChat = fromChat
+        val p = Planning(a, this, locator, waypoint, to)
+        planning = p
+        a.show(p.root, p.root)
     }
+
+    /** Is this one still on the screen? */
+    fun plans(p: Planning) = planning === p
 
     // ---------------------------------------------------------------- over the conversation
 
@@ -184,7 +144,7 @@ class OutingPages(a: MainActivity) : Pages(a) {
             a.prefs.edit().putLong("unstrip", i.id).apply()
             drawStrip(h, circle)
         }
-        line.addView(text, share(Screen.WRAP, 0))
+        line.addView(text, a.share(Screen.WRAP, 0))
         line.addView(shut, LinearLayout.LayoutParams(a.dp(44), a.dp(32)))
         strip.addView(line)
         val hill = ProfileView(a)
@@ -195,7 +155,8 @@ class OutingPages(a: MainActivity) : Pages(a) {
         strip.setOnClickListener { map(i) }
     }
 
-    private fun progress(p: Plan, at: Int): String {
+    /** How far, and how much is left to climb. */
+    fun progress(p: Plan, at: Int): String {
         val km = NumberFormat.getInstance()
         km.maximumFractionDigits = 1
         km.minimumFractionDigits = 1
@@ -203,212 +164,18 @@ class OutingPages(a: MainActivity) : Pages(a) {
         return if (at < 0) a.getString(R.string.climb_all, all, p.climb(0)) else a.getString(R.string.climb_left, km.format(p.far[at] / 1000), all, p.climb(at))
     }
 
-    private var searchId = 0
-    private var locate: (() -> Unit)? = null
-
     override fun save(state: Bundle) = waypoint.save(state)
 
     override fun restore(state: Bundle) = waypoint.restore(state)
 
     override fun granted(what: Int) {
         if (what == Allow.PLACE) outing()
-        if (what == Allow.NEAR && a.allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) locate?.invoke()
+        if (what == Allow.NEAR && a.allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) planning?.locate()
     }
 
     override fun brought(what: Int, well: Boolean, file: Uri?) {
-        if (what == Bring.ROUTE && file != null) open(file)
+        if (what == Bring.ROUTE && file != null) planning?.open(file)
         if (what == Bring.WAYPOINT) waypoint.result(file)
-    }
-
-    // ---------------------------------------------------------------- planning one
-
-    /** Nobody: only a map for ourselves. An empty set means the whole family. */
-    private fun plan(to: Set<Int>?, fromChat: Boolean) {
-        a.leaveAll()
-        viewing = true
-        a.returnChat = fromChat
-        goal = null
-        end = null
-        plan = null
-        ending = false
-        val root = column()
-        root.setBackgroundColor(Screen.DEEP)
-        root.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
-        val top = LinearLayout(a)
-        top.addView(a.backArrow())
-        val place = a.field(a.getString(R.string.where_to), "")
-        top.addView(place, share(Screen.WRAP, 8))
-        root.addView(top)
-        val found = column()
-        root.addView(found)
-
-        val map = MapView(a, false)
-        map.contentDescription = a.getString(R.string.pick_place)
-        val there = a.button(R.string.pin_goal, false, null)
-        val here = a.button(R.string.pin_end, false, null)
-        val garmin = a.button(R.string.garmin, to == null) { waypoint.choose(goal, end) }
-        garmin.textSize = 15f
-        garmin.minHeight = a.dp(48)
-        garmin.visibility = View.GONE
-        val mark = {
-            see(garmin, goal != null || end != null)
-            map.goal = goal
-            map.end = end
-            map.invalidate()
-            there.alpha = if (ending) .55f else 1f
-            here.alpha = if (ending) 1f else .55f
-        }
-        there.setOnClickListener {
-            ending = false
-            mark()
-        }
-        here.setOnClickListener {
-            ending = true
-            mark()
-        }
-        map.tap = MapView.Tap { lat, lon ->
-            if (ending) end = intArrayOf(lat, lon)
-            else goal = intArrayOf(lat, lon)
-            mark()
-        }
-        val file = a.button(R.string.gpx, false) { a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), Bring.ROUTE) }
-        val which = LinearLayout(a)
-        which.isBaselineAligned = false // all three as high as the highest
-        for (b in arrayOf(there, here, file)) {
-            b.textSize = 15f
-            which.addView(b, share(Screen.FILL, if (b === there) 0 else 8))
-        }
-        root.addView(which, a.wide(8))
-        val hint = a.words(R.string.pick_place, 14, false)
-        val tips = LinearLayout(a)
-        tips.gravity = Gravity.CENTER_VERTICAL
-        tips.addView(hint, share(Screen.WRAP, 0))
-        if (to != null) tips.addView(garmin)
-        root.addView(tips, a.wide(4))
-        val hill = ProfileView(a)
-        hill.visibility = View.GONE
-        root.addView(hill, LinearLayout.LayoutParams(Screen.FILL, a.dp(64)))
-        val all = LinearLayout.LayoutParams(Screen.FILL, 0, 1f)
-        all.setMargins(0, a.dp(6), 0, 0)
-        root.addView(map, all)
-
-        var taken = false // the words are chosen, not written: nothing to look for
-        val named = { name: String ->
-            taken = true
-            place.setText(name)
-            taken = false
-        }
-        planned = { p ->
-            plan = p
-            goal = p.points[if (p.steep()) p.top() else Plan.COUNT - 1]
-            end = p.points[Plan.COUNT - 1]
-            map.whole(p)
-            mark()
-            see(hill, p.steep())
-            hill.show(p, -1)
-            found.removeAllViews()
-            hint.text = if (p.steep()) progress(p, -1) else a.getString(R.string.gpx_flat)
-            if (place.text.toString().trim { it <= ' ' }.isEmpty() && p.name.isNotEmpty()) named(p.name)
-        }
-        if (to != null) locator.near()?.let { map.go(it[0] / 1e6, it[1] / 1e6, 12.0) }
-        val nearby = a.button(R.string.search_near, false) { locate?.invoke() }
-        nearby.textSize = 14f
-        nearby.minHeight = a.dp(48)
-        top.addView(nearby)
-        locate = {
-            locator.fix { at ->
-                map.go(at[0] / 1e6, at[1] / 1e6, 12.0)
-                val words = place.text.toString()
-                if (words.trim { it <= ' ' }.length >= 3) { // looked for again, now from here
-                    place.setText(words)
-                    place.setSelection(words.length)
-                }
-            }
-        }
-        var look: Runnable? = null
-        place.addTextChangedListener(Screen.watch { words ->
-            val request = ++searchId
-            look?.let { place.removeCallbacks(it) }
-            found.removeAllViews()
-            if (!taken && words.trim { it <= ' ' }.length >= 3) {
-                val next = Runnable {
-                    if (request == searchId) search(request, words, place, map.searchCenter(), found) { p ->
-                        named(p.name)
-                        place.clearFocus()
-                        a.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(place.windowToken, 0)
-                        goal = intArrayOf(p.lat, p.lon)
-                        map.go(p.lat / 1e6, p.lon / 1e6, 14.0)
-                        mark()
-                    }
-                }
-                look = next
-                place.postDelayed(next, 500)
-            }
-        })
-
-        mark()
-        if (to == null) {
-            root.addView(a.words(R.string.personal_hint, 14, false), a.wide(6))
-            root.addView(garmin, a.wide(6))
-        } else root.addView(setOff(to, place), a.wide(8))
-        a.show(root, root)
-    }
-
-    /** The places with this name, under the field where it is written. */
-    private fun search(request: Int, words: String, place: EditText, center: IntArray?, found: LinearLayout, chosen: (Tiles.Place) -> Unit) = Thread({
-        val came = quietly("places") { Tiles.find(words.trim { it <= ' ' }, center) } // without coverage there is still the map
-        a.runOnUiThread {
-            if (request == searchId && place.text.toString() == words) {
-                found.removeAllViews()
-                if (came.isNullOrEmpty()) found.addView(a.words(if (came == null) R.string.names_off else R.string.names_none, 14, false))
-                else for (p in came) {
-                    val row = a.words(R.string.where_to, 16, false)
-                    row.gravity = Gravity.LEFT
-                    row.setSingleLine()
-                    row.ellipsize = TextUtils.TruncateAt.END
-                    row.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10))
-                    val distance = if (p.distance < 0) "" else if (p.distance < 1000) "${Math.round(p.distance)} m · " else String.format(Locale.getDefault(), "%.1f km · ", p.distance / 1000)
-                    row.text = "📍  " + distance + p.name + (if (p.where.isEmpty()) "" else "  ·  " + p.where)
-                    row.setOnClickListener { chosen(p) }
-                    found.addView(row)
-                }
-            }
-        }
-    }, "places").start()
-
-    /** Until when, and off we go. */
-    private fun setOff(to: Set<Int>, place: EditText): View {
-        val back = Calendar.getInstance()
-        back.add(Calendar.HOUR_OF_DAY, 4)
-        back.set(Calendar.MINUTE, 0)
-        val hour = a.button(R.string.back_at, false, null)
-        val say = { hour.text = a.getString(R.string.back_at, Radio.moment(a, back.timeInMillis)) }
-        say()
-        hour.setOnClickListener {
-            TimePickerDialog(a, { _, h, m ->
-                val today = Calendar.getInstance()
-                back.set(today.get(Calendar.YEAR), today.get(Calendar.MONTH), today.get(Calendar.DAY_OF_MONTH), h, m)
-                if (back.before(today)) back.add(Calendar.DAY_OF_MONTH, 1)
-                say()
-            }, back.get(Calendar.HOUR_OF_DAY), back.get(Calendar.MINUTE), DateFormat.is24HourFormat(a)).show()
-        }
-        val foot = LinearLayout(a)
-        foot.addView(hour, share(Screen.WRAP, 0))
-        foot.addView(a.button(R.string.set_off, true) {
-            AlertDialog.Builder(a).setTitle(a.recipients()).setMessage(R.string.outing_help)
-                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.set_off) { _, _ -> go(to, place.text.toString(), back.timeInMillis) }.show()
-        }, share(Screen.WRAP, 8))
-        return foot
-    }
-
-    private fun go(to: Set<Int>, place: String, due: Long) {
-        Radio.on?.hearth?.outings?.go(place, due, to, goal, end, plan) ?: return
-        Radio.walk(a)
-        val places = listOfNotNull(locator.near(), goal, end) + (plan?.points ?: emptyArray())
-        Tiles.of(a).keep(Globe.around(places, 1500.0, 300))
-        Spots.of(a).around(places, 1500.0, null)
-        a.messages(to)
-        a.sent()
     }
 
     // ---------------------------------------------------------------- one that is on its way
@@ -453,191 +220,24 @@ class OutingPages(a: MainActivity) : Pages(a) {
         a.chosen.addAll(to)
         viewing = true
         a.returnChat = true
-        val o = Open(r, i)
+        val o = OpenOuting(a, this, buds, r, i)
         open = o
         o.draw()
         a.show(o.root, o.root)
     }
 
-    private inner class Open(private val r: Radio, private val i: Item) {
-        var guide: Guide? = null // only on our own outing: it says where we are and which way we look
-        private var large: Boolean? = null // on our own way the map is what counts. Null: not decided yet
-        val root = column()
-        private val title = a.words(R.string.outing, 24, true)
-        private val how = a.words(R.string.not_seen, 17, false)
-        private val left = a.words(R.string.outing, 15, false)
-        private val hill = ProfileView(a)
-        private val again = a.button(R.string.strip_on, false) {
-            a.prefs.edit().remove("unstrip").apply()
-            it.visibility = View.GONE
-        }
-        private val view = MapView(a, false)
-        private val me = small(R.string.follow, true) {
-            view.follow = true
-            stand()
-        }
-        private val details = small(R.string.details, false) {
-            large = large != true
-            draw()
-        }
-        private val buds = small(R.string.buds, false) { this@OutingPages.buds.tapped(r, i) }
-        private val closest = LinearLayout(a)
-        private val abroad = a.button(R.string.on_map, false) { elsewhere() }
-        private val mineOnly = LinearLayout(a)
-
-        init {
-            root.setBackgroundColor(Screen.DEEP)
-            root.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12))
-            root.addView(a.backArrow())
-            title.text = r.called(i.author) + (if (i.text.isEmpty()) "" else ": " + i.text)
-            root.addView(title)
-            root.addView(how, a.wide(4))
-            root.addView(left, a.wide(4))
-            root.addView(hill, LinearLayout.LayoutParams(Screen.FILL, a.dp(80)))
-            view.contentDescription = a.getString(R.string.outing)
-            view.let = Runnable { see(me, guide?.here != null) }
-            see(me, false)
-            details.background = a.round(DARK, 22)
-            buds.minHeight = a.dp(48)
-            val frame = FrameLayout(a)
-            frame.addView(view, FrameLayout.LayoutParams(Screen.FILL, Screen.FILL))
-            frame.addView(me, corner(a.dp(44), Gravity.TOP or Gravity.END))
-            frame.addView(details, corner(a.dp(44), Gravity.TOP or Gravity.START))
-            frame.addView(buds, corner(Screen.WRAP, Gravity.BOTTOM or Gravity.END))
-            val rest = LinearLayout.LayoutParams(Screen.FILL, 0, 1f)
-            rest.setMargins(0, a.dp(12), 0, a.dp(8))
-            root.addView(frame, rest)
-            see(closest, false)
-            root.addView(closest, a.wide(0))
-            root.addView(abroad, a.wide(8))
-            root.addView(again, a.wide(8))
-            mineOnly.addView(a.button(R.string.hour_more, false) { r.back(i, false) }, share(Screen.WRAP, 0))
-            mineOnly.addView(a.button(R.string.im_back, true) { r.back(i, true) }, share(Screen.WRAP, 8))
-            root.addView(mineOnly, a.wide(8))
-        }
-
-        private fun small(text: Int, main: Boolean, tap: View.OnClickListener): Button {
-            val b = a.button(text, main, tap)
-            b.textSize = 14f
-            return b
-        }
-
-        private fun corner(height: Int, where: Int): FrameLayout.LayoutParams {
-            val p = FrameLayout.LayoutParams(Screen.WRAP, height, where)
-            p.setMargins(a.dp(8), a.dp(8), a.dp(8), a.dp(8))
-            return p
-        }
-
-        /** In another app, with the last place that we know. */
-        private fun elsewhere() {
-            val w = r.hearth.outings.walk(i)
-            val p = w.points.lastEntry()?.value ?: w.goal ?: return
-            val at = String.format(Locale.ROOT, "%.6f,%.6f", p[0] / 1e6, p[1] / 1e6)
-            try {
-                a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at")))
-            } catch (e: ActivityNotFoundException) {
-                a.tell(R.string.no_map)
-            }
-        }
-
-        /** We have moved, or we look another way. */
-        private fun stand() {
-            val g = guide ?: return
-            view.stand(g.here, g.look)
-            see(me, !view.follow && g.here != null)
-            ahead(closest, view.spots, g)
-        }
-
-        fun draw() {
-            val w = r.hearth.outings.walk(i)
-            val mine = i.author == r.hearth.me && w.on(System.currentTimeMillis())
-            how.text = standing(w) + guarded(r.hearth, i, w)
-            view.show(w)
-            val large = (large ?: mine) && (mine || guide == null) // back: now it is about the whole way
-            this.large = large
-            details.setText(if (large) R.string.details else R.string.large_map)
-            see(title, !large)
-            see(abroad, !large)
-            see(how, !large || '\u26a0' in how.text) // a warning is never hidden
-            if (mine && guide == null) {
-                view.follow = true
-                guide = Guide(a) { stand() }.also { it.start() }
-            } else if (!mine && guide != null) {
-                pause()
-                guide = null
-                view.stand(null, Float.NaN)
-                see(me, false)
-                see(closest, false)
-            }
-            view.mates = mates(r.hearth, i.author)
-            val places = listOfNotNull(w.end, w.goal, guide?.here) + w.points.values + (w.plan?.points ?: emptyArray())
-            view.spots = Spots.of(a).around(places, 1500.0, arrived)
-            stand()
-            val plan = w.plan?.takeIf { !large && it.steep() }
-            see(left, plan != null)
-            see(hill, plan != null)
-            see(again, plan != null && a.prefs.getLong("unstrip", 0) == i.id)
-            if (plan != null) {
-                val at = plan.at(w.points.values)
-                left.text = progress(plan, at)
-                hill.show(plan, at)
-            }
-            see(mineOnly, mine)
-            val h = r.headset?.takeIf { it.trip === i }
-            see(buds, Build.VERSION.SDK_INT >= 31 && mine && r.now() < w.due && i.list.size > 1 && (h != null || !large))
-            buds.setText(if (h == null) R.string.buds else if (h.live()) R.string.buds_cut else R.string.buds_off)
-            buds.background = a.round(if (h != null) 0xFF9A2C22.toInt() else DARK, 24)
-        }
-    }
-
-    // ---------------------------------------------------------------- what is around us
-
-    /** Everybody else who is out there, on the same map. */
-    private fun mates(h: Hearth, except: Int): List<MapView.Mate> = h.outings.mates(except).map { o ->
-        val m = MapView.Mate()
-        m.animal = o.animal
-        m.at = o.at
-        m.awake = System.currentTimeMillis() - o.seen < 30 * 60_000
-        m.name = (Radio.on?.called(o.person) ?: "") + (if (m.awake) "" else " \u00b7 " + Radio.moment(a, o.seen))
-        m
-    }
-
-    /** The nearest water, hut and peak: how far, and which way from where we look. */
-    private fun ahead(row: LinearLayout, all: List<Spot>, g: Guide) {
-        val kinds = a.resources.getStringArray(R.array.spots)
-        val winds = a.resources.getStringArray(R.array.winds)
-        val km = NumberFormat.getInstance()
-        km.maximumFractionDigits = 1
-        var shown = 0
-        val here = g.here
-        if (here != null) for (kind in intArrayOf(Spot.WATER, Spot.HUT, Spot.PEAK)) {
-            val best = all.filter { it.kind == kind }.minByOrNull { Spot.metres(here, it.at()) } ?: continue
-            val far = Spot.metres(here, best.at())
-            if (far > 10_000) continue
-            val t = row.getChildAt(shown) as TextView? ?: a.words(R.string.outing, 14, false).also {
-                it.gravity = Gravity.CENTER
-                it.maxLines = 2
-                it.ellipsize = TextUtils.TruncateAt.END
-                row.addView(it, share(Screen.WRAP, 0))
-            }
-            shown++
-            val way = Spot.way(here, best.at())
-            val distance = if (far < 1000) "${Math.round(far / 10) * 10} m" else km.format(far / 1000) + " km"
-            val look = if (g.look.isNaN()) 0f else g.look
-            val arrow = "\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196"[wind(way - look + 360)]
-            val says = (if (kind == Spot.WATER) "\ud83d\udca7 " else if (kind == Spot.HUT) "\ud83c\udfe0 " else "\u26f0 ") + distance + " " + arrow + "\n" + best.name
-            if (says.contentEquals(t.text)) continue
-            t.text = says
-            t.contentDescription = a.getString(R.string.near_far, kinds[kind], best.name, distance, winds[wind(way)])
-        }
-        while (row.childCount > shown) row.removeViewAt(shown)
-        see(row, shown > 0)
-    }
-
-    /** Which of the eight winds, from the north to the right. */
-    private fun wind(degrees: Double) = Math.round(degrees % 360 / 45).toInt() % 8
-
     companion object {
-        private val DARK = 0xE6305468.toInt()
+        /** Null if it could not be read. */
+        fun <T> quietly(name: String, read: () -> T): T? {
+            val e = try {
+                return read()
+            } catch (e: IOException) {
+                e
+            } catch (e: RuntimeException) {
+                e
+            }
+            Log.w("lumbre", name, e)
+            return null
+        }
     }
 }
