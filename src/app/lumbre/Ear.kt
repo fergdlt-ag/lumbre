@@ -5,7 +5,7 @@ package app.lumbre
 import java.util.TreeMap
 
 /** One spoken message. Puts late packets back in order, skips lost ones, and can be played again. */
-class Ear(@JvmField val item: Item) {
+class Ear(@JvmField val item: Item?) { // none if it only tries the loudspeaker
     @JvmField val born = now()
     @JvmField var camp: Any? = null   // the tribe in which it is said
     @JvmField var queued = false      // waiting for its turn at the loudspeaker
