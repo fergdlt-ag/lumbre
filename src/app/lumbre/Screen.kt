@@ -107,6 +107,19 @@ abstract class Screen : Activity() {
         return p
     }
 
+    /** A share of the row, as wide as the others. */
+    fun share(height: Int, left: Int): LinearLayout.LayoutParams {
+        val p = LinearLayout.LayoutParams(0, height, 1f)
+        p.setMargins(dp(left), 0, 0, 0)
+        return p
+    }
+
+    fun column(): LinearLayout {
+        val v = LinearLayout(this)
+        v.orientation = LinearLayout.VERTICAL
+        return v
+    }
+
     fun allowed(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     /** Ask only when the person wants the feature. Android calls Bluetooth scans location on older phones. */
@@ -167,6 +180,10 @@ abstract class Screen : Activity() {
         const val DEEP = 0xFF17405A.toInt()
         const val INK = 0xFF2B2230.toInt()
         const val FLAME = 0xFFF99A2E.toInt()
+
+        fun see(v: View, yes: Boolean) {
+            v.visibility = if (yes) View.VISIBLE else View.GONE
+        }
 
         /** Tells what is written in a field, each time that it changes. */
         fun watch(heard: (String) -> Unit): TextWatcher = object : TextWatcher {
