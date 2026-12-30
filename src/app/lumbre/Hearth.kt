@@ -518,6 +518,9 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         return p != null && unproven.contains(p.device)
     }
 
+    /** Of these people, those we have not said to be themselves. Nothing private goes to them. */
+    fun unproven(people: Iterable<Int>): Set<Int> = people.filterTo(TreeSet()) { unproven(it) }
+
     /** Is there, or was there, somebody else with this name? */
     @Synchronized
     fun namesake(p: Tribe.Person) = tribe.people().any { it.id != p.id && it.name.isNotEmpty() && plain(it.name).equals(plain(p.name), ignoreCase = true) }

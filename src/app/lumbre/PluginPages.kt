@@ -12,17 +12,21 @@ import java.util.Date
 import java.util.Locale
 
 /** The things at home, and the plugins that bring them. */
-class PluginPages(private val a: MainActivity) {
+class PluginPages(a: MainActivity) : Pages(a) {
     private var things: LinearLayout? = null
     private var drawn = ""
     private var waiting: Plugin? = null // for Android to allow it
 
-    fun leave() {
+    override fun leave() {
         things = null
         drawn = ""
     }
 
-    fun isOpen() = things != null
+    override fun back(): Boolean {
+        if (things == null) return false
+        a.begin()
+        return true
+    }
 
     fun page() {
         if (Radio.on == null) return
@@ -45,7 +49,7 @@ class PluginPages(private val a: MainActivity) {
 
     private fun old(r: Radio, t: Thing) = r.now() - t.time > 3 * Plugin.HOUR
 
-    fun refresh() {
+    override fun refresh() {
         val r = Radio.on ?: return
         val list = things ?: return
         val all = r.hearth.things.list()
@@ -82,16 +86,16 @@ class PluginPages(private val a: MainActivity) {
     }
 
     private fun mine(t: Thing) {
-        val items = LinkedHashMap<String, Runnable>()
-        items[a.getString(R.string.thing_name)] = Runnable { name(t.name) { Radio.on?.hearth?.things?.say(t.id, it, null) } }
-        items[a.getString(R.string.thing_now)] = Runnable { Radio.on?.let { Plugin.now(it) } }
-        items[a.getString(R.string.throw_away)] = Runnable {
+        val menu = Menu(a)
+        menu.add("✏\uFE0F", R.string.thing_name) { name(t.name) { Radio.on?.hearth?.things?.say(t.id, it, null) } }
+        menu.add("🔄", R.string.thing_now) { Radio.on?.let { Plugin.now(it) } }
+        menu.add("🗑\uFE0F", R.string.throw_away) {
             Radio.on?.let { r ->
                 for (p in Plugin.ALL) for (serial in p.mine(r.here)) if (p.id(r.here, serial) == t.id) p.mine(r.here, serial, false)
                 r.hearth.things.remove(t.id)
             }
         }
-        a.menu(t.name, items)
+        menu.show(t.name)
     }
 
     private fun name(was: String, then: (String) -> Unit) {
@@ -103,8 +107,8 @@ class PluginPages(private val a: MainActivity) {
         }.show()
     }
 
-    /** After Android has asked. */
-    fun allowed() {
+    override fun granted(what: Int) {
+        if (what != Allow.SENSOR) return
         val p = waiting
         if (p != null && may(p)) add(p)
         else a.toast(R.string.why_sensor)
@@ -117,12 +121,12 @@ class PluginPages(private val a: MainActivity) {
         val r = Radio.on ?: return
         if (!may(p)) {
             waiting = p
-            a.ask(11, R.string.why_sensor, *p.needs())
+            a.ask(Allow.SENSOR, R.string.why_sensor, *p.needs())
             return
         }
         val blue = a.getSystemService(BluetoothManager::class.java).adapter ?: return
         if (!blue.isEnabled) {
-            a.startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 3)
+            a.startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), Bring.BLUE)
             return
         }
         val camp = r.here

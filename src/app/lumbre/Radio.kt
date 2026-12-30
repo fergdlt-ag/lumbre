@@ -45,7 +45,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -1124,6 +1123,9 @@ class Radio : Service() {
         }
         changed()
     }
+
+    /** Do we hear the tribe on the screen? */
+    fun sounding() = listening && here.audible()
 
     /** The person speaking at this moment, heard or not. */
     fun air(): Ear? = air?.takeIf { it.live() }

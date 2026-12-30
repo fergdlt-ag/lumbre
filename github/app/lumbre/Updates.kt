@@ -30,10 +30,10 @@ class Updates(private val a: MainActivity) {
     /** Is there one that we can have? */
     fun ready() = pending() != null
 
-    fun menu(h: Hearth?, items: MutableMap<String, Runnable>) {
+    fun menu(h: Hearth?, menu: Menu) {
         val ready = pending()
-        if (ready != null) items[a.getString(R.string.up_now, ready.version)] = Runnable { update(ready) }
-        if (h != null && h.admin()) items[a.getString(R.string.guard)] = Runnable { review() }
+        if (ready != null) menu.add("🎁", a.getString(R.string.up_now, ready.version)) { update(ready) }
+        if (h != null && h.admin()) menu.add("🚀", R.string.guard) { review() }
     }
 
     /** What is waiting about a new version. True if it has the screen now. */
