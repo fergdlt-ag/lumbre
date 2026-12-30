@@ -22,7 +22,7 @@ sha256sum --quiet -c SHA256SUMS
 if find src res github play AndroidManifest.xml -type f ! -name '*.java' ! -name '*.kt' ! -name '*.xml' ! -path res/raw/harica.pem | grep .; then echo "unexpected file"; exit 1; fi
 if grep -rhE '^import ' src github play | sed -E 's/^import (static )?//' | grep -vE '^(android|java|kotlin|javax\.(crypto|net|xml\.parsers)|org\.(json|xml\.sax))\.'; then echo "unexpected import"; exit 1; fi
 if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|WebView|java\.lang\.reflect|kotlin\.(reflect|script)' src github play; then echo "unexpected ability"; exit 1; fi
-if grep -rl 'URLConnection' src github play | grep -v '^src/app/lumbre/Download.java$'; then echo "only Download may fetch"; exit 1; fi
+if grep -rlE 'URLConnection|java\.net\.(URL\b|\*)' src github play | grep -v '^src/app/lumbre/Download.kt$'; then echo "only Download may fetch"; exit 1; fi
 if grep -rlE 'PackageInstaller|canRequestPackageInstalls|api\.github\.com' src play; then echo "only github/ may update Lumbre"; exit 1; fi
 grep -v "$([ $WHO = play ] && echo REQUEST_INSTALL_PACKAGES || echo '^$')" AndroidManifest.xml > $O/AndroidManifest.xml
 
