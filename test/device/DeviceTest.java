@@ -405,6 +405,12 @@ public final class DeviceTest extends Instrumentation {
             luna.h.tasks.write(t, Task.TEXT, Tasks.text("regar"));
             luna.h.tasks.write(t, Task.WHO, Task.number(radio().hearth.me));
             until("a notification says what is ours", () -> notified(6).contains("regar"));
+            Task ours = luna.h.tasks.add(Collections.singleton(radio().hearth.me));
+            luna.h.tasks.write(ours, Task.TEXT, Tasks.text("sorpresa para Ben"));
+            luna.h.tasks.write(ours, Task.WHO, Task.number(radio().hearth.me));
+            until("and that there is something private", () -> notified(6).contains(app.getString(R.string.private_task)));
+            check(!outside("sorpresa"), "but not what it is");
+            luna.h.tasks.write(ours, Task.DROP, Task.flag(true));
             open();
         });
         test("shopping", () -> {
@@ -2686,6 +2692,18 @@ public final class DeviceTest extends Instrumentation {
                 e.recycle();
             }
         });
+    }
+
+    /** Can these words be read in any notification, also when it is opened? */
+    private boolean outside(String words) {
+        for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications()) {
+            android.os.Bundle all = n.getNotification().extras;
+            for (String part : all.keySet()) {
+                Object says = all.get(part);
+                if ((says instanceof Object[] ? Arrays.toString((Object[]) says) : String.valueOf(says)).contains(words)) return true;
+            }
+        }
+        return false;
     }
 
     private String notified(int id) {
