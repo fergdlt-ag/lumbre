@@ -67,7 +67,7 @@ class Waypoint(private val a: Screen) {
                 pending = gpx(point, name.text.toString())
                 if (!starts {
                         a.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType(GPX).putExtra(Intent.EXTRA_TITLE, "Lumbre.gpx"), SAVE)
+                            .setType(GPX).putExtra(Intent.EXTRA_TITLE, "Lumbre.gpx"), Bring.WAYPOINT)
                     }) {
                     pending = null
                     a.tell(R.string.waypoint_failed)
@@ -112,7 +112,6 @@ class Waypoint(private val a: Screen) {
     }
 
     companion object {
-        const val SAVE = 9
         private const val GPX = "application/gpx+xml"
 
         @JvmStatic

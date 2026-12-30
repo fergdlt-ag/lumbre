@@ -44,7 +44,7 @@ import kotlin.math.max
  * It shows everything there is for us: in all tribes, in one of them, or with somebody. A tribe also has what we share there with each person.
  * Whose something is stands next to it, with one colour for each place.
  */
-class PlanPages(private val a: MainActivity) {
+class PlanPages(a: MainActivity) : Pages(a) {
     private var screen: FrameLayout? = null // where the handle is
     private var handle: TextView? = null
     private var drawer: Drawer? = null
@@ -116,7 +116,7 @@ class PlanPages(private val a: MainActivity) {
     }
 
     /** Another screen takes our place. */
-    fun leave() {
+    override fun leave() {
         screen = null
         handle = null
         forget()
@@ -128,6 +128,12 @@ class PlanPages(private val a: MainActivity) {
     }
 
     fun isOpen() = drawer != null
+
+    override fun back(): Boolean {
+        if (!isOpen()) return false
+        close()
+        return true
+    }
 
     private fun hearth(): Hearth? {
         val r = Radio.on ?: return null
@@ -377,7 +383,7 @@ class PlanPages(private val a: MainActivity) {
 
     // ---------------------------------------------------------------- what is in it
 
-    fun refresh() {
+    override fun refresh() {
         val handle = handle ?: return
         val h = hearth()
         val d = drawer

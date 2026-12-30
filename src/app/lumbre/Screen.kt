@@ -108,7 +108,7 @@ abstract class Screen : Activity() {
 
     /** Ask only when the person wants the feature. Android calls Bluetooth scans location on older phones. */
     fun ask(code: Int, why: Int, vararg needs: String) {
-        val old = (code == 4 || code == 11) && Build.VERSION.SDK_INT < 31
+        val old = (code == Allow.BLUE || code == Allow.SENSOR) && Build.VERSION.SDK_INT < 31
         AlertDialog.Builder(this).setMessage(getString(why) + (if (old) "\n\n" + getString(R.string.why_old_location) else "")).setNegativeButton(R.string.later, null)
             .setPositiveButton(R.string.next_permission) { _, _ -> requestPermissions(needs, code) }.show()
     }

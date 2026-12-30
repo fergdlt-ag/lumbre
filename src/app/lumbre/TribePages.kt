@@ -1,6 +1,9 @@
 package app.lumbre
 
 import android.app.AlertDialog
+import android.app.KeyguardManager
+import android.content.Intent
+import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams
@@ -14,7 +17,7 @@ import java.util.TreeMap
 import kotlin.math.max
 
 /** Several tribes on one phone: the row over the fire, what we hear of each, coming into one more and leaving one. */
-class TribePages(private val a: MainActivity) {
+class TribePages(a: MainActivity) : Pages(a) {
     private var row: LinearLayout? = null
     private var fire: FireView? = null
     private var order: List<Int> = emptyList() // as it was when the fire came to the screen: nothing moves under a finger
@@ -26,7 +29,7 @@ class TribePages(private val a: MainActivity) {
     private class Alone(val camp: Camp, val person: Tribe.Person)
 
     /** Another screen takes our place. */
-    fun leave() {
+    override fun leave() {
         passing = false
         valley = null
         row = null
@@ -62,7 +65,7 @@ class TribePages(private val a: MainActivity) {
 
     private fun rank(c: Camp) = if (c.pinned()) 0 else if (c.hearth.fresh(true) > 0) 1 else 2
 
-    fun refresh() {
+    override fun refresh() {
         val r = Radio.on ?: return
         valley?.let { for (i in 0 until it.childCount) mark(it.getChildAt(i) as Face, r) }
         val row = row ?: return
@@ -147,7 +150,7 @@ class TribePages(private val a: MainActivity) {
             AlertDialog.Builder(a).setMessage(if (since > 0) R.string.talk_stop else R.string.talk_help)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(if (since > 0) R.string.talk_erase else R.string.talk_begin) { _, _ ->
                     if (since > 0) count(false)
-                    else a.prove()
+                    else prove()
                 }.show()
         }
         over.addView(how)
@@ -157,7 +160,23 @@ class TribePages(private val a: MainActivity) {
         refresh()
     }
 
-    fun mapped() = valley != null
+    override fun back(): Boolean {
+        if (valley == null) return false
+        a.begin()
+        return true
+    }
+
+    override fun brought(what: Int, well: Boolean, file: Uri?) {
+        if (what == Bring.COUNT && well) count(true)
+    }
+
+    /** Whoever holds the phone for a moment should not begin to count for its owner. */
+    @Suppress("DEPRECATION")
+    private fun prove() {
+        val i: Intent? = a.getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(a.getString(R.string.talk_count), a.getString(R.string.talk_prove))
+        if (i == null) count(true) // this phone has no lock
+        else a.startActivityForResult(i, Bring.COUNT)
+    }
 
     /** Begins at nothing, and leaves nothing behind. It never leaves this phone. */
     fun count(yes: Boolean) {
