@@ -248,6 +248,11 @@ class MainActivity : Activity() {
         } else super.onBackPressed()
     }
 
+    override fun onDestroy() {
+        film?.delete()
+        super.onDestroy()
+    }
+
     // ---------------------------------------------------------------- 1. welcome, and who are you
 
     private fun returnFromMedia() {
@@ -1709,8 +1714,8 @@ class MainActivity : Activity() {
             }
             return
         }
-        away {
-            val film = copy()
+        val film = copy()
+        away({ film.delete() }) {
             var whole = false
             try {
                 Pictures.clean(this, u, film)
@@ -1739,7 +1744,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun reviewFilm(film: File, to: Readers) = away {
+    private fun reviewFilm(film: File, to: Readers) = away({ film.delete() }) {
         val d = Pictures.describe(film.path)
         if (d == null || film.length() > Item.MOST) {
             film.delete()
@@ -2211,8 +2216,8 @@ class MainActivity : Activity() {
         fun run(): Runnable?
     }
 
-    /** Does something slow away from the screen, then shows the outcome if we are still here. */
-    fun away(job: Slow) {
+    /** Does something slow away from the screen, then shows the outcome if we are still here. If we are not, it is "lost". */
+    fun away(lost: () -> Unit = {}, job: Slow) {
         toast(R.string.up_wait)
         Thread({
             val then = try {
@@ -2222,7 +2227,7 @@ class MainActivity : Activity() {
             } catch (e: RuntimeException) {
                 failed(e)
             }
-            runOnUiThread { if (!isFinishing && !isDestroyed) then?.run() }
+            runOnUiThread { if (isFinishing || isDestroyed) lost() else then?.run() }
         }, "away").start()
     }
 

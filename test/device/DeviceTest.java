@@ -816,6 +816,17 @@ public final class DeviceTest extends Instrumentation {
                 until("nothing of it stays", () -> films() == 0);
                 Thread.sleep(2000);
                 check(luna.latest(Item.VIDEO).id == first, "and it has not gone");
+                chat();
+                int[] begun = {0};
+                runOnMainSync(() -> { // Lumbre closes while one is being copied
+                    ((MainActivity) screen).onActivityResult(1, Activity.RESULT_OK, new Intent().setData(b));
+                    for (long end = SystemClock.elapsedRealtime() + 4000; begun[0] == 0 && SystemClock.elapsedRealtime() < end; begun[0] = films()) SystemClock.sleep(10);
+                    screen.finish();
+                });
+                check(begun[0] == 1, "it had begun");
+                until("a copy for nobody goes too", () -> films() == 0 && Thread.getAllStackTraces().keySet().stream().noneMatch(t -> t.getName().equals("away")));
+                check(films() == 0, "for good");
+                until("Lumbre is closed", () -> !Radio.screen);
             } finally {
                 app.getContentResolver().delete(a, null, null);
                 app.getContentResolver().delete(b, null, null);
