@@ -820,14 +820,14 @@ public final class DeviceTest extends Instrumentation {
             half.voice = mine(sent.id).voice;
             half.key = mine(sent.id).key;
             half.size = jpeg.length + 3 * Packet.BIG;
-            java.util.Set<Long> had = gallery();
+            java.util.Set<Long> had = gallery(true);
             boolean refused = false;
             try {
                 Pictures.save(app, h, half);
             } catch (Exception e) {
                 refused = true;
             }
-            check(refused && gallery().equals(had), "half a picture leaves nothing in the gallery");
+            check(refused && gallery(true).equals(had), "half a picture leaves nothing in the gallery");
         });
         test("outing", () -> {
             android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
@@ -1525,6 +1525,18 @@ public final class DeviceTest extends Instrumentation {
             plan(radio().camps.get(0), Hearth.nobody(), "comida", 2);
             plan(radio().camps.get(1), Hearth.nobody(), "comida", 2);
             plan(radio().camps.get(1), Collections.singleton(leo.h.me), "cine", 1);
+            int before = forUs(); // counted over both tribes, and each of them knows us by another number
+            Camp home = radio().camps.get(0), football = radio().camps.get(1);
+            Task ours = football.hearth.tasks.add(Hearth.nobody());
+            football.hearth.tasks.write(ours, Task.TEXT, Tasks.text("hinchar el balon"));
+            football.hearth.tasks.write(ours, Task.WHO, Task.number(home.hearth.me));
+            Thread.sleep(2000);
+            check(forUs() == before, "our number of one tribe means nothing in the other");
+            football.hearth.tasks.write(ours, Task.WHO, Task.number(football.hearth.me));
+            until("one more for us", () -> forUs() == before + 1);
+            football.hearth.tasks.write(ours, Task.DONE, Task.flag(true));
+            until("and done", () -> forUs() == before);
+            football.hearth.tasks.write(ours, Task.DROP, Task.flag(true));
             clickStart(app.getString(R.string.plans));
             click(R.string.tasks);
             sees("regar las plantas");
@@ -2436,6 +2448,13 @@ public final class DeviceTest extends Instrumentation {
         c.hearth.tasks.write(t, Task.DAY, Task.number(d.getYear() * 10_000 + d.getMonthValue() * 100 + d.getDayOfMonth()));
     }
 
+    /** The number on the handle of the drawer. */
+    private int forUs() {
+        String plans = app.getString(R.string.plans);
+        for (int n = 1; n < 100; n++) if (view(screen.getWindow().getDecorView(), plans + ". " + app.getString(R.string.for_you, n)) != null) return n;
+        return viewOf(R.string.plans) == null ? -1 : 0;
+    }
+
     private void shut() throws Exception {
         back();
         until("the drawer is closed", () -> find(root(), app.getString(R.string.everything), 0) == null);
@@ -2515,11 +2534,23 @@ public final class DeviceTest extends Instrumentation {
     }
 
     private java.util.Set<Long> gallery() {
-        java.util.Set<Long> all = new java.util.HashSet<>();
-        try (android.database.Cursor c = app.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, new String[]{"_id"}, null, null, null)) {
-            while (c != null && c.moveToNext()) all.add(c.getLong(0));
+        return gallery(false);
+    }
+
+    /** The photos that there are, also those that wait to be whole if we ask for them. */
+    private java.util.Set<Long> gallery(boolean waiting) {
+        android.net.Uri all = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        android.os.Bundle how = null;
+        if (waiting && Build.VERSION.SDK_INT == 29) all = MediaStore.setIncludePending(all);
+        if (waiting && Build.VERSION.SDK_INT >= 30) {
+            how = new android.os.Bundle();
+            how.putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE);
         }
-        return all;
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        try (android.database.Cursor c = app.getContentResolver().query(all, new String[]{"_id"}, how, null)) {
+            while (c != null && c.moveToNext()) out.add(c.getLong(0));
+        }
+        return out;
     }
 
     private static void views(View v, String description, List<View> out) {
