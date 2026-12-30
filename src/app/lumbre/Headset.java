@@ -31,7 +31,7 @@ final class Headset extends AudioDeviceCallback {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Integer> group = new TreeSet<>();
     private final MediaSession session;
-    private final Buttons buttons = new Buttons(SystemClock.uptimeMillis());
+    private final Buttons buttons = new Buttons(SystemClock.elapsedRealtime());
     private final Runnable expire = this::close;
     private volatile boolean sending;
     private long deadline;
@@ -95,7 +95,10 @@ final class Headset extends AudioDeviceCallback {
                 KeyEvent e = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
                 if (e == null || e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() != 0 || e.isCanceled()) return true;
                 int uid = session.getCurrentControllerInfo().getUid();
-                int action = buttons.command(uid, e.getKeyCode(), e.getEventTime(), SystemClock.uptimeMillis(), sending);
+                // KeyEvent uses uptime, which stops in deep sleep. The confirmation must expire even asleep.
+                long now = SystemClock.elapsedRealtime();
+                long age = SystemClock.uptimeMillis() - e.getEventTime();
+                int action = buttons.command(uid, e.getKeyCode(), now - age, now, sending);
                 if (action == Buttons.END) finish();
                 if (action == Buttons.CONFIRM && !beep(main, ToneGenerator.TONE_PROP_BEEP)) buttons.reset();
                 if (action == Buttons.BEGIN) begin();
@@ -135,7 +138,11 @@ final class Headset extends AudioDeviceCallback {
         private long last = -10000, confirm = -10000, ready;
         private int firstKey, firstUid;
 
-        Buttons(long start) { ready = start + 5000; }
+        Buttons(long start) { cooldown(start); }
+        void cooldown(long now) {
+            reset();
+            ready = now + 5000;
+        }
         void reset() { confirm = -10000; }
 
         int command(int uid, int key, long when, long now, boolean live) {
@@ -161,10 +168,13 @@ final class Headset extends AudioDeviceCallback {
     }
 
     @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
-        if (radio.headset == this && !connected()) close();
+        if (radio.headset != this) return;
+        if (!connected()) close();
+        else if (!sending) buttons.cooldown(SystemClock.elapsedRealtime());
     }
 
     @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] gone) {
+        buttons.reset();
         for (AudioDeviceInfo d : gone) if (d.getId() == device.getId()) close();
     }
 
@@ -174,7 +184,8 @@ final class Headset extends AudioDeviceCallback {
 
     private void begin() {
         if (!current() || !connected()) { close(); return; }
-        if (routing || radio.recording || audio.getMode() != AudioManager.MODE_NORMAL || audio.isMicrophoneMute()) return;
+        if (routing || radio.recording || audio.getMode() != AudioManager.MODE_NORMAL || audio.isMicrophoneMute()
+                || audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) return;
         try {
             routing = true;
             audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
@@ -208,9 +219,11 @@ final class Headset extends AudioDeviceCallback {
                 if (!sending) return;
                 mic.startRecording();
                 byte[] discard = new byte[640];
-                if (mic.read(discard, 0, discard.length) <= 0 || !wireless(mic.getRoutedDevice()) || !routed())
+                int got = mic.read(discard, 0, discard.length);
+                AudioDeviceInfo input = mic.getRoutedDevice();
+                if (got <= 0 || !wireless(input) || !routed())
                     throw new IOException("No headset microphone");
-                int source = mic.getRoutedDevice().getId();
+                int source = input.getId();
                 if (!live() || !current()) return;
                 speak(mic, source);
             } finally { mic.release(); }
@@ -230,6 +243,7 @@ final class Headset extends AudioDeviceCallback {
     }
 
     private void speak(AudioRecord mic, int source) throws IOException {
+        if (!beep(main, ToneGenerator.TONE_PROP_ACK)) throw new IOException("No start signal");
         Item voice;
         synchronized (hearth) {
             if (!live() || !current()) return;
@@ -237,10 +251,7 @@ final class Headset extends AudioDeviceCallback {
         }
         if (voice == null) return;
         main.post(() -> {
-            if (sending && current()) {
-                radio.listen(true);
-                beep(main, ToneGenerator.TONE_PROP_ACK);
-            }
+            if (live() && current()) radio.listen(true);
         });
         byte[] stream = Keys.random(16);
         int[] pieces = {0};

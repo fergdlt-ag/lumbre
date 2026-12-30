@@ -2070,6 +2070,11 @@ public final class DeviceTest extends Instrumentation {
         check(b.command(1002, toggle, 12000, 12000, false) == Headset.Buttons.CONFIRM, "a single toggle may also be autoplay");
         check(b.command(1002, toggle, 13000, 13000, false) == Headset.Buttons.BEGIN, "second gesture begins");
         check(b.command(1002, toggle, 14000, 14000, true) == Headset.Buttons.END, "one gesture stops");
+        check(b.command(1000, play, 15000, 15000, false) == Headset.Buttons.CONFIRM, "new request");
+        check(b.command(1002, play, 16000, 16000, false) == Headset.Buttons.CONFIRM, "different controller");
+        check(b.command(1002, toggle, 17000, 17000, false) == Headset.Buttons.CONFIRM, "different key");
+        b.cooldown(17500);
+        check(b.command(1002, toggle, 18000, 18000, false) == 0, "route change cancels confirmation");
     }
 
     /** On the mountain, with the map open. The satellites have just said that we are at 40.85, -3.95. */
