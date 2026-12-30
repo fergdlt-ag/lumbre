@@ -16,9 +16,9 @@ while read -r f; do
     case $f in
         test/FEATURES.md|test/device/*) phone=true;;
         test.sh|test/core/*|test/mutants.py) core=true;;
-        src/app/lumbre/*.java)
+        src/app/lumbre/*.java|src/app/lumbre/*.kt)
             phone=true; n=${f##*/}
-            case $CORE in *" ${n%.java} "*) core=true;; esac;;
+            case $CORE in *" ${n%.*} "*) core=true;; esac;;
         res/*|github/*|play/*|AndroidManifest.xml|SHA256SUMS) phone=true;;
         *.md) ;;
         *) core=true phone=true;;

@@ -32,6 +32,10 @@ jobs:
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Test, with a Java that can check our ML-KEM
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh
+      - name: Build it, before there is any key
+        env:
+          VERSION: ${{ steps.get.outputs.number }}
+        run: UNSIGNED=1 sh build.sh play
       - name: Use the upload key, which no step before this one has seen
         env:
           KEY: ${{ secrets.PLAY_UPLOAD_KEY_BASE64 }}
@@ -40,10 +44,7 @@ jobs:
           test -n "$KEY" && test -n "$PASSWORD" || { echo "The environment 'play' has no PLAY_UPLOAD_KEY_BASE64 and PLAY_UPLOAD_KEY_PASSWORD yet. See the README"; exit 1; }
           printf %s "$KEY" | base64 -d > play.jks
           printf %s "$PASSWORD" > play.pass
-      - name: Build it
-        env:
-          VERSION: ${{ steps.get.outputs.number }}
-        run: sh build.sh play
+      - run: sh sign.sh play
       - run: rm -f play.jks play.pass lumbre.jks lumbre.pass
       - name: Leave it where it can be fetched. It is no release for phones, and Lumbre does not look at it
         env:

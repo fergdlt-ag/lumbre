@@ -7,6 +7,8 @@ import concurrent.futures, glob, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
+('a cent gets lost','Costs.kt','out[order[n]] = out.getValue(order[n]) + 1','out[order[n]] = out.getValue(order[n])'),
+('more than anybody can share','Costs.kt','cents in 1..MOST && ','cents >= 1 && '),
 ('words that run in a browser','Page.java','.replace("<", "&lt;")',''),
 ('a name that leaves the folder','Page.java','.replaceAll("^[. ]+", "")',''),
 ('seeing each other feeds nothing','Bond.java','day[who] += MOUTHFUL;','day[who] += 0;'),
@@ -97,10 +99,16 @@ def attempt(name, change=None):
             code = open(path, encoding='utf-8').read()
             if code.count(now) != 1: return 'BROKEN: the code has changed, bring this list up to date', ''
             open(path, 'w', encoding='utf-8').write(code.replace(now, without))
-        sources = [os.path.join(d, 'src/app/lumbre', f + '.java') for f in CORE] + sorted(glob.glob(os.path.join(d, 'test/core/*.java')))
-        build = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', d + '/out', *sources], capture_output=True, text=True)
+        sources = [glob.glob(os.path.join(d, 'src/app/lumbre', f + '.*'))[0] for f in CORE] + sorted(glob.glob(os.path.join(d, 'test/core/*.java')))
+        if change and change[0].endswith('.java') and WHOLE: shutil.copytree(WHOLE, d + '/out') # its Kotlin is the same
+        else:
+            build = subprocess.run([KOTLIN + '/bin/kotlinc', '-no-reflect', '-jvm-target', '1.8', '-d', d + '/out', *sources], capture_output=True, text=True)
+            if build.returncode: return 'BROKEN: does not compile', build.stderr
+            if not change: shutil.copytree(d + '/out', KEPT)
+        lib = d + '/out' + os.pathsep + KOTLIN + '/lib/kotlin-stdlib.jar'
+        build = subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', lib, '-d', d + '/out', *[s for s in sources if s.endswith('.java')]], capture_output=True, text=True)
         if build.returncode: return 'BROKEN: does not compile', build.stderr
-        try: run = subprocess.run(['java', '-ea', '-Dseed=' + SEED, '-cp', d + '/out', 'app.lumbre.CoreTest', 'attacks'], capture_output=True, text=True, timeout=240)
+        try: run = subprocess.run(['java', '-ea', '-Dseed=' + SEED, '-cp', lib, 'app.lumbre.CoreTest', 'attacks'], capture_output=True, text=True, timeout=240)
         except subprocess.TimeoutExpired: return 'BROKEN: never ends', ''
         if run.returncode == 0: return 'passes', ''
         why = [l for l in run.stderr.splitlines() if l.startswith('Exception in thread')]
@@ -108,9 +116,13 @@ def attempt(name, change=None):
 
 CORE = re.search(r'for f in (.*?); do', open(os.path.join(HERE, 'test.sh')).read())[1].split()
 print('SEED=' + SEED)
+KOTLIN = subprocess.run(['sh', os.path.join(HERE, 'kotlin.sh')], capture_output=True, text=True, check=True).stdout.strip()
+TEMP = tempfile.TemporaryDirectory()
+KEPT, WHOLE = TEMP.name + '/kotlin', ''
 result, log = attempt('nothing')
 print('nothing taken away:', result)
 if result != 'passes': sys.exit(log or 1)
+WHOLE = KEPT
 bad = 0
 workers = concurrent.futures.ThreadPoolExecutor(os.cpu_count()) # each one has a copy of its own
 for (name, *_), (result, log) in zip(M, workers.map(lambda m: attempt(m[0], m[1:]), M)):

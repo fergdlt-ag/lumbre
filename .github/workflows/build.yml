@@ -24,6 +24,8 @@ jobs:
           git checkout -q "$GITHUB_SHA"
       - name: Test, with a Java that can check our ML-KEM
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh
+      - name: Build it, before there is any key
+        run: UNSIGNED=1 sh build.sh github
       - name: Use the permanent signing key, which no step before this one has seen
         id: key
         env:
@@ -34,7 +36,7 @@ jobs:
           printf %s "$ANDROID_SIGNING_KEY_BASE64" | base64 -d > lumbre.jks
           printf %s "$ANDROID_SIGNING_KEY_PASSWORD" > lumbre.pass
           echo permanent=yes >> "$GITHUB_OUTPUT"
-      - run: sh build.sh github
+      - run: sh sign.sh github
       - run: rm -f lumbre.jks lumbre.pass
       - name: Without the permanent key, publish only a test version
         if: steps.key.outputs.permanent != 'yes'

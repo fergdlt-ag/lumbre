@@ -1,7 +1,7 @@
 # Lumbre
 
 A walkie-talkie and message exchange for one family. Everyone sits around the same fire.
-No accounts, no phone numbers, no ads, no libraries, no cloud. About 10,000 lines of Java.
+No accounts, no phone numbers, no ads, no cloud, and no libraries but that of its own language. Java, on its way to Kotlin.
 
 ## Use it
 
@@ -234,9 +234,10 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
 
 ## Supply chain
 
-- **In the app:** nothing from third parties. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
-- **To build:** only a JDK and Google's Android SDK. No Gradle, no plugins, no GitHub actions by others.
-- `build.sh` stops if a file differs from `SHA256SUMS`, if anything but Android and Java is imported,
+- **In the app:** nothing from third parties, except the few parts of the Kotlin library that the code uses. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
+- **To build:** only a JDK, Google's Android SDK and the Kotlin compiler. `kotlin.sh` takes that from the releases of JetBrains,
+  always the same version with the same SHA-256. It has done its work before the signing key appears. No Gradle, no plugins, no GitHub actions by others.
+- `build.sh` stops if a file differs from `SHA256SUMS`, if anything but Android, Java and Kotlin is imported,
   if the code could load other code, or if the APK asks for a permission that the manifest does not list.
 - Every pull request is tested: `test.sh` checks the encryption, compares ML-KEM with Java's own, and simulates a whole family;
   then each feature is used on emulated phones with Android 8, 11 and 16. See [what is tested](test/FEATURES.md).
