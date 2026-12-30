@@ -5,16 +5,9 @@ import android.app.AlertDialog
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.DateFormat
@@ -37,7 +30,9 @@ import java.util.TreeSet
 /** The screens of an outing: planning it, the open map, the profile over the conversation and the red bar while somebody sees us. */
 class OutingPages(a: MainActivity) : Pages(a) {
     private val waypoint = Waypoint(a)
-    private var probe: AlertDialog? = null
+    private val locator = Locator(a)
+    private val bar = RedBar(a)
+    private val buds = BudsButton(a)
     private var open: Open? = null // the outing that fills the screen
     private val arrived = Runnable { a.runOnUiThread { open?.draw() } } // more of what is around it
 
@@ -53,9 +48,9 @@ class OutingPages(a: MainActivity) : Pages(a) {
 
     /** Nobody looks: the satellites and the compass rest. */
     override fun pause() {
-        probe?.dismiss()
+        buds.stop()
         open?.guide?.stop()
-        stopFix()
+        locator.stop()
     }
 
     override fun resume() {
@@ -64,9 +59,15 @@ class OutingPages(a: MainActivity) : Pages(a) {
 
     /** Something has changed: the open outing is drawn again. */
     override fun refresh() {
-        drawSharing()
+        bar.draw()
         open?.draw()
     }
+
+    /** A new screen: the bar has to be laid over it again. */
+    fun shown() = bar.shown()
+
+    /** The room that the red bar needs at the top. */
+    fun room() = bar.room()
 
     /** The place over a conversation where the mountain goes. */
     fun strip(): View {
@@ -75,15 +76,6 @@ class OutingPages(a: MainActivity) : Pages(a) {
         strip = v
         return v
     }
-
-    /** A new screen: the bar has to be laid over it again. */
-    fun shown() {
-        sharing = null
-        drawSharing()
-    }
-
-    /** The room that the red bar needs at the top. */
-    fun room() = if (sharing?.visibility == View.VISIBLE) a.dp(BAR) else 0
 
     private fun column(): LinearLayout {
         val v = LinearLayout(a)
@@ -117,7 +109,7 @@ class OutingPages(a: MainActivity) : Pages(a) {
             a.ask(Allow.PLACE, R.string.why_outing, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             return
         }
-        if (!satellites().isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+        if (!locator.on()) {
             AlertDialog.Builder(a).setMessage(R.string.place_off).setNegativeButton(R.string.later, null)
                 .setPositiveButton(android.R.string.ok) { _, _ -> a.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }.show()
             return
@@ -211,24 +203,8 @@ class OutingPages(a: MainActivity) : Pages(a) {
         return if (at < 0) a.getString(R.string.climb_all, all, p.climb(0)) else a.getString(R.string.climb_left, km.format(p.far[at] / 1000), all, p.climb(at))
     }
 
-    // ---------------------------------------------------------------- where this phone is
-
     private var searchId = 0
     private var locate: (() -> Unit)? = null
-    private var fixing: LocationListener? = null
-    private val timer = Handler(Looper.getMainLooper())
-    private val timeout = Runnable {
-        stopFix()
-        a.toast(R.string.search_move)
-    }
-
-    private fun satellites() = a.getSystemService(LocationManager::class.java)
-
-    private fun stopFix() {
-        timer.removeCallbacks(timeout)
-        fixing?.let { satellites().removeUpdates(it) }
-        fixing = null
-    }
 
     override fun save(state: Bundle) = waypoint.save(state)
 
@@ -242,73 +218,6 @@ class OutingPages(a: MainActivity) : Pages(a) {
     override fun brought(what: Int, well: Boolean, file: Uri?) {
         if (what == Bring.ROUTE && file != null) open(file)
         if (what == Bring.WAYPOINT) waypoint.result(file)
-    }
-
-    /** One fix, only on request, and only while this map is visible. */
-    private fun fix(center: (IntArray) -> Unit) {
-        stopFix()
-        if (!a.allowed(Manifest.permission.ACCESS_COARSE_LOCATION)) {
-            a.ask(Allow.NEAR, R.string.search_why, Manifest.permission.ACCESS_COARSE_LOCATION)
-            return
-        }
-        val last = near()
-        if (last != null) {
-            center(last)
-            return
-        }
-        val lm = satellites()
-        val ear = object : LocationListener {
-            override fun onLocationChanged(l: Location) {
-                if (this !== fixing) return
-                stopFix()
-                center(at(l))
-            }
-
-            override fun onProviderDisabled(provider: String) {}
-
-            override fun onProviderEnabled(provider: String) {}
-
-            @Deprecated("Older phones still call it, and without it they stop")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {
-            }
-        }
-        fixing = ear
-        var started = false
-        for (provider in lm.getProviders(true)) {
-            if (provider == LocationManager.PASSIVE_PROVIDER) continue
-            try {
-                lm.requestLocationUpdates(provider, 0L, 0f, ear)
-                started = true
-            } catch (e: SecurityException) { // then another one
-            } catch (e: IllegalArgumentException) {
-            }
-        }
-        if (started) {
-            timer.postDelayed(timeout, 15000)
-            a.toast(R.string.search_wait)
-        } else timeout.run()
-    }
-
-    private fun at(l: Location) = intArrayOf(Spot.millionths(l.latitude), Spot.millionths(l.longitude))
-
-    /** Where a phone last knew that it was, without asking the satellites. */
-    private fun near(): IntArray? {
-        val lm = satellites()
-        var best: Location? = null
-        val ways = try {
-            lm.getProviders(true)
-        } catch (e: SecurityException) {
-            return null
-        }
-        for (way in ways) {
-            val l: Location = try {
-                lm.getLastKnownLocation(way)
-            } catch (e: SecurityException) {
-                null
-            } ?: continue
-            if (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos < 600_000_000_000L && l.elapsedRealtimeNanos > (best?.elapsedRealtimeNanos ?: Long.MIN_VALUE)) best = l
-        }
-        return best?.let { at(it) }
     }
 
     // ---------------------------------------------------------------- planning one
@@ -401,13 +310,13 @@ class OutingPages(a: MainActivity) : Pages(a) {
             hint.text = if (p.steep()) progress(p, -1) else a.getString(R.string.gpx_flat)
             if (place.text.toString().trim { it <= ' ' }.isEmpty() && p.name.isNotEmpty()) named(p.name)
         }
-        if (to != null) near()?.let { map.go(it[0] / 1e6, it[1] / 1e6, 12.0) }
+        if (to != null) locator.near()?.let { map.go(it[0] / 1e6, it[1] / 1e6, 12.0) }
         val nearby = a.button(R.string.search_near, false) { locate?.invoke() }
         nearby.textSize = 14f
         nearby.minHeight = a.dp(48)
         top.addView(nearby)
         locate = {
-            fix { at ->
+            locator.fix { at ->
                 map.go(at[0] / 1e6, at[1] / 1e6, 12.0)
                 val words = place.text.toString()
                 if (words.trim { it <= ' ' }.length >= 3) { // looked for again, now from here
@@ -495,7 +404,7 @@ class OutingPages(a: MainActivity) : Pages(a) {
     private fun go(to: Set<Int>, place: String, due: Long) {
         Radio.on?.hearth?.outings?.go(place, due, to, goal, end, plan) ?: return
         Radio.walk(a)
-        val places = listOfNotNull(near(), goal, end) + (plan?.points ?: emptyArray())
+        val places = listOfNotNull(locator.near(), goal, end) + (plan?.points ?: emptyArray())
         Tiles.of(a).keep(Globe.around(places, 1500.0, 300))
         Spots.of(a).around(places, 1500.0, null)
         a.messages(to)
@@ -571,7 +480,7 @@ class OutingPages(a: MainActivity) : Pages(a) {
             large = large != true
             draw()
         }
-        private val buds = small(R.string.buds, false) { headset(r, i) }
+        private val buds = small(R.string.buds, false) { this@OutingPages.buds.tapped(r, i) }
         private val closest = LinearLayout(a)
         private val abroad = a.button(R.string.on_map, false) { elsewhere() }
         private val mineOnly = LinearLayout(a)
@@ -681,50 +590,6 @@ class OutingPages(a: MainActivity) : Pages(a) {
         }
     }
 
-    // ---------------------------------------------------------------- the button of the headset
-
-    private fun headset(r: Radio, trip: Item) {
-        val h = r.headset
-        if (h != null) {
-            h.close()
-            return
-        }
-        if (r.hearth.outings.outing() !== trip || r.out() !== r.here) return
-        AlertDialog.Builder(a).setTitle(R.string.buds)
-            .setMessage(a.getString(R.string.buds_help, r.watchers(), Radio.moment(a, r.hearth.outings.walk(trip).due)))
-            .setNegativeButton(R.string.later, null)
-            .setNeutralButton(R.string.buds_test) { _, _ -> testButton() }
-            .setPositiveButton(R.string.buds_arm) { _, _ -> arm(r, trip) }.show()
-    }
-
-    private fun testButton() {
-        val dialog = AlertDialog.Builder(a).setTitle(R.string.buds_test)
-            .setMessage(R.string.buds_test_help).setPositiveButton(android.R.string.ok, null).show()
-        probe = dialog
-        val session = Headset.probe(a, dialog)
-        dialog.setOnDismissListener {
-            session.release()
-            probe = null
-        }
-    }
-
-    private fun arm(r: Radio, trip: Item) {
-        val device = Headset.find(a.getSystemService(AudioManager::class.java))
-        if (device == null) {
-            a.tell(R.string.buds_missing)
-            return
-        }
-        if (!a.allowed(Manifest.permission.RECORD_AUDIO)) {
-            a.ask(Allow.TALK, R.string.buds_mic, Manifest.permission.RECORD_AUDIO)
-            return
-        }
-        if (Build.VERSION.SDK_INT >= 33 && !a.allowed(Manifest.permission.POST_NOTIFICATIONS)) {
-            a.ask(Allow.NOTICES, R.string.buds_notice, Manifest.permission.POST_NOTIFICATIONS)
-            return
-        }
-        if (!r.arm(trip, device)) a.tell(R.string.buds_failed)
-    }
-
     // ---------------------------------------------------------------- what is around us
 
     /** Everybody else who is out there, on the same map. */
@@ -772,61 +637,7 @@ class OutingPages(a: MainActivity) : Pages(a) {
     /** Which of the eight winds, from the north to the right. */
     private fun wind(degrees: Double) = Math.round(degrees % 360 / 45).toInt() % 8
 
-    // ---------------------------------------------------------------- the red bar
-
-    private var sharing: LinearLayout? = null // over every screen, while somebody sees where we are
-
-    fun drawSharing() {
-        val who = Radio.on?.watchers()
-        val bar = sharing ?: if (who == null) return else newBar()
-        sharing = bar
-        val was = bar.visibility == View.VISIBLE
-        if (who == null) bar.visibility = View.GONE
-        else if (who != bar.tag || !was) {
-            bar.removeAllViews()
-            bar.tag = who
-            bar.visibility = View.VISIBLE
-            val text = a.words(R.string.share_on, 15, true)
-            text.text = "📍  " + a.getString(R.string.share_on, who)
-            text.gravity = Gravity.CENTER_VERTICAL
-            text.maxLines = 2
-            bar.addView(text, share(a.dp(BAR), 0))
-            val stop = a.button(R.string.share_off, true) { unshare() }
-            stop.textSize = 14f
-            bar.addView(stop, LinearLayout.LayoutParams(Screen.WRAP, a.dp(BAR - 8)))
-        }
-        if (was != (who != null)) a.window.decorView.requestApplyInsets()
-    }
-
-    private fun newBar(): LinearLayout {
-        val bar = LinearLayout(a)
-        bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setBackgroundColor(0xFFB3261E.toInt())
-        bar.visibility = View.GONE
-        bar.setOnApplyWindowInsetsListener { _, i ->
-            @Suppress("DEPRECATION") bar.setPadding(a.dp(14), i.systemWindowInsetTop, a.dp(8), 0)
-            i
-        }
-        a.addContentView(bar, FrameLayout.LayoutParams(Screen.FILL, Screen.WRAP, Gravity.TOP))
-        return bar
-    }
-
-    private fun unshare() {
-        AlertDialog.Builder(a).setTitle(R.string.share_off).setMessage(R.string.share_sure)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.im_back) { _, _ ->
-                val r = Radio.on
-                val c = r?.out()
-                if (c != null) {
-                    r.go(c)
-                    c.hearth.outings.outing()?.let { r.back(it, true) }
-                }
-            }
-            .setPositiveButton(R.string.share_yes) { _, _ -> Radio.on?.unshare() }.show()
-    }
-
     companion object {
-        private const val BAR = 52
         private val DARK = 0xE6305468.toInt()
     }
 }
