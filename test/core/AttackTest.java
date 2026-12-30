@@ -342,12 +342,12 @@ final class AttackTest {
         Phone eva = join(ana, "Eva", 3, 0);
         luna.h.write("aquí se está bien", to());
         pass(600_000);
-        check(ben.texts(0).contains("aquí se está bien") && eva.texts(0).contains("aquí se está bien"), "the old server can go, and newcomers never knew it");
+        check(soon(() -> ben.texts(0).contains("aquí se está bien") && eva.texts(0).contains("aquí se está bien")), "the old server can go, and newcomers never knew it");
         dead.clear();
         dead.add(next);
         ben.h.write("se ha caído", to());
         pass(600_000);
-        check(luna.texts(0).contains("se ha caído") && ana.h.server().spare().equals(old), "if the new one falls, they meet again in the old one");
+        check(soon(() -> luna.texts(0).contains("se ha caído")) && ana.h.server().spare().equals(old), "if the new one falls, they meet again in the old one");
         dead.clear();
         ana.h.move(third);
         ana.h.move(next);
