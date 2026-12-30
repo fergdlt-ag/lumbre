@@ -1030,6 +1030,36 @@ public final class DeviceTest extends Instrumentation {
             check(radio().hearth.outings.outing() == null, "nobody follows us any more");
             until("and nothing says so", () -> find(root(), seen, 1) == null);
             home();
+            Tiles.Web real = Tiles.web; // what is around one outing arrives when we are already on another
+            java.util.concurrent.CountDownLatch late = new java.util.concurrent.CountDownLatch(1);
+            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            nm.cancel(10);
+            try {
+                Tiles.web = url -> {
+                    if (!url.contains("namedplace")) return real.get(url);
+                    try {
+                        late.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        throw new java.io.IOException(e);
+                    }
+                    return ("{\"numberMatched\":1,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Lejana", 42.002, -4) : "") + "]}").getBytes("UTF-8");
+                };
+                int[] far = {42_000_000, -4_000_000};
+                Item one = radio().hearth.outings.go("one", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+                radio().nearby(far);
+                radio().hearth.outings.back(one, System.currentTimeMillis() + 3_600_000, true);
+                Item two = radio().hearth.outings.go("two", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+                check(two != null, "one is over, and the other begins");
+                late.countDown();
+                Thread.sleep(3000);
+                check(!notified(10).contains("Fuente Lejana"), "it does not know yet where it is");
+                radio().nearby(far);
+                until("now it does", () -> notified(10).contains("Fuente Lejana"));
+                radio().hearth.outings.back(two, System.currentTimeMillis() + 3_600_000, true);
+            } finally {
+                Tiles.web = real;
+                nm.cancel(10);
+            }
         });
         test("installer", () -> {
             home();
