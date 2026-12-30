@@ -25,7 +25,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
     private var door: AlertDialog? = null    // we are at the door, and too far
     private var meeting: AlertDialog? = null // two phones look for each other
     private var met = 0                      // with this person
-    private val asked = TreeSet<Int>()       // whether that phone is theirs
+    private val asked = HashMap<Int, TreeSet<Long>>() // in each tribe, the phones about which we have asked whether they are theirs
     private var warnless = 0L                // the outing about which we have said that this phone cannot warn
 
     override fun leave() {
@@ -206,7 +206,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
         if (p == null) question.dismiss()
         if (p == null || !r.near(p.device)) return
         question.dismiss()
-        asked.add(p.id)
+        asked(r).add(p.device)
         if (h.unproven(p.id)) isIt(r, h, p)
         else a.tell(R.string.together_ok)
     }
@@ -219,11 +219,13 @@ class PeoplePages(a: MainActivity) : Pages(a) {
             .setNeutralButton(R.string.it_is_not) { _, _ -> h.confirm(p.id, false) }.show()
     }
 
+    private fun asked(r: Radio) = asked.getOrPut(r.here.id) { TreeSet() }
+
     /** The few questions that need a person. In a conversation, only those that cannot wait. */
     private fun questions(r: Radio, h: Hearth) {
         if (a.atFire() || a.inChat() && h.doubts().isNotEmpty()) ask(r, h)
         else if (a.inChat()) {
-            asked.clear() // a later phone change needs its own question
+            asked(r).clear() // a later phone change needs its own question
             if (!guards(r, h)) a.updates.ask(h)
         }
     }
@@ -238,8 +240,8 @@ class PeoplePages(a: MainActivity) : Pages(a) {
         }
         if (guards(r, h) || a.updates.ask(h)) return
         val doubts = h.doubts()
-        asked.retainAll(doubts.mapTo(TreeSet()) { it.id }) // whoever changes phones once more is a new question
-        val here = doubts.firstOrNull { r.near(it.device) && asked.add(it.id) }
+        asked(r).retainAll(doubts.mapTo(TreeSet()) { it.device })
+        val here = doubts.firstOrNull { r.near(it.device) && asked(r).add(it.device) }
         if (here != null) { // now that we are together
             isIt(r, h, here)
             return
