@@ -1562,9 +1562,8 @@ public final class MainActivity extends Activity {
             ask(5, R.string.why_camera, Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO);
             return;
         }
-        Set<Integer> to = new TreeSet<>(chosen);
+        Readers to = readers();
         leaveAll();
-        chosen.addAll(to);
         viewing = true;
         camera = new CameraView(this);
         CameraView cam = camera;
@@ -1573,10 +1572,10 @@ public final class MainActivity extends Activity {
         hint.setText(recipients() + "\n" + getString(R.string.camera_help));
         RoundButton shutter = new RoundButton(this, RoundButton.CAMERA);
         shutter.show(false, getString(R.string.camera));
-        shutter.onChange = x -> cam.photo(this::reviewPhoto); // for screen readers
+        shutter.onChange = x -> cam.photo(b -> reviewPhoto(b, to)); // for screen readers
         Runnable finish = () -> {
             shutter.show(false, getString(R.string.camera));
-            if (cam.done()) reviewFilm(film);
+            if (cam.done()) reviewFilm(film, to);
         };
         cam.onFull = finish;
         android.os.Handler wait = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1591,7 +1590,7 @@ public final class MainActivity extends Activity {
             else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
                 wait.removeCallbacks(start);
                 if (filming[0]) finish.run();
-                else if (a == android.view.MotionEvent.ACTION_UP) cam.photo(this::reviewPhoto);
+                else if (a == android.view.MotionEvent.ACTION_UP) cam.photo(b -> reviewPhoto(b, to));
                 filming[0] = false;
             }
             return true;
@@ -1646,11 +1645,12 @@ public final class MainActivity extends Activity {
         if (code == 4) outings.open(u);
         if (code == TakePages.CODE) take.into(u);
         if (code != 1) return;
+        Readers to = readers();
         String kind = String.valueOf(getContentResolver().getType(u));
         away(() -> {
             if (!kind.startsWith("video/")) {
                 Bitmap b = Pictures.fromGallery(this, u);
-                return () -> reviewPhoto(b);
+                return () -> reviewPhoto(b, to);
             }
             java.io.File film = film();
             try {
@@ -1659,28 +1659,48 @@ public final class MainActivity extends Activity {
                 film.delete();
                 return () -> tell("too big".equals(e.getMessage()) ? R.string.too_big : R.string.bad_film);
             }
-            return () -> reviewFilm(film);
+            return () -> reviewFilm(film, to);
         });
     }
 
-    private void reviewPhoto(Bitmap b) {
+    /** The tribe where a photo was taken or chosen, and the people in it. Both stay with it until it has gone, whatever is on the screen meanwhile. */
+    private static final class Readers {
+        final int tribe;
+        final Set<Integer> people;
+
+        Readers(int tribe, Set<Integer> people) {
+            this.tribe = tribe;
+            this.people = new TreeSet<>(people);
+        }
+    }
+
+    private Readers readers() {
+        return new Readers(tribe(), chosen);
+    }
+
+    /** The one on the screen, also while the radio begins. */
+    private int tribe() {
+        return Radio.on == null ? prefs.getInt("here", 0) : Radio.on.here.id;
+    }
+
+    private void reviewPhoto(Bitmap b, Readers to) {
         if (b == null) return;
-        check(b, () -> away(() -> {
+        check(b, to, c -> away(() -> {
             byte[] jpeg = Pictures.jpeg(b);
-            return share(Item.PHOTO, new java.io.ByteArrayInputStream(jpeg), jpeg.length, b.getWidth(), b.getHeight());
+            return share(c, to, Item.PHOTO, new java.io.ByteArrayInputStream(jpeg), jpeg.length, b.getWidth(), b.getHeight());
         }), () -> { });
     }
 
-    private void reviewFilm(java.io.File film) {
+    private void reviewFilm(java.io.File film, Readers to) {
         away(() -> {
             Object[] d = Pictures.describe(film.getPath());
             if (d == null || film.length() > Item.MOST) {
                 film.delete();
                 return () -> tell(d == null ? R.string.bad_film : R.string.too_big);
             }
-            return () -> check((Bitmap) d[2], () -> away(() -> {
+            return () -> check((Bitmap) d[2], to, c -> away(() -> {
                 try (java.io.InputStream in = new java.io.BufferedInputStream(new java.io.FileInputStream(film), 1 << 16)) {
-                    return share(Item.VIDEO, in, (int) film.length(), (Integer) d[0], (Integer) d[1]);
+                    return share(c, to, Item.VIDEO, in, (int) film.length(), (Integer) d[0], (Integer) d[1]);
                 } finally {
                     film.delete(); // the open copy was only passing through
                 }
@@ -1688,18 +1708,21 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private Runnable share(int kind, java.io.InputStream in, int size, int wide, int high) throws java.io.IOException {
+    private Runnable share(Camp c, Readers to, int kind, java.io.InputStream in, int size, int wide, int high) throws java.io.IOException {
         Radio r = Radio.on;
-        Item i = r == null ? null : r.hearth.share(kind, in, size, wide, high, new TreeSet<>(sending));
+        Item i = r == null || !r.camps.contains(c) ? null : c.hearth.share(kind, in, size, wide, high, to.people);
         return i == null ? () -> tell(R.string.no_room) : null;
     }
 
-    private Set<Integer> sending = new TreeSet<>(); // fixed when the person taps "send"
-
-    /** What it looks like and whom it is for, before it goes. */
-    private void check(Bitmap b, Runnable send, Runnable drop) {
-        Set<Integer> to = new TreeSet<>(chosen);
+    /** What it looks like and whom it is for, before it goes. If another tribe has come to the screen, it goes nowhere. */
+    private void check(Bitmap b, Readers to, java.util.function.Consumer<Camp> send, Runnable drop) {
+        if (to.tribe != tribe()) {
+            drop.run();
+            return;
+        }
         leaveAll();
+        chosen.clear();
+        chosen.addAll(to.people);
         viewing = true;
         LinearLayout foot = new LinearLayout(this);
         foot.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -1708,9 +1731,9 @@ public final class MainActivity extends Activity {
         who.setText(recipients());
         foot.addView(who);
         foot.addView(button(R.string.send, true, v -> {
-            sending = to;
+            Camp c = Radio.on == null ? null : Radio.on.camp(to.tribe);
             returnFromMedia();
-            send.run();
+            send.accept(c);
             sent();
         }), wide(8));
         foot.addView(button(R.string.discard, false, v -> {

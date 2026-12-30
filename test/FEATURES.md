@@ -67,7 +67,7 @@ A new feature starts with a new line here.
 | `bring` | `bring: eggs, 2 juice` in a message lights up, goes to the shopping list, and is seen in the conversation |
 | `plugins` | Off until somebody turns one on; what a thing at home says is seen by all, too much radon gives a notice, and it goes when its phone takes it away. Reading a real sensor is tried by hand |
 | `shared-costs` | A cost is shared, each phone shows the same few payments, a payment is noted down, and some pay together |
-| `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was. The map shows them all; counting where we talk more is off until we ask for it, and leaves nothing behind |
+| `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was. A photo goes to the tribe where it was shown for, also if we go to another one while it is being sent. The map shows them all; counting where we talk more is off until we ask for it, and leaves nothing behind |
 | `trip` | A tribe for a trip: somebody far away comes in with a photo of the QR and a yes; the family stays closed |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |
