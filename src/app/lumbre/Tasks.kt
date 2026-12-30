@@ -216,7 +216,7 @@ class Tasks(h: Hearth) : Part(h) {
             for (k in 1 until Task.FIELDS) {
                 val f = t.fields[k]
                 if (f == null || f.lent != 0 && f.by == person) continue
-                val one = MessageDigest.getInstance("SHA-256").digest(ByteBuffer.allocate(8 + FIELD + f.value.size)
+                val one = Keys.sure { MessageDigest.getInstance("SHA-256") }.digest(ByteBuffer.allocate(8 + FIELD + f.value.size)
                     .putLong(t.id).put(k.toByte()).putLong(f.time).putInt(f.by).put(f.value.size.toByte()).put(f.value).array())
                 for (i in 0 until SHORT) {
                     val at = part(t) * SHORT + i
