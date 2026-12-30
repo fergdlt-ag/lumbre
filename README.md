@@ -234,7 +234,7 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
 
 ## Supply chain
 
-- **In the app:** nothing from third parties, except the few parts of the Kotlin library that the code uses. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
+- **In the app:** nothing from third parties, except the few parts of the Kotlin library that the code uses. Their licences are in the app, under `assets/kotlin`. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
 - **To build:** only a JDK, Google's Android SDK and the Kotlin compiler. `kotlin.sh` takes that from the releases of JetBrains,
   always the same version with the same SHA-256. No Gradle, no plugins, no GitHub actions by others.
 - **To sign:** a second machine that has compiled nothing. It gets the finished file, checks its hash, its name, its version and its permissions, and only then sees the key.

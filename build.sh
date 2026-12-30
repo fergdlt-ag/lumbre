@@ -26,9 +26,9 @@ if grep -rl 'URLConnection' src github play | grep -v '^src/app/lumbre/Download.
 if grep -rlE 'PackageInstaller|canRequestPackageInstalls|api\.github\.com' src play; then echo "only github/ may update Lumbre"; exit 1; fi
 grep -v "$([ $WHO = play ] && echo REQUEST_INSTALL_PACKAGES || echo '^$')" AndroidManifest.xml > $O/AndroidManifest.xml
 
-K=$(sh kotlin.sh $O/kotlin)
-mkdir -p $O/assets/kotlin; (cd "$K/license" && find . -type f -size -200k -exec ls -la {} + && cat README.md) # which come with it?
-cp "$K/license/LICENSE.txt" "$K/license/NOTICE.txt" $O/assets/kotlin/ # its library goes into the app, and these go with it
+K=$(sh kotlin.sh "$PWD/$O/kotlin")
+mkdir -p $O/assets/kotlin # parts of its library go into the app, and with them its licence, and those that its README names for that library on Java
+(cd "$K/license" && cp LICENSE.txt NOTICE.txt COPYRIGHT.txt third_party/gwt_license.txt third_party/guava_license.txt third_party/threetenbp_license.txt third_party/boost_LICENSE.txt "$OLDPWD/$O/assets/kotlin/")
 
 echo "2/5 resources"
 "$BT/aapt2" compile --dir res -o $O/res.zip
@@ -51,6 +51,7 @@ find $O/classes -name '*.class' -print0 | sort -z | xargs -0 java -cp "$BT/lib/d
 touch -t 202601010000 $O/classes.dex            # same source, same bytes
 (cd $O && zip -qX raw.apk classes.dex)
 "$BT/zipalign" -f 4 $O/raw.apk $O/unsigned.apk
+[ "$(unzip -l $O/unsigned.apk "assets/kotlin/*" | grep -c "\.txt$")" = 7 ]
 echo "unsigned (same for everyone with the same SDK): $(sha256sum < $O/unsigned.apk) $(wc -c < $O/classes.dex) bytes of code"
 if [ $WHO = play ]; then # what Google Play takes is a bundle: the same pieces, in other folders and with the resources in another format
     B=$O/bundle; mkdir -p $B/base/dex
@@ -60,6 +61,7 @@ if [ $WHO = play ]; then # what Google Play takes is a bundle: the same pieces, 
     printf '\n\010\022\0061.18.1' > $B/BundleConfig.pb # which bundletool this is meant for
     find $B -exec touch -t 202601010000 {} +
     rm -f Lumbre-play.aab; (cd $B && find . -type f | sed 's/^..//' | LC_ALL=C sort | zip -qX ../../Lumbre-play.aab -@)
+    [ "$(unzip -l Lumbre-play.aab "base/assets/kotlin/*" | grep -c "\.txt$")" = 7 ]
 fi
 [ -z "${UNSIGNED:-}" ] || exit 0
 sh sign.sh $WHO
