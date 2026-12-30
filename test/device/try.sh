@@ -9,7 +9,7 @@ once() {
     case $3 in
         scan) test/device/scan.sh;;
         upgrade) test/device/upgrade.sh;;
-        play) sh build.sh play; test/device/play.sh;;
+        play) sh build.sh play; test/sign.sh; test/device/play.sh;;
         *) test/device/run.sh $3;;
     esac
 }
