@@ -158,9 +158,9 @@ class OutingPages(a: MainActivity) : Pages(a) {
     private var strip: LinearLayout? = null // the mountain, while somebody is on it
     private var stripped = ""
 
-    fun drawStrip(h: Hearth) {
+    fun drawStrip(h: Hearth, circle: Long) {
         val strip = strip ?: return
-        val i = h.outings.climbing(a.circle)
+        val i = h.outings.climbing(circle)
         if (i == null || a.prefs.getLong("unstrip", 0) == i.id) {
             strip.visibility = View.GONE
             stripped = ""
@@ -190,7 +190,7 @@ class OutingPages(a: MainActivity) : Pages(a) {
         shut.contentDescription = a.getString(R.string.strip_off)
         shut.setOnClickListener {
             a.prefs.edit().putLong("unstrip", i.id).apply()
-            drawStrip(h)
+            drawStrip(h, circle)
         }
         line.addView(text, share(Screen.WRAP, 0))
         line.addView(shut, LinearLayout.LayoutParams(a.dp(44), a.dp(32)))
