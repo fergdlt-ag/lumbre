@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Do the tests notice when a protection is missing? Takes away one at a time, in a copy, and expects a test to fail.
 
-It only counts if the code still compiles and a test says so. A build error or a run that never ends proves nothing."""
+It only counts if the code still compiles and a test says so. A build error or a run that never ends proves nothing.
+"python3 test/mutants.py 2/3" takes the second, the fifth, the eighth and so on, so that three computers can share them."""
 import concurrent.futures, glob, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -117,6 +118,9 @@ def attempt(name, change=None):
         return ('noticed: ' + why[0].split(': ', 1)[-1] if why else 'BROKEN: failed without saying why'), run.stdout + run.stderr
 
 CORE = re.search(r'for f in (.*?); do', open(os.path.join(HERE, 'test.sh')).read())[1].split()
+PART, PARTS = map(int, sys.argv[1].split('/')) if len(sys.argv) > 1 else (1, 1)
+if not 1 <= PART <= PARTS: sys.exit('no such part')
+MINE = M[PART - 1::PARTS]
 print('SEED=' + SEED)
 TEMP = tempfile.TemporaryDirectory()
 KOTLIN = subprocess.run(['sh', os.path.join(HERE, 'kotlin.sh'), TEMP.name + '/compiler'], capture_output=True, text=True, check=True).stdout.strip()
@@ -126,9 +130,10 @@ print('nothing taken away:', result, flush=True)
 if result != 'passes': sys.exit(log or 1)
 bad = 0
 workers = concurrent.futures.ThreadPoolExecutor(os.cpu_count()) # each one has a copy of its own
-for (name, *_), (result, log) in zip(M, workers.map(lambda m: attempt(m[0], m[1:]), M)):
+for (name, *_), (result, log) in zip(MINE, workers.map(lambda m: attempt(m[0], m[1:]), MINE)):
     good = result.startswith('noticed')
     print('  ok ' if good else 'FAILED', name, '->', result, flush=True)
     if not good: print(log[-3000:])
     bad += not good
+print(len(MINE), 'of', len(M), 'taken away one at a time,', bad, 'not noticed')
 sys.exit(1 if bad else 0)
