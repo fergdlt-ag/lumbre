@@ -323,7 +323,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         if (Radio.screen && a.hasWindowFocus() && !a.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             h.read(circle)
             Radio.reading = Radio.place(r.here, circle)
-            a.getSystemService(NotificationManager::class.java).cancel(Radio.reading, 2)
+            a.getSystemService(NotificationManager::class.java).cancel(Radio.reading, Notices.UNREAD)
         }
         a.outings.drawStrip(h, circle)
         val all = h.circle(circle, search).filter { it.kind != Item.VOICE || it.length == 0 || it.length >= 5 } // without the button touched by mistake

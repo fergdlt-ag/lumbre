@@ -247,7 +247,7 @@ class Updates(private val a: MainActivity) {
             r.getSystemService(NotificationManager::class.java).notify(4, Notification.Builder(r, "guard").setSmallIcon(R.drawable.fire)
                 .setContentTitle(r.getString(if (strange) R.string.guard_strange else R.string.guard_change)).setContentText(r.getString(R.string.guard_ask))
                 .setStyle(Notification.BigTextStyle().bigText(r.getString(R.string.guard_ask) + "\n" + fresh.joinToString("") { line(it, "") })).setAutoCancel(true)
-                .setContentIntent(r.screen(7, "review")).build())
+                .setContentIntent(r.notices.screen(7, "review")).build())
         }
     }
 }

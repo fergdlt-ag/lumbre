@@ -85,13 +85,13 @@ class Camp(@JvmField val radio: Radio, @JvmField val id: Int, keys: Keys) : Hear
 
     override fun removed(i: Item) = radio.removed(this, i)
 
-    override fun canWarn() = radio.canWarn()
+    override fun canWarn() = radio.notices.canWarn()
 
-    override fun back(i: Item) = radio.back(this, i)
+    override fun back(i: Item) = radio.notices.back(this, i)
 
-    override fun asked(by: Tribe.Person, t: Task) = radio.asked(this, by, t)
+    override fun asked(by: Tribe.Person, t: Task) = radio.notices.asked(this, by, t)
 
-    override fun alarm(t: Thing) = radio.alarm(this, t)
+    override fun alarm(t: Thing) = radio.notices.alarm(this, t)
 
     override fun places() = radio.tune()
 

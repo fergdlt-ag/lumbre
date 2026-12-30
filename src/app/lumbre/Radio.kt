@@ -2,22 +2,14 @@ package app.lumbre
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
-import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.wifi.WifiManager
@@ -29,11 +21,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.Log
 import java.io.IOException
-import java.util.Date
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -45,11 +35,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 import kotlin.math.max
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 /**
- * The radio itself: networks, sound and notifications. What is said, and to whom, is decided in Hearth.
+ * The radio itself: networks and sound. What is said, and to whom, is decided in Hearth. What shows outside the screen is in Notices.
  * At rest it only waits: it tells you when somebody speaks or writes, and stays silent.
  * It plays voices once you choose to listen, and goes back to rest after ten quiet minutes.
  */
@@ -59,6 +47,7 @@ class Radio : Service() {
     private val speaker = worker()                  // one voice at a time
     private val ears = HashMap<Long, Ear>()         // what is being said, by message
     private val gate = Gate()
+    @JvmField val notices = Notices(this)
     private lateinit var work: Handler              // the memory of the tribe, away from the screen
     @Volatile private var lan: Lan? = null
     @Volatile private var blue: Blue? = null
@@ -93,8 +82,6 @@ class Radio : Service() {
 
     // ---------------------------------------------------------------- life
 
-    private fun notices() = getSystemService(NotificationManager::class.java)
-
     private fun lock(name: String): PowerManager.WakeLock {
         val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, name)
         lock.setReferenceCounted(false)
@@ -102,23 +89,8 @@ class Radio : Service() {
     }
 
     override fun onCreate() {
-        val nm = notices()
-        try {
-            nm.deleteNotificationChannel("on") // up to 1.39 the one that is always there was counted on the icon
-        } catch (e: SecurityException) {
-            Log.w("lumbre", "channel", e)
-        }
-        val still = NotificationChannel("still", getString(R.string.ch_on), NotificationManager.IMPORTANCE_LOW)
-        still.setShowBadge(false)
-        nm.createNotificationChannel(still)
-        nm.createNotificationChannel(NotificationChannel("quiet", getString(R.string.ch_quiet), NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel("air", getString(R.string.ch_air), NotificationManager.IMPORTANCE_HIGH))
-        Updates.channels(this, nm)
-        val near = NotificationChannel("near", getString(R.string.ch_near), NotificationManager.IMPORTANCE_DEFAULT)
-        near.setShowBadge(false)
-        nm.createNotificationChannel(near)
-        nm.createNotificationChannel(NotificationChannel("notes", getString(R.string.messages), NotificationManager.IMPORTANCE_HIGH))
-        if (!foreground() || !Vault.any(this)) { // Android would not let us start from the background, or there is no tribe
+        notices.channels()
+        if (!notices.stay() || !Vault.any(this)) { // Android would not let us start from the background, or there is no tribe
             stopSelf()
             return
         }
@@ -158,7 +130,7 @@ class Radio : Service() {
             }
         }
         connections.registerDefaultNetworkCallback(networks, main)
-        for (c in camps) for (circle in c.hearth.waiting()) notice(c, circle, false) // after a restart they would be gone
+        for (c in camps) for (circle in c.hearth.waiting()) notices.unread(c, circle, false) // after a restart they would be gone
         main.postDelayed({ look() }, Reach.CALM + 500)
         if (screen) visible(true)
         else beat()
@@ -260,8 +232,7 @@ class Radio : Service() {
         camps.remove(c)
         if (here === c) go(camps[0])
         Vault.forget(this, c.id)
-        val nm = notices()
-        for (n in nm.activeNotifications) if (n.tag?.startsWith("${c.id} ") == true) nm.cancel(n.tag, n.id)
+        notices.left(c)
         tune()
         keys()
         return true
@@ -272,7 +243,8 @@ class Radio : Service() {
 
     // ---------------------------------------------------------------- an outing
 
-    @Volatile private var walking = false // Android tells us where we are
+    @Volatile var walking = false // Android tells us where we are
+        private set
 
     private val steps = object : LocationListener {
         override fun onLocationChanged(l: Location) {
@@ -322,17 +294,8 @@ class Radio : Service() {
         val some = Spot.near(Spots.of(this).around(listOf(at), Spot.CLOSE, found), at, Spot.CLOSE)
         some.removeIf { !passed.add(it.id()) }
         if (some.isEmpty()) return
-        val said = some.take(4)
-        var all = said.joinToString("\n") { whereabouts(it, at) }
-        if (said.any { it.kind == Spot.WATER }) all += "\n" + getString(R.string.near_dry)
-        notices().notify(10, Notification.Builder(this, "near").setSmallIcon(R.drawable.fire)
-            .setContentTitle(getString(R.string.near_title, some[0].name)).setContentText(all).setStyle(Notification.BigTextStyle().bigText(all))
-            .setAutoCancel(true).setContentIntent(screen(20, "outing@${c.id}")).build())
+        notices.near(c, some, at)
     }
-
-    /** "Water: Fuente Fría, 350 m to the north". */
-    private fun whereabouts(s: Spot, at: IntArray) = getString(R.string.near_one, resources.getStringArray(R.array.spots)[s.kind], s.name,
-        max(10, (Spot.metres(at, s.at()) / 10).roundToLong() * 10), resources.getStringArray(R.array.winds)[(Spot.way(at, s.at()) / 45).roundToInt() % 8])
 
     /** Follows us only while we are on an outing, and only by satellite, which needs no coverage. "Seen": the person is looking, so Android lets us. */
     private fun walk(seen: Boolean) {
@@ -342,9 +305,9 @@ class Radio : Service() {
         walking = want
         val lm = getSystemService(LocationManager::class.java)
         lm.removeUpdates(steps)
-        if (!foreground() && want) { // after a restart Android waits until Lumbre is opened
+        if (!notices.stay() && want) { // after a restart Android waits until Lumbre is opened
             walking = false
-            foreground()
+            notices.stay()
         }
         if (walking) try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, PACE, 0f, steps, work.looper)
@@ -355,8 +318,7 @@ class Radio : Service() {
     }
 
     private fun quietOuting() {
-        notices().cancel(9)
-        notices().cancel(10)
+        notices.home()
         walk(false)
     }
 
@@ -372,7 +334,7 @@ class Radio : Service() {
     fun unshare() {
         out()?.hearth?.let { h -> h.outings.outing()?.let { h.delete(it) } }
         quietOuting()
-        foreground()
+        notices.stay()
         changed()
     }
 
@@ -385,74 +347,7 @@ class Radio : Service() {
 
     /** The one who is out may have no coverage, or no battery. So it is our phone that looks at the clock. */
     private fun worry() {
-        for (c in camps) worry(c)
-    }
-
-    private fun worry(c: Camp) {
-        for (i in c.hearth.outings.late(canWarn())) {
-            val r = c.hearth.outings.walk(i)
-            val mine = i.author == c.hearth.me
-            val text = if (mine) getString(R.string.back_ask) else getString(R.string.late_text, DateFormat.getTimeFormat(this).format(Date(r.due))) +
-                "\n" + (if (r.seen() == 0L) getString(R.string.not_seen) else getString(R.string.seen_at, moment(this, r.seen())))
-            val n = Notification.Builder(this, "air").setSmallIcon(R.drawable.fire)
-                .setContentTitle(if (mine) getString(R.string.back_title_ask) else getString(R.string.late, c.called(i.author)))
-                .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
-                .setContentIntent(screen(19, "notes ${i.circle()}@${c.id}"))
-            if (mine) n.addAction(action(getString(R.string.im_back), service(6, "back"))).addAction(action(getString(R.string.hour_more), service(7, "longer")))
-            notices().notify(if (mine) null else "${i.id}", 9, n.build())
-        }
-    }
-
-    fun canWarn(): Boolean {
-        val c = notices().getNotificationChannel("air")
-        return notices().areNotificationsEnabled() && c != null && c.importance != NotificationManager.IMPORTANCE_NONE
-    }
-
-    /** Too much radon, for example. Also with the screen on. */
-    fun alarm(c: Camp, t: Thing) = tell(7, "notes", c.title(t.name), getString(R.string.radon_high, (t.says.getValue(Thing.RADON) / 100.0).roundToLong()), "things@${c.id}")
-
-    /** Something to do, for us. As with messages, what is only for some never shows outside the app. */
-    fun asked(c: Camp, by: Tribe.Person, t: Task) {
-        if (!screen) tell(6, "notes", c.title(getString(R.string.for_us, by.name)), if (t.family) t.text() else getString(R.string.private_task), "plans ${t.circle()}@${c.id}")
-    }
-
-    fun back(c: Camp, i: Item) {
-        notices().cancel("${i.id}", 9)
-        if (!screen) tell(RETURNED, "notes", c.title(getString(R.string.app_name)), getString(R.string.is_back, c.called(i.author)), "notes ${i.circle()}@${c.id}")
-    }
-
-    private fun service(code: Int, action: String) = PendingIntent.getService(this, code, Intent(this, Radio::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
-
-    fun screen(code: Int, action: String): PendingIntent =
-        PendingIntent.getActivity(this, code, Intent(this, MainActivity::class.java).setAction(action).putExtra("pass", MainActivity.pass(this)), PendingIntent.FLAG_IMMUTABLE)
-
-    private fun action(text: String, does: PendingIntent) = Notification.Action.Builder(null as Icon?, text, does).build()
-
-    /** The small permanent notice that lets Android keep us alive. False if Android refuses. */
-    private fun foreground(): Boolean {
-        val seen = watchers()
-        val b = Notification.Builder(this, "still").setSmallIcon(R.drawable.fire).setOngoing(true)
-            .setContentTitle(if (seen == null) getString(if (listening) R.string.listening else R.string.resting) else getString(R.string.share_on, seen))
-            .setContentIntent(screen(0, "open"))
-        if (seen != null) b.addAction(action(getString(R.string.share_off), service(8, "unshare")))
-        val h = headset
-        if (h != null) {
-            b.setContentText(getString(if (h.live()) R.string.buds_live else R.string.buds_ready))
-            b.addAction(action(getString(R.string.buds_off), service(11, "headsetOff")))
-        } else b.addAction(if (listening) action(getString(R.string.rest), service(5, "rest")) else action(getString(R.string.listen), service(4, "listen")))
-        val n = b.addAction(action(getString(R.string.stop), service(1, "stop"))).build()
-        try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(1, n,
-                (if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
-                    or (if (listening) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
-                    or (if (walking) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
-                    or (if (h != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0))
-            else startForeground(1, n)
-            return true
-        } catch (e: RuntimeException) {
-            Log.w("lumbre", "foreground", e)
-            return false
-        }
+        for (c in camps) for (i in c.hearth.outings.late(notices.canWarn())) notices.late(c, i)
     }
 
     // ---------------------------------------------------------------- staying reachable
@@ -508,7 +403,7 @@ class Radio : Service() {
 
     private fun silent(c: Camp): Boolean = c.hearth.others().any { now() - it.heard > 17 * 60_000 && now() - it.heard < 12 * 3_600_000L }
 
-    private fun beatIntent() = service(2, "beat")
+    private fun beatIntent() = notices.service(2, "beat")
 
     /** Called when the screen shows or hides the app. */
     fun visible(yes: Boolean) {
@@ -671,7 +566,7 @@ class Radio : Service() {
         if (lost) multicast.acquire() // Wi-Fi without internet still joins those who are on it
         else {
             if (!screen) multicast.release()
-            notices().cancel(COVERAGE)
+            notices.covered()
         }
         changed()
         if (!lost || screen || Build.VERSION.SDK_INT < 29 || !apart()) return
@@ -687,7 +582,7 @@ class Radio : Service() {
         if (!ask && !blocked || blueCount() > 0 || told) return
         told = true
         if (ask) p.edit().putLong("reach.asked", now()).apply()
-        tell(COVERAGE, "notes", getString(R.string.no_cover), getString(if (blocked) R.string.blue_enable else R.string.reach_tap), "reach")
+        notices.noCoverage(blocked)
     }
 
     /** Should the screen ask now? */
@@ -786,7 +681,7 @@ class Radio : Service() {
         val h = Headset(this, trip, device)
         headset = h
         try {
-            if (!foreground()) h.close()
+            if (!notices.stay()) h.close()
             else h.start()
         } catch (e: RuntimeException) {
             h.close()
@@ -801,7 +696,7 @@ class Radio : Service() {
 
     fun headsetChanged() {
         if (on !== this) return
-        if (!foreground()) disarm()
+        if (!notices.stay()) disarm()
         changed()
     }
 
@@ -955,7 +850,7 @@ class Radio : Service() {
     fun arrived(c: Camp, i: Item) {
         if (!i.fresh) return
         if (i.kind == Item.VOICE && now() - i.time < FRESH) ear(c, i)
-        else announce(c, i, true) // also a voice that comes late
+        else notices.announce(c, i, true) // also a voice that comes late
     }
 
     private fun earOf(i: Item) = synchronized(ears) { ears[i.id] }
@@ -970,7 +865,7 @@ class Radio : Service() {
     fun over(c: Camp, i: Item) {
         val e = earOf(i) ?: return
         e.over(i.length)
-        if (!e.queued) announce(c, i, false) // it rang when it began. Now it waits like any other message
+        if (!e.queued) notices.announce(c, i, false) // it rang when it began. Now it waits like any other message
     }
 
     /** Somebody opens the channel to us. */
@@ -989,8 +884,8 @@ class Radio : Service() {
         active = SystemClock.elapsedRealtime()
         if (listening && c.audible()) play(e, true)
         else {
-            if (!screen) ring(c, i)
-            main.postDelayed({ if (!e.queued) notice(c, i.circle(), false) }, FRESH) // if the end of it never comes
+            if (!screen) notices.ring(c, i, FRESH)
+            main.postDelayed({ if (!e.queued) notices.unread(c, i.circle(), false) }, FRESH) // if the end of it never comes
         }
         changed()
     }
@@ -1001,17 +896,7 @@ class Radio : Service() {
             entries++
         }
         if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply()
-        val text = when (what) {
-            Hearth.JOINED -> R.string.joined
-            Hearth.MOVED -> R.string.moved
-            Hearth.KNOCK -> R.string.knock
-            Hearth.APPROVED -> Updates.NEWS
-            Hearth.REPLACED -> R.string.replaced
-            Hearth.EXPELLED -> R.string.expelled
-            else -> 0
-        }
-        val update = what == Hearth.APPROVED
-        if (text != 0 && !screen) tell(if (update) 5 else 8, "notes", c.title(getString(R.string.app_name)), getString(text, p.name), if (update) "update" else "open@${c.id}")
+        notices.news(c, what, p)
         changed()
     }
 
@@ -1027,73 +912,12 @@ class Radio : Service() {
     /** Is it our own voice? */
     fun ours(e: Ear) = e.item!!.author == (e.camp as Camp? ?: here).hearth.me
 
-    private var ringing = 0L // what the notifications on the screen are about
-
     fun removed(c: Camp, i: Item) {
         synchronized(ears) { ears.remove(i.id) }
         if (last === i) last = null
         if (air?.item === i) air = null
         Pictures.SMALL.remove(i.id)
-        if (i.kind == Item.OUTING) notices().cancel("${i.id}", 9)
-        announce(c, i, false) // what is left
-        if (ringing == i.id) notices().cancel(3)
-    }
-
-    /** Each conversation has one notification, with all that waits in it. It goes when it has been read, wherever that was. */
-    private fun announce(c: Camp, i: Item, aloud: Boolean) {
-        main.post { notice(c, i.circle(), aloud) }
-    }
-
-    fun notice(c: Camp, circle: Long, aloud: Boolean) {
-        val nm = notices()
-        val place = place(c, circle)
-        val all = c.hearth.unread(circle)
-        if (all.isEmpty() || !camps.contains(c) || screen && reading == place) {
-            nm.cancel(place, 2)
-            return
-        }
-        if (!aloud && screen) return // it is already seen inside
-        val lines = Notification.InboxStyle()
-        for (i in all.takeLast(6)) lines.addLine(if (i.family) c.called(i.author) + ": " + words(i) else words(i))
-        val last = all[all.size - 1]
-        nm.notify(place, 2, Notification.Builder(this, if (screen) "quiet" else "notes").setSmallIcon(R.drawable.fire).setContentTitle(c.title(c.called(last.author)))
-            .setContentText(words(last)).setStyle(lines).setNumber(all.size).setWhen(last.time).setShowWhen(true).setCategory(Notification.CATEGORY_MESSAGE)
-            .setAutoCancel(true).setOnlyAlertOnce(!aloud).setContentIntent(screen(1000 + (place.hashCode() and 0xFFFF), "notes $circle@${c.id}")).build())
-        if (screen && aloud && !recording && speaking == null) chime()
-    }
-
-    /** With Lumbre open nothing should jump over what one is doing. A short sound is enough. */
-    private fun chime() {
-        val r = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)) ?: return
-        r.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
-        r.play()
-    }
-
-    /** What may be said on a locked screen. Words meant only for some never show outside the app. */
-    private fun words(i: Item): String {
-        if (!i.family) return getString(if (i.kind == Item.VOICE) R.string.private_voice else R.string.private_note)
-        return when (i.kind) {
-            Item.VOICE -> getString(R.string.voice_note)
-            Item.PHOTO -> getString(R.string.photo)
-            Item.VIDEO -> getString(R.string.video)
-            Item.OUTING -> getString(R.string.outing_to, i.text)
-            else -> i.text
-        }
-    }
-
-    private fun tell(id: Int, channel: String, title: String, text: String, action: String) {
-        notices().notify(id, Notification.Builder(this, channel).setSmallIcon(R.drawable.fire)
-            .setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
-            .setContentIntent(screen(10 + id, action)).build())
-    }
-
-    /** Somebody speaks while we rest. */
-    private fun ring(c: Camp, i: Item) {
-        ringing = i.id
-        notices().notify(3, Notification.Builder(this, "air")
-            .setSmallIcon(R.drawable.fire).setContentTitle(c.title(getString(if (i.family) R.string.speaks else R.string.speaks_private, c.called(i.author))))
-            .setContentText(getString(R.string.tap_listen)).setAutoCancel(true).setTimeoutAfter(FRESH)
-            .setContentIntent(screen(6, "listen@${c.id}")).addAction(action(getString(R.string.listen), service(4, "listen@${c.id}"))).build())
+        notices.removed(c, i)
     }
 
     // ---------------------------------------------------------------- listening
@@ -1111,13 +935,13 @@ class Radio : Service() {
         active = SystemClock.elapsedRealtime()
         hush = !yes
         if (yes) {
-            notices().cancel(3)
+            notices.answered()
             val waiting = synchronized(ears) { ArrayList(ears.values) }
             for (e in waiting) if (!e.queued && e.age() < FRESH && (e.camp as Camp).audible()) play(e, true)
         }
         if (listening != yes) {
             listening = yes
-            foreground()
+            notices.stay()
             for (c in camps) c.hearth.ears = yes && c.audible()
             hello() // the others see an ear above us
         }
@@ -1150,7 +974,7 @@ class Radio : Service() {
                 val c = ear.camp as Camp?
                 if (!hush && c != null) {
                     c.hearth.listened(i)
-                    announce(c, i, false)
+                    notices.announce(c, i, false)
                 }
             } finally {
                 Loud.end(this)
@@ -1222,8 +1046,6 @@ class Radio : Service() {
         private const val QUIET = 10 * 60_000L
         private const val FRESH = 2 * 60_000L
         private const val PACE = 5 * 60_000L
-        private const val COVERAGE = 11 // notifications, independent of update approvals (5)
-        private const val RETURNED = 12
 
         @Volatile @JvmField var on: Radio? = null         // the running radio, or null
         @Volatile @JvmField var watcher: Runnable? = null // the screen, told on the main thread when something changes

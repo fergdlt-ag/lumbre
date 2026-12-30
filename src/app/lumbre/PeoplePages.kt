@@ -258,7 +258,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
 
     /** Notifications are off, and somebody is out there. True if this has the screen now. */
     private fun guards(r: Radio, h: Hearth): Boolean {
-        if (r.canWarn()) return false
+        if (r.notices.canWarn()) return false
         val late = h.outings.late(true).firstOrNull { it.author != h.me }
         if (late != null) { // the warning itself: here is the only place left to say it
             AlertDialog.Builder(a).setTitle(a.getString(R.string.late, r.called(late.author))).setMessage(a.outings.standing(h.outings.walk(late)))
