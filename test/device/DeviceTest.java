@@ -891,6 +891,26 @@ public final class DeviceTest extends Instrumentation {
             back();
             until("and at the fire, the conversation", () -> gone(chat));
         });
+        test("late-route", () -> {
+            chat();
+            click(R.string.plus);
+            click(R.string.personal_map);
+            sees(R.string.personal_hint);
+            File slow = slowRoute();
+            click(R.string.navigate_back);
+            sees(R.string.write);
+            arrives(slow, "nothing that one can read");
+            check(find(app.getString(R.string.gpx_bad)) == null, "whoever has gone elsewhere is not told about it");
+            click(R.string.plus);
+            click(R.string.personal_map);
+            sees(R.string.personal_hint);
+            File last = slowRoute();
+            Activity gone = screen;
+            runOnMainSync(gone::finish);
+            until("Lumbre is closed", () -> gone.isDestroyed() && !Radio.screen);
+            arrives(last, "nothing that one can read");
+            check(radio() != null, "and it bothers nobody");
+        });
         test("outing", () -> {
             android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
             shell("appops set app.lumbre android:mock_location allow");
@@ -997,9 +1017,11 @@ public final class DeviceTest extends Instrumentation {
             for (int n = 0; n <= 80; n++) gpx.append("<trkpt lat='").append(40.85 + n / 2000.).append("' lon='").append(-3.95 + n / 3000.).append("'><ele>").append(1800 + Math.round(600 * Math.sin(n / 80. * Math.PI) + 40 * Math.sin(n / 4.))).append("</ele></trkpt>");
             File file = new File(app.getCacheDir(), "way.gpx");
             Files.write(file.toPath(), gpx.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8"));
+            File slow = slowRoute(); // chosen first, and read last
             runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
             until("the route is on the map", () -> find(root(), "5.0 km", 1) != null);
             file.delete();
+            arrives(slow, "<gpx><trk><name>Lejos</name><trkseg><trkpt lat='41.85' lon='-3.95'/><trkpt lat='41.95' lon='-3.85'/></trkseg></trk></gpx>");
             click(R.string.garmin);
             clickStart(app.getString(R.string.pin_end));
             sees("40.890000, -3.923333");
@@ -2087,6 +2109,24 @@ public final class DeviceTest extends Instrumentation {
     private static boolean gone(java.lang.ref.WeakReference<View> v) {
         Runtime.getRuntime().gc();
         return v.get() == null;
+    }
+
+    /** A GPX file that somebody has chosen, and that takes its time to come. */
+    private File slowRoute() throws Exception {
+        File f = new File(dir("slow"), "slow.gpx");
+        android.system.Os.mkfifo(f.getPath(), 0600);
+        runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(f))));
+        return f;
+    }
+
+    /** Now it is here, and has been read. */
+    private void arrives(File slow, String all) throws Exception {
+        try (FileOutputStream out = new FileOutputStream(slow)) {
+            out.write(all.getBytes("UTF-8"));
+        }
+        until("it has been read", () -> Thread.getAllStackTraces().keySet().stream().noneMatch(t -> t.getName().equals("gpx")));
+        runOnMainSync(() -> { }); // and what came of it is on the screen
+        Thread.sleep(500);
     }
 
     /** All that is drawn now, without holding it. */
