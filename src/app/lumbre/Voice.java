@@ -168,10 +168,27 @@ final class Voice {
         return (head & 0x83) == 0 && kind < SIZES.length ? SIZES[kind] : Integer.MAX_VALUE;
     }
 
+    /** Add the hiss once, at the first decoded sound. Empty turns stay silent. */
+    static Pcm withOpening(Pcm speaker) {
+        return new Pcm() {
+            boolean first = true;
+
+            @Override
+            public int move(byte[] raw, int n) throws IOException {
+                if (first && n > 0) {
+                    first = false;
+                    speaker.move(Squelch.HEAR, Squelch.HEAR.length);
+                }
+                return speaker.move(raw, n);
+            }
+        };
+    }
+
     /** Plays one message, then a soft two-note "over". Waits whenever pause says so. */
-    static void play(Ear ear, BooleanSupplier pause, BooleanSupplier stop) throws IOException, InterruptedException {
+    static void play(Ear ear, boolean incoming, BooleanSupplier pause, BooleanSupplier stop) throws IOException, InterruptedException {
         try (Speaker speaker = new Speaker()) {
-            decode(ear, pause, stop, speaker);
+            decode(ear, pause, stop, incoming ? withOpening(speaker) : speaker);
+            if (speaker.written == 0 || stop.getAsBoolean() || pause.getAsBoolean()) return;
             level = 0;
             byte[] over = over();
             speaker.move(over, over.length);

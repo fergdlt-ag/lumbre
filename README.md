@@ -12,6 +12,8 @@ No accounts, no phone numbers, no ads, no libraries, no cloud. About 10,000 line
 4. Hold the red button to talk. Let go when you finish. While you are listening, with Lumbre open, both volume keys held together do the same.
    If your phone uses those two keys for an accessibility shortcut (TalkBack, for example), that one comes first: it can be changed in Android's settings, under Accessibility.
 
+**Walkie sounds.** Wait for the short burst of radio static before speaking. A slightly longer burst introduces an incoming voice while listening. The two soft notes still mark the end. The opening sounds are made on the phone and stay out of recordings, exports and manual replay.
+
 **Bluetooth headset walkie (Android 12+).** Open your own active outing, then **Details > Headset walkie**. Check the names and enable it for this outing. Allow the microphone and the ongoing notification. A foreground microphone service lets the gesture work with the screen locked. Audio settings select the Bluetooth call device while talking. Enabling alone sends nothing.
 
 First use **Test button** to check for automatic playback without opening the microphone. Disable autoplay on the headset. With a single Bluetooth call headset connected, wait five seconds after enabling, then use its play/pause gesture twice, one to three seconds apart. The first beep asks for confirmation. Wait for the ready tone, speak, then repeat the gesture to stop. Each turn lasts at most 15 seconds including connection time. The recipients are those of the outing, even if another chat is open. As with the red button, talking enables listening for replies.
