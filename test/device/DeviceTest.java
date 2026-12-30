@@ -99,8 +99,7 @@ public final class DeviceTest extends Instrumentation {
                 sees(R.string.personal_hint);
                 check(find(app.getString(R.string.set_off)) == null, "no sharing before joining");
                 View map = viewOf(R.string.pick_place);
-                touch(map, MotionEvent.ACTION_DOWN);
-                touch(map, MotionEvent.ACTION_UP);
+                tapOn(map);
                 click(R.string.garmin);
                 sees(R.string.point_maps_help);
                 click(app.getString(android.R.string.cancel));
@@ -2488,6 +2487,18 @@ public final class DeviceTest extends Instrumentation {
         MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at[0] + v.getWidth() / 2f, at[1] + v.getHeight() / 2f, 0);
         e.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
         sendPointerSync(e);
+    }
+
+    /** Down and up at once. In two steps a slow phone takes it for a long press, and nothing is marked. */
+    private void tapOn(View v) {
+        runOnMainSync(() -> {
+            long now = SystemClock.uptimeMillis();
+            for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+                MotionEvent e = MotionEvent.obtain(now, now, action, v.getWidth() / 2f, v.getHeight() / 2f, 0);
+                v.dispatchTouchEvent(e);
+                e.recycle();
+            }
+        });
     }
 
     private String notified(int id) {
