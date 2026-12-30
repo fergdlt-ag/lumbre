@@ -3,6 +3,7 @@ package app.lumbre
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.util.BitSet
 
@@ -109,6 +110,8 @@ class Voices(private val disk: Disk, private val prefix: String, piece: Int, pri
             }
         } catch (e: IOException) {
             null
+        } catch (e: GeneralSecurityException) {
+            null // without a fingerprint there is no seal, but the recording is as good as before
         }
     }
 

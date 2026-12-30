@@ -120,19 +120,38 @@ public final class CoreTest {
         without("SunJCE", () -> k.seal(packet(1, now), s, 1));
         without("SUN", () -> disk.hide("x"));
         check(friend.open(sealed, now) != null && dir.delete(), "and with everything in its place it works again");
+        print();
     }
 
-    private static void without(String provider, Runnable what) {
+    /** A recording that has nobody to take its fingerprint is not sealed. That is no reason to stop. */
+    private static void print() throws Exception {
+        java.io.File dir = java.nio.file.Files.createTempDirectory("lumbre").toFile();
+        Voices v = new Voices(new Disk(dir, Keys.random(32)), "voice-", Packet.CHUNK, Ear.MAX);
+        byte[] voice = Keys.random(16);
+        for (int n = 0; n < 3; n++) check(v.put(voice, n, Keys.random(Packet.CHUNK + Packet.TAG), 0), "piece " + n + " of a recording");
+        byte[][] print = {{}, {}};
+        lacking("SUN", () -> print[0] = v.print(voice, 3));
+        print[1] = v.print(voice, 3);
+        check(print[0] == null && print[1] != null && print[1].length == Voices.SEAL, "without SHA-256 it has no fingerprint, and later it does");
+    }
+
+    private static void lacking(String provider, Runnable what) {
         java.security.Provider[] all = java.security.Security.getProviders();
         java.security.Provider p = java.security.Security.getProvider(provider);
         java.security.Security.removeProvider(provider);
-        Throwable said = null;
         try {
             what.run();
-        } catch (Throwable e) {
-            said = e;
         } finally {
             java.security.Security.insertProviderAt(p, Arrays.asList(all).indexOf(p) + 1);
+        }
+    }
+
+    static void without(String provider, Runnable what) {
+        Throwable said = null;
+        try {
+            lacking(provider, what);
+        } catch (Throwable e) {
+            said = e;
         }
         check(said instanceof IllegalStateException && said.getCause() instanceof java.security.GeneralSecurityException, "without " + provider + " it says that it cannot: " + said);
     }
