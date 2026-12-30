@@ -99,9 +99,9 @@ class Radio : Service() {
         multicast.setReferenceCounted(false)
         on = this
         Loud.restore(this)
-        adopt()
         val connections = getSystemService(ConnectivityManager::class.java)
-        if (connections.activeNetwork == null) relays.network(false)
+        if (connections.activeNetwork == null) relays.network(false) // before the tribes ask for their places
+        adopt()
         relays.tune()
         networks = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) {
