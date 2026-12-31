@@ -51,6 +51,7 @@ A new feature starts with a new line here.
 | `wifi-only` | Without the relay, over the same Wi-Fi |
 | `no-coverage` | Without a network it does not try, and goes on by itself afterwards; and Lumbre asks once whether to look over Bluetooth, and again when something is sent |
 | `bluetooth-choice` | What to do without coverage: ask, Bluetooth by itself, always, never (see below) |
+| `direct-wifi` | Chosen like any other way to reach each other, it opens or looks for the network by itself, and choosing another closes it. A phone that cannot says so. That two phones find each other needs two real ones: see below |
 | `orders-from-other-apps` | Other apps cannot make it listen |
 | `rubbish` | Thousands of broken packets do not stop it |
 | `not-confirmed` | Words handed back by somebody else say so until their author confirms them |
@@ -71,6 +72,7 @@ A new feature starts with a new line here.
 | `plugins` | Off until somebody turns one on; what a thing at home says is seen by all, too much radon gives a notice, and it goes when its phone takes it away. Reading a real sensor is tried by hand |
 | `shared-costs` | A cost is shared, each phone shows the same few payments, a payment is noted down, and some pay together |
 | `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was. A photo goes to the tribe where it was shown for, also if we go to another one while it is being sent. The map shows them all; counting where we talk more is off until we ask for it, and leaves nothing behind |
+| `direct-expelled` | Whoever is no longer in a tribe leaves its direct Wi-Fi at once, also in a pocket, and does not open it again on a pulse or after a restart. In the other tribe it goes on |
 | `trip` | A tribe for a trip: somebody far away comes in with a photo of the QR and a yes; the family stays closed |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |

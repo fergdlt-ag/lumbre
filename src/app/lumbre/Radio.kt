@@ -148,6 +148,7 @@ class Radio : Service() {
         sender.shutdown()
         speaker.shutdownNow()
         getSystemService(LocationManager::class.java).removeUpdates(steps)
+        nearby.closeDirect()
         nearby.end()
         changed()
     }
@@ -187,6 +188,7 @@ class Radio : Service() {
         hearth = c.hearth
         Vault.prefs(this).edit().putInt("here", c.id).apply()
         ears()
+        nearby.openDirect(screen)
         changed()
     }
 
@@ -482,6 +484,7 @@ class Radio : Service() {
     fun keys() {
         relays.reconnect() // to listen at the new meeting points
         nearby.openBlue()
+        nearby.openDirect(false)
     }
 
     fun send(c: Camp, p: Packet, stream: ByteArray, seq: Int, k: Keys) {
@@ -618,6 +621,7 @@ class Radio : Service() {
         }
         if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply()
         notices.news(c, what, p)
+        if (what == Hearth.EXPELLED || what == Hearth.REPLACED) nearby.openDirect(false) // we no longer belong on their Wi-Fi
         changed()
     }
 

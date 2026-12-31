@@ -1,5 +1,7 @@
 package app.lumbre
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -13,7 +15,7 @@ import java.util.concurrent.Executor
 import kotlin.math.max
 
 /**
- * The others who are close by: on the same Wi-Fi, or within reach of Bluetooth. When it is worth looking for them is decided
+ * The others who are close by: on the same Wi-Fi, on one that a phone opens for the others, or within reach of Bluetooth. When it is worth looking for them is decided
  * in Reach. The doors open and close on "sender", the thread that writes to the network.
  */
 class Nearby(private val radio: Radio, private val sender: Executor, private val heard: (ByteArray, Any?) -> Unit) {
@@ -21,6 +23,8 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
     private val reach = Reach(SystemClock.elapsedRealtime())
     @Volatile private var lan: Lan? = null
     @Volatile private var blue: Blue? = null
+    private var direct: Direct? = null       // only from the main thread
+    private var directKey: Keys? = null      // whose it is
     @Volatile private var blocked = false    // Bluetooth is off, or not allowed
     private lateinit var glancing: PowerManager.WakeLock
     private lateinit var multicast: WifiManager.MulticastLock
@@ -49,6 +53,9 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         lookIn(if (yes) Reach.STAY else Reach.CALM)
     }
 
+    /** Without listening to everybody on the Wi-Fi, which costs battery, nobody finds us there. */
+    private fun ears(yes: Boolean) = if (yes || lost() || direct != null) multicast.acquire() else multicast.release()
+
     /** A pulse, every few minutes. "Missing": we are connected, and somebody who was here today says nothing. */
     fun beat(missing: Boolean) {
         refresh()
@@ -58,6 +65,7 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
             lookIn(Reach.PEEK)
         }
         openBlue()
+        openDirect(false)
         pulses++
     }
 
@@ -68,14 +76,12 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
             val b = blue
             if (b != null && b.open()) b.search(!yes)
         }
-        if (!yes) {
-            if (!lost()) multicast.release() // listening for Wi-Fi multicast costs battery
-            return
-        }
-        multicast.acquire()
+        ears(yes)
+        if (!yes) return
         openLan()
         main.postDelayed(lookout, 5000)
         pulses = 0
+        openDirect(true)
     }
 
     /** Android says nothing when this phone becomes a hotspot: its own network stays as it was. So we look, while somebody is looking at us. */
@@ -99,11 +105,8 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         if (Radio.on !== radio) return
         openBlue()
         val lost = lost()
-        if (lost) multicast.acquire() // Wi-Fi without internet still joins those who are on it
-        else {
-            if (!Radio.screen) multicast.release()
-            radio.notices.covered()
-        }
+        ears(Radio.screen) // Wi-Fi without internet still joins those who are on it
+        if (!lost) radio.notices.covered()
         radio.changed()
         if (!lost || Radio.screen || Build.VERSION.SDK_INT < 29 || !apart()) return
         main.postDelayed({ offerBlue() }, 40_000) // a longer wait before disturbing somebody who is not looking
@@ -133,6 +136,16 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
     /** Bluetooth is wanted, and Android does not let us. */
     fun blocked() = blocked && blue == null && (mode() == Reach.ALWAYS || lost())
 
+    /** The person has chosen something else. */
+    fun chosen() {
+        openBlue()
+        openDirect(true)
+        radio.notices.stay() // see "placed"
+    }
+
+    /** Before Android 13, direct Wi-Fi counts as knowing where we are. In a pocket Android only allows that if the permanent notice says so. */
+    fun placed() = Build.VERSION.SDK_INT in 29..32 && mode() == Reach.DIRECT && Screen.may(radio, Manifest.permission.ACCESS_FINE_LOCATION)
+
     /** Only until there is coverage again. */
     fun only() {
         reach.once()
@@ -148,6 +161,7 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
 
     /** Something of ours went out. If somebody does not get it, they may be near and without coverage. */
     fun wrote() {
+        main.post { direct?.let { if (it.count == 0) it.hurry() } }
         main.postDelayed({
             if (Radio.on === radio && radio.linked && radio.hearth.unanswered(radio.now() - 60_000)) {
                 reach.look(SystemClock.elapsedRealtime(), Reach.TRY)
@@ -166,8 +180,19 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
 
     fun blueCount() = blue?.count() ?: 0
 
+    /** How the direct Wi-Fi is doing, or null if nobody has chosen it. Only from the main thread. */
+    fun direct(): String? {
+        if (mode() != Reach.DIRECT || radio.hearth.closed) return null
+        val d = direct ?: return radio.getString(R.string.direct_denied)
+        return if (d.count > 0) radio.getString(R.string.direct_only, d.count)
+            else radio.getString(if (!d.on()) R.string.direct_off else if (d.failing) R.string.direct_bad else R.string.direct_looking)
+    }
+
+    /** The name of the direct Wi-Fi that we open or look for, or null. Only from the main thread. */
+    fun network() = direct?.name
+
     /** Could somebody reach us now without the internet? Then it is worth waking up. */
-    fun reachable() = blue != null || lost() && wifi()
+    fun reachable() = blue != null || mode() == Reach.DIRECT || lost() && wifi()
 
     fun near(device: Long): Boolean = near(radio.here, device)
 
@@ -268,9 +293,72 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         radio.changed()
     }
 
+    /**
+     * Opens or closes the direct Wi-Fi: that of the tribe on the screen, with the key that it has now. Whoever goes to another tribe, or
+     * is no longer in this one, does not stay on it. "Hurry": somebody is looking, so without waiting for an appointment.
+     */
+    fun openDirect(hurry: Boolean) {
+        main.post {
+            val h = radio.hearth
+            val old = direct
+            val key = if (Radio.on === radio && mode() == Reach.DIRECT && h.me != 0 && !h.closed && may()) h.ring()[0] else null
+            val both = key?.direct(max((radio.now() / Keys.DAY).toInt(), key.day))
+            // a new day does not cut anybody off
+            if (key != null && old != null && directKey?.same(key) == true && (old.count > 0 || old.name == both!![0])) {
+                turns(old, h)
+                if (old.count == 0) if (hurry) old.hurry() else old.next()
+                return@post
+            }
+            direct = null
+            directKey = key
+            old?.close()
+            if (key != null) {
+                val d = Direct(radio, both!![0], both[1], { radio.now() }) { linked() }
+                direct = d
+                turns(d, h)
+                d.hurry()
+            }
+            ears(Radio.screen)
+            if (old != null || key != null) radio.changed()
+        }
+    }
+
+    /** The same order in every phone. */
+    private fun turns(d: Direct, h: Hearth) {
+        val all = (h.others().map { it.device } + h.peers.me).sorted()
+        d.among(all.indexOf(h.peers.me), all.size)
+    }
+
+    private fun may() = Build.VERSION.SDK_INT >= 29 && radio.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT) &&
+        needs(Build.VERSION.SDK_INT).all { Screen.may(radio, it) }
+
+    /** Somebody came or went. The new network needs a moment until it has an address. */
+    private fun linked() {
+        radio.changed()
+        for (wait in longArrayOf(0, 2000, 6000)) main.postDelayed({
+            if (Radio.on === radio && lan?.stale() != false) {
+                openLan()
+                main.postDelayed({ radio.hello() }, 500)
+            }
+        }, wait)
+    }
+
+    fun closeDirect() {
+        main.post {
+            direct?.close()
+            direct = null
+        }
+    }
+
     /** Only from "sender". */
     fun close() {
         lan?.close()
         blue?.close()
+    }
+
+    companion object {
+        /** What Android wants us to ask for, for Wi-Fi from phone to phone. */
+        fun needs(android: Int): Array<String> = if (android >= 33) arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+            else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 }

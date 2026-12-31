@@ -2,6 +2,7 @@ package app.lumbre
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -120,11 +121,11 @@ abstract class Screen : Activity() {
         return v
     }
 
-    fun allowed(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    fun allowed(permission: String) = may(this, permission)
 
     /** Ask only when the person wants the feature. Android calls Bluetooth scans location on older phones. */
     fun ask(code: Int, why: Int, vararg needs: String) {
-        val old = (code == Allow.BLUE || code == Allow.SENSOR) && Build.VERSION.SDK_INT < 31
+        val old = (code == Allow.BLUE || code == Allow.SENSOR) && Build.VERSION.SDK_INT < 31 || code == Allow.DIRECT && Build.VERSION.SDK_INT < 33
         AlertDialog.Builder(this).setMessage(getString(why) + (if (old) "\n\n" + getString(R.string.why_old_location) else "")).setNegativeButton(R.string.later, null)
             .setPositiveButton(R.string.next_permission) { _, _ -> requestPermissions(needs, code) }.show()
     }
@@ -133,6 +134,7 @@ abstract class Screen : Activity() {
         val why = when (code) {
             Allow.SCAN -> R.string.why_scan
             Allow.BLUE -> R.string.blue_denied
+            Allow.DIRECT -> R.string.direct_denied
             Allow.CAMERA -> R.string.why_camera
             Allow.PLACE -> R.string.need_place
             else -> R.string.need_mic
@@ -180,6 +182,8 @@ abstract class Screen : Activity() {
         const val DEEP = 0xFF17405A.toInt()
         const val INK = 0xFF2B2230.toInt()
         const val FLAME = 0xFFF99A2E.toInt()
+
+        fun may(c: Context, permission: String) = c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
         fun see(v: View, yes: Boolean) {
             v.visibility = if (yes) View.VISIBLE else View.GONE

@@ -195,7 +195,7 @@
     <string name="plus">Photo, video and quick answers</string>
     <string name="tap_face">Tap a face, or hold it to choose several</string>
     <string name="today">Today</string>
-    <string name="reach">When there is no coverage</string>
+    <string name="reach">How we reach each other</string>
     <string name="no_cover">There is no coverage</string>
     <string name="reach_ask">Look for your family over Bluetooth? It reaches 10 to 30 metres, and they have to say yes on their phones too.\n\nOver Wi-Fi, Lumbre already tries by itself. Whatever does not get through will go out when it can.</string>
     <string name="reach_always">Yes, whenever needed</string>
@@ -204,11 +204,19 @@
     <string name="reach_tap">Tap to look for your family over Bluetooth</string>
     <string name="blue_enable">No coverage, and Bluetooth is off. Tap to turn it on</string>
     <string-array name="reach">
-        <item>Ask me</item>
-        <item>Use Bluetooth by itself</item>
-        <item>Bluetooth always on (more battery)</item>
-        <item>Never use Bluetooth</item>
+        <item>Ask me when there is no internet\nBattery: low</item>
+        <item>Automatic: internet, and Bluetooth when it is missing\nBattery: low</item>
+        <item>Bluetooth always on. 10 to 30 metres\nBattery: medium</item>
+        <item>Only the internet and the Wi-Fi we are on\nBattery: the lowest</item>
+        <item>Direct Wi-Fi always on. Farther than Bluetooth, with no router\nBattery: high</item>
     </string-array>
+    <string name="direct_only">Linked by direct Wi-Fi: %1$d</string>
+    <string name="direct_looking">Looking for phones by direct Wi-Fi</string>
+    <string name="direct_off">Direct Wi-Fi needs the Wi-Fi switched on</string>
+    <string name="direct_bad">Direct Wi-Fi does not start. Lumbre keeps trying</string>
+    <string name="direct_none">This phone cannot make a direct Wi-Fi</string>
+    <string name="direct_denied">Without that permission Lumbre cannot make a direct Wi-Fi with your family</string>
+    <string name="why_direct">With direct Wi-Fi your phones talk to each other without a router and without internet. Everybody has to choose it on their own phone. It spends more battery than Bluetooth, so go back to Automatic when you do not need it.</string>
     <string name="move">Move to another server</string>
     <string name="move_help">The family will meet there from now on. Nobody else has to do anything: every phone listens in both places until all have moved.</string>
     <string name="moving">The last move is not over: some phones still have to come from %1$s.</string>
@@ -496,7 +504,7 @@
     <string name="why_camera">The camera takes photos and videos. The microphone records sound for videos. You can review what you took before sending it.</string>
     <string name="why_blue">Bluetooth finds nearby family phones and lets them exchange messages and voice without internet.</string>
     <string name="why_sensor">Bluetooth finds nearby air sensors and reads their measurements.</string>
-    <string name="why_old_location">This version of Android requires location permission to search for Bluetooth devices. This search does not share your GPS position.</string>
+    <string name="why_old_location">This version of Android requires location permission to find nearby devices. This search does not share your GPS position.</string>
     <string name="why_outing">Precise location lets Lumbre share your route with this conversation during an outing, even with the screen off. Sharing begins when you start the outing. You can stop it at any time.</string>
     <string name="buds">Headset walkie</string>
     <string name="buds_arm">Enable</string>

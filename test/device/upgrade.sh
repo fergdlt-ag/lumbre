@@ -18,7 +18,7 @@ before() {
   adb uninstall app.lumbre > /dev/null 2>&1 || true
   adb uninstall app.lumbre.test > /dev/null 2>&1 || true
   adb install -r $D/Lumbre.apk; adb install -r $D/build/device/LumbreTests.apk
-  for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
+  for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true; done
   adb logcat -c || true
   echo "== a family with $LAST"; run seed | tee build/before.txt
   grep -q '^ok invite-qr' build/before.txt && ! grep -q '^FAILED' build/before.txt

@@ -31,6 +31,7 @@ public final class CoreTest {
             CostsTest.run();
             near();
             reach();
+            turns();
             TribeTest.outing();
             ChordTest.run();
             SpotTest.run();
@@ -42,7 +43,7 @@ public final class CoreTest {
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); CostsTest.run(); TribeTest.run(); TribeTest.outing(); ChordTest.run(); BondTest.run(); PageTest.run(); BondTest.days(); SpotTest.run(); TribesTest.run(); TasksTest.run(); ShopTest.run(); ThingsTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); CostsTest.run(); TribeTest.run(); TribeTest.outing(); ChordTest.run(); BondTest.run(); PageTest.run(); BondTest.days(); SpotTest.run(); TribesTest.run(); TasksTest.run(); ShopTest.run(); ThingsTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); turns(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
@@ -221,6 +222,35 @@ public final class CoreTest {
             ben.hear(junk, i);
         }
         check(Arrays.equals(ben.crypt(false, ana.me, about, sealed), secret), "junk does not disturb them");
+    }
+
+    static void turns() throws Exception {
+        for (int people = 2; people <= 12; people++) for (int a = 0; a < people; a++) for (int b = 0; b < people; b++) if (a != b)
+            for (long from = 0; from < 40; from += 3) {
+                boolean met = false; // whichever two are there, and whenever they begin
+                for (long n = from; n < from + Math.max(9, people); n++) {
+                    int one = Reach.turn(n, a, people, false), two = Reach.turn(n, b, people, false);
+                    check((one == Reach.REST) == (two == Reach.REST), "they rest, and wake up, together");
+                    check(one != Reach.OPEN || two != Reach.OPEN, "never two networks at once");
+                    met |= one == Reach.OPEN && two == Reach.SEEK || two == Reach.OPEN && one == Reach.SEEK;
+                }
+                check(met, "any two find each other in one round");
+            }
+        int rest = 0;
+        for (long n = 0; n < 9; n++) {
+            if (Reach.turn(n, 0, 2, false) == Reach.REST) rest++;
+            check(Reach.turn(n, 0, 2, true) != Reach.REST, "in a hurry nobody rests");
+        }
+        check(rest == 7, "between appointments the Wi-Fi sleeps");
+        Keys k = Keys.create("example.org:8883", Keys.today(), 77);
+        String[] here = k.direct(k.day), there = Keys.fromBytes(k.toBytes()).direct(k.day), later = k.direct(k.day + 1);
+        check(Arrays.equals(here, there) && !here[0].equals(later[0]) && !here[1].equals(later[1]), "the same network in every phone, and another one each day");
+        check(here[0].matches("DIRECT-[0-9a-f]{2}-[0-9a-f]{16}") && here[1].matches("[0-9a-f]{32}"), "as Android wants them");
+        check(!here[1].contains(here[0].substring(10)), "the name says nothing about the password");
+        Reach r = new Reach(0);
+        check(!r.blue(Reach.DIRECT, 60_000, true), "direct Wi-Fi does without Bluetooth");
+        r.meet(60_000);
+        check(r.blue(Reach.DIRECT, 61_000, false), "except to let somebody in");
     }
 
     static void reach() {

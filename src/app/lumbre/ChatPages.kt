@@ -276,7 +276,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         }
         if (apart != null) lines.add(a.getString(R.string.together_now))
         if (cut) lines.add(if (r.nearby.blueCount() > 0) a.getString(R.string.blue_only, r.nearby.blueCount())
-            else a.getString(if (r.nearby.blocked()) R.string.blue_enable else if (r.nearby.blueOn()) R.string.blue_looking else R.string.unlinked))
+            else r.nearby.direct() ?: a.getString(if (r.nearby.blocked()) R.string.blue_enable else if (r.nearby.blueOn()) R.string.blue_looking else R.string.unlinked))
         open.note.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
         open.note.text = lines.joinToString("\n")
         open.note.setOnClickListener(if (apart != null) View.OnClickListener { a.people.meet(r, h, apart) }

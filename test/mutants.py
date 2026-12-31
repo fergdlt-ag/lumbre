@@ -60,6 +60,8 @@ M = [
 ('question lost','Hearth.kt','        door.load()\n',''),
 ('far is near','Door.kt','        if (yes && !sure(device)) return // not even in a hurry\n',''),
 ('passed on is near','Roads.kt','t.here > 0 && now - t.here < 2 * 60_000','now - t.last < 2 * 60_000'),
+('two networks at once','Reach.kt','% all == place.toLong()) OPEN else SEEK','% all == 0L) OPEN else SEEK'),
+('password in the air','Keys.kt','all.substring(32)) //','all.substring(0, 32)) //'),
 ('looks all day','Reach.kt','if (now - peeked < (if (screen) 5 else 60) * 60_000) return false',''),
 ('anybody says where you are','Outings.kt','from == null || i.author != from.id || h.unproven','from == null || h.unproven'),
 ('the way piles up','Outings.kt','if (old != null && h.mail.all().contains(old)) h.mail.done(old, ByteArray(16))',''),

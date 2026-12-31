@@ -8,11 +8,11 @@ cd "$(dirname "$0")/../.."
 test/device/build.sh .
 O=build/device; PART=${1:-all}; rm -f $O/*.txt
 LIFE="wakes-after-update wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
-ROADS="server-move wifi-only no-coverage bluetooth-choice orders-from-other-apps rubbish not-confirmed new-phone remove several-tribes trip"
+ROADS="server-move wifi-only no-coverage bluetooth-choice direct-wifi orders-from-other-apps rubbish not-confirmed new-phone remove several-tribes direct-expelled trip"
 adb() { "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
 
 allow() { # what a person would allow when asked. Older phones do not know all of them
-    for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION; do
+    for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do
         adb shell pm grant app.lumbre android.permission.$p > /dev/null 2>&1 || true
     done
     adb shell appops set app.lumbre REQUEST_INSTALL_PACKAGES allow || true # before it starts: Android closes the app when this changes

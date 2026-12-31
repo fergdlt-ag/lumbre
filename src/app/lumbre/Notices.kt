@@ -74,7 +74,7 @@ class Notices(private val radio: Radio) {
             if (Build.VERSION.SDK_INT >= 30) radio.startForeground(STAY, n,
                 (if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
                     or (if (radio.listening) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
-                    or (if (radio.walking) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+                    or (if (radio.walking || radio.nearby.placed()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
                     or (if (h != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0))
             else radio.startForeground(STAY, n)
             return true
