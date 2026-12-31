@@ -1,5 +1,6 @@
 package app.lumbre
 
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
@@ -57,14 +58,16 @@ class PinPages(a: MainActivity) : Pages(a) {
             a.button(R.string.pin_near, false) {
                 map.near = metres
                 map.invalidate()
-                for (n in 0 until how.childCount) how.getChildAt(n).alpha = if (Pin.NEAR[n] == metres) 1f else .5f
+                for (n in 0 until how.childCount) mark(how.getChildAt(n) as Button, Pin.NEAR[n] == metres)
             }.also {
                 it.text = a.getString(R.string.pin_metres, metres)
                 it.textSize = 16f
-                it.alpha = if (metres == map.near) 1f else .5f
             }
         }
-        for ((n, b) in each.withIndex()) how.addView(b, a.share(Screen.WRAP, if (n == 0) 0 else 6))
+        for ((n, b) in each.withIndex()) {
+            mark(b, Pin.NEAR[n] == map.near)
+            how.addView(b, a.share(Screen.WRAP, if (n == 0) 0 else 6))
+        }
         root.addView(how, a.wide(4))
         val last = LinearLayout(a)
         last.addView(a.button(R.string.search_near, false) { around(map) }, a.share(Screen.WRAP, 0))
@@ -80,6 +83,12 @@ class PinPages(a: MainActivity) : Pages(a) {
         choosing = map
         if (was == null) locator.near()?.let { map.go(it[0] / 1e6, it[1] / 1e6, 15.0) }
         a.show(root, root)
+    }
+
+    private fun mark(b: Button, chosen: Boolean) {
+        b.background = a.round(if (chosen) FireView.CREAM else 0x33FFFFFF, 22)
+        b.setTextColor(if (chosen) Screen.INK else FireView.CREAM)
+        b.isSelected = chosen
     }
 
     /** To where we are, and there it waits unless another place is tapped. */
@@ -102,7 +111,7 @@ class PinPages(a: MainActivity) : Pages(a) {
         root.addView(map, rest())
         if (i.kind == Item.TEXT) {
             val words = ScrollView(a)
-            words.addView(a.plain(i.text, 20f))
+            words.addView(a.plain(i.text, 20f).also { it.setTextColor(FireView.CREAM) })
             root.addView(words, LinearLayout.LayoutParams(Screen.FILL, a.dp(140)))
         } else if (i.kind == Item.VOICE) root.addView(a.button(R.string.pin_hear, true) {
             a.volume.audible()
