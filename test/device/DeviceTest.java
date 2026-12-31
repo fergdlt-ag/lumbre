@@ -1732,6 +1732,53 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.hold);
             leo.close();
         });
+        test("direct-expelled", () -> {
+            if (Build.VERSION.SDK_INT < 29 || !app.getPackageManager().hasSystemFeature("android.hardware.wifi.direct")) return;
+            Pal leo = new Pal(dir("leo2"), "Leo", AT, null);
+            leo.nearby();
+            home();
+            click(R.string.more);
+            click(R.string.add_tribe);
+            sees(R.string.join);
+            back();
+            Keys qr = Keys.fromBytes(leo.h.invite(0).toBytes());
+            runOnMainSync(() -> ((MainActivity) screen).joins.scanned(qr));
+            sees(R.string.add_help);
+            type(R.string.tribe_name, "Remo");
+            click(R.string.enter);
+            until("both are here", 90, () -> radio().camps.size() == 2 && radio().hearth.me != 0 && leo.h.others().size() == 1);
+            int before = radio().nearby.mode();
+            try {
+                Vault.prefs(app).edit().putInt("reach", Reach.DIRECT).commit();
+                runOnMainSync(() -> radio().nearby.chosen());
+                until("there is a direct Wi-Fi in this tribe", () -> network() != null);
+                String theirs = network();
+                away();
+                leo.h.expel(radio().hearth.me);
+                until("we are out", 90, () -> radio().hearth.closed);
+                until("and off their Wi-Fi", () -> network() == null);
+                runOnMainSync(() -> radio().nearby.beat(false));
+                Thread.sleep(1000);
+                check(network() == null, "a pulse does not bring it back");
+                runOnMainSync(() -> radio().go(radio().camps.get(0)));
+                until("the other tribe has its own", () -> network() != null && !network().equals(theirs));
+                runOnMainSync(() -> radio().go(radio().camps.get(1)));
+                until("and here there is none", () -> network() == null);
+                runOnMainSync(() -> radio().stop());
+                until("off", () -> radio() == null);
+                open();
+                until("both are there after a restart", () -> radio() != null && radio().camps.size() == 2);
+                Thread.sleep(3000);
+                check(radio().hearth.closed && network() == null, "nor does a restart");
+            } finally {
+                Vault.prefs(app).edit().putInt("reach", before).commit();
+                runOnMainSync(() -> { if (radio() != null) radio().nearby.chosen(); });
+            }
+            click(R.string.leave);
+            until("one is left", () -> radio().camps.size() == 1 && radio().here.id == 0);
+            sees(R.string.hold);
+            leo.close();
+        });
         test("trip", () -> {
             home();
             click(R.string.more);
@@ -2158,6 +2205,12 @@ public final class DeviceTest extends Instrumentation {
         until("it has been read", () -> Thread.getAllStackTraces().keySet().stream().noneMatch(t -> t.getName().equals("gpx")));
         runOnMainSync(() -> { }); // and what came of it is on the screen
         Thread.sleep(500);
+    }
+
+    private String network() {
+        String[] name = {null};
+        runOnMainSync(() -> name[0] = radio().nearby.network());
+        return name[0];
     }
 
     private String direct() {

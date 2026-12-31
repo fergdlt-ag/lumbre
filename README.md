@@ -127,7 +127,7 @@ one that needs a library would be an app of its own, so that Lumbre never depend
   the tribe and change every day. The phones take turns of 20 seconds to open it and to look for it,
   one turn for each person of the tribe, so two of them can take a minute until they are linked, and in a tribe of twelve up to four.
   Out of reach they look again every three minutes (a tribe of nine or more does not rest), and at once when you open Lumbre or send something.
-  Two groups that have each linked on their own do not join when they meet, unless somebody chooses it again.
+  Two groups that have each linked on their own do not join when they meet. To try again, choose another way and then direct Wi-Fi once more. Which phones link then is not certain.
   It should reach farther than Bluetooth, and it spends more. **How far, and how much, is not measured yet.** No app may switch the Wi-Fi on: Lumbre shows you where.
 - **Hotspot**: turn on one phone's hotspot and join it from the others. That is Wi-Fi without internet, too.
 

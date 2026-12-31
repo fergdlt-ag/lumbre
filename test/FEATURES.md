@@ -72,6 +72,7 @@ A new feature starts with a new line here.
 | `plugins` | Off until somebody turns one on; what a thing at home says is seen by all, too much radon gives a notice, and it goes when its phone takes it away. Reading a real sensor is tried by hand |
 | `shared-costs` | A cost is shared, each phone shows the same few payments, a payment is noted down, and some pay together |
 | `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was. A photo goes to the tribe where it was shown for, also if we go to another one while it is being sent. The map shows them all; counting where we talk more is off until we ask for it, and leaves nothing behind |
+| `direct-expelled` | Whoever is no longer in a tribe leaves its direct Wi-Fi at once, also in a pocket, and does not open it again on a pulse or after a restart. In the other tribe it goes on |
 | `trip` | A tribe for a trip: somebody far away comes in with a photo of the QR and a yes; the family stays closed |
 | `leave` | Leave the family; nothing stays on the phone |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |

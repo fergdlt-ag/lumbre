@@ -182,11 +182,14 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
 
     /** How the direct Wi-Fi is doing, or null if nobody has chosen it. Only from the main thread. */
     fun direct(): String? {
-        if (mode() != Reach.DIRECT) return null
+        if (mode() != Reach.DIRECT || radio.hearth.closed) return null
         val d = direct ?: return radio.getString(R.string.direct_denied)
         return if (d.count > 0) radio.getString(R.string.direct_only, d.count)
             else radio.getString(if (!d.on()) R.string.direct_off else if (d.failing) R.string.direct_bad else R.string.direct_looking)
     }
+
+    /** The name of the direct Wi-Fi that we open or look for, or null. Only from the main thread. */
+    fun network() = direct?.name
 
     /** Could somebody reach us now without the internet? Then it is worth waking up. */
     fun reachable() = blue != null || mode() == Reach.DIRECT || lost() && wifi()
@@ -298,7 +301,7 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         main.post {
             val h = radio.hearth
             val old = direct
-            val key = if (Radio.on === radio && mode() == Reach.DIRECT && h.me != 0 && may()) h.ring()[0] else null
+            val key = if (Radio.on === radio && mode() == Reach.DIRECT && h.me != 0 && !h.closed && may()) h.ring()[0] else null
             val both = key?.direct(max((radio.now() / Keys.DAY).toInt(), key.day))
             // a new day does not cut anybody off
             if (key != null && old != null && directKey?.same(key) == true && (old.count > 0 || old.name == both!![0])) {

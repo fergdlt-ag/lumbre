@@ -621,6 +621,7 @@ class Radio : Service() {
         }
         if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply()
         notices.news(c, what, p)
+        if (what == Hearth.EXPELLED || what == Hearth.REPLACED) nearby.openDirect(false) // we no longer belong on their Wi-Fi
         changed()
     }
 
