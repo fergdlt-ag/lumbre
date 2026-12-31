@@ -354,7 +354,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
 
     /** Everything that changes how a message looks. */
     private fun state(h: Hearth, i: Item): String {
-        val s = "${i.id} ${i.kind} ${i.reached.size} ${i.length} ${i.unsure} ${i.guest} ${mineHeld(h, i)} ${h.missing(i)} ${if (i.media()) h.progress(i) else 0}"
+        val s = "${i.id} ${i.kind} ${i.reached.size} ${i.length} ${i.unsure} ${i.guest} ${mineHeld(h, i)} ${h.missing(i)} ${h.pins.of(i)?.time} ${if (i.media()) h.progress(i) else 0}"
         if (i.kind != Item.OUTING) return s
         val w = h.outings.walk(i)
         return "$s ${a.outings.standing(w)} ${w.guards} ${w.points.size} ${w.plan != null}"
@@ -371,7 +371,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
             else a.getString(R.string.waiting, a.names(i.list.asIterable()))
     }
 
-    private fun voice(r: Radio, i: Item) = if (i.time < r.now() - Voices.KEEP) a.getString(R.string.voice_gone)
+    private fun voice(r: Radio, i: Item) = if (i.time < r.now() - Voices.KEEP && r.hearth.pins.of(i) == null) a.getString(R.string.voice_gone)
         else if (r.hearth.missing(i)) "\u26a0  " + a.getString(R.string.voice_missing)
         else if (i.length == 0) a.getString(R.string.voice_coming)
         else "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60)
@@ -396,6 +396,13 @@ class ChatPages(a: MainActivity) : Pages(a) {
         bubble.background = a.round((if (mine) 0xFFFFD08A else if (i.family) 0xFF2F5A6E else 0xFF6B4A78).toInt(), 20)
         bubble.addView(text)
         bubble.addView(small)
+        h.pins.of(i)?.let { p ->
+            val where = a.plain(a.getString(R.string.pin_waits, p.near), 15f)
+            where.setTextColor(if (mine) Screen.INK else FireView.CREAM)
+            where.setPadding(0, a.dp(8), 0, a.dp(8))
+            where.setOnClickListener { a.pins.open(i) }
+            bubble.addView(where)
+        }
         if (i.media()) a.photos.picture(bubble, text, h, i)
         if (i.kind == Item.TEXT && i.text.startsWith(Shop.CART)) bubble.setOnClickListener { a.plans.shopping() }
         if (i.kind == Item.OUTING) a.outings.route(bubble, text, h, i)
@@ -408,8 +415,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         }
         if (text.text.startsWith("\u25b6")) text.textSize = 24f
         if (mine) bubble.setOnLongClickListener {
-            AlertDialog.Builder(a).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.delete) { _, _ -> h.delete(i) }.show()
+            held(h, i)
             true
         }
         val row = LinearLayout(a)
@@ -422,6 +428,26 @@ class ChatPages(a: MainActivity) : Pages(a) {
         }
         row.addView(bubble)
         return row
+    }
+
+    /** What one can do with one's own message. */
+    private fun held(h: Hearth, i: Item) {
+        val names = ArrayList<String>()
+        val jobs = ArrayList<() -> Unit>()
+        fun offer(text: Int, job: () -> Unit) {
+            names.add(a.getString(text))
+            jobs.add(job)
+        }
+        if (i.kind != Item.OUTING) {
+            val p = h.pins.of(i)
+            offer(if (p == null) R.string.pin_on else R.string.pin_move) { a.pins.choose(i) }
+            if (p != null) offer(R.string.pin_off) { h.pins.put(i, p.at(), 0) }
+        }
+        offer(R.string.delete) {
+            AlertDialog.Builder(a).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.delete) { _, _ -> h.delete(i) }.show()
+        }
+        AlertDialog.Builder(a).setItems(names.toTypedArray()) { _, n -> jobs[n]() }.show()
     }
 
     /** Says plainly what is missing and why, and offers one more try. */

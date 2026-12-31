@@ -34,6 +34,7 @@ A new feature starts with a new line here.
 | `nothing-stays` | When we leave a conversation or the fire, nothing of what it was drawn with stays in memory |
 | `late-route` | A GPX file that is still being read when we go elsewhere, or close Lumbre, says nothing any more. In `outing`: of two files chosen one after the other, the last one counts, whichever is read first |
 | `outing` | Bluetooth walkie (Android 12+) stays off until explicitly enabled. Check stale, repeated, untrusted, play-only and toggle commands and refusal without a headset. On hardware check locked screen, audio source, recipient list, calls, disconnect, 15-second cut-off and notification stop. Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. With Colmenar Viejo in the centre, Cerro San Pedro finds the nearby IGN summit even when CartoCiudad misses it. The personal map opened from + sends only the selected pin to Maps (intercepted in tests), without starting a shared outing. Garmin also offers GPX. Cancel before sharing. The profile stays over the conversation until it is put away; "I'm back" ends it |
+| `waits-in-a-place` | On an outing, a message that somebody left in a place is said once we get there, with who left it; what was only for us is not in the notice. Tapped, it opens with its place on the map |
 | `mountain-guide` | On an outing, coming close to water, a hut, a pass or a peak gives one notice; the open map shows us with an arrow, what is around, the nearest of each with its distance, and the others who are out |
 | `update-tribe` | An admin sends the version they run to the tribe, only if it is the published file; a member is offered it when Lumbre opens |
 | `stop-sharing` | While somebody sees where we are, every screen and the notification say who, with a button to stop; the way is deleted from their phone. What is around one outing is not said on the next one, which has not said yet where it is |
@@ -41,6 +42,7 @@ A new feature starts with a new line here.
 | `installer` | An update reaches Android's own question whether to install it |
 | `late` | Somebody is not back in time: our own phone says so, until they are. An update does not replace the notice that they are back |
 | `delete-everywhere` | Search, then withdraw your own message on both phones |
+| `leave-in-a-place` | Hold your own message and leave it in a place: where on the map, and how near one has to be. The others know, and you can take it away again |
 | `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |
 | `quiet-rest` | After ten quiet minutes a voice rings instead of bursting out |
 | `last-heard` | When somebody's phone was last heard |

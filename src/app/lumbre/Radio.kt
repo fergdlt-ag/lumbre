@@ -226,17 +226,25 @@ class Radio : Service() {
     @Volatile var walking = false // Android tells us where we are
         private set
 
+    @Volatile private var pace = PACE    // how often we look
+    private var marked = 0L              // the last point of the way
+
     private val steps = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             if (l.hasAccuracy() && l.accuracy > 200) return
             wake.acquire(3000)
             out()?.let {
-                it.hearth.outings.here(l.time, l.latitude, l.longitude)
+                // Next to a message that waits we look more often, but the way has a point every five minutes all the same
+                if (pace == PACE || l.time - marked >= PACE - 30_000) {
+                    marked = l.time
+                    it.hearth.outings.here(l.time, l.latitude, l.longitude)
+                }
                 nearby(intArrayOf(Spot.millionths(l.latitude), Spot.millionths(l.longitude)))
             }
             main.post {
                 if (on === this@Radio) {
                     walk(false) // it may have lasted too long
+                    waits(intArrayOf(Spot.millionths(l.latitude), Spot.millionths(l.longitude)), if (l.hasAccuracy()) l.accuracy.toInt() else 0)
                     worry()
                 }
             }
@@ -277,6 +285,26 @@ class Radio : Service() {
         notices.near(c, some, at)
     }
 
+    /** Messages that wait where we are, in any of our tribes. The nearer the next one is, the more often we look. */
+    private fun waits(at: IntArray, wrong: Int) {
+        if (!walking) return
+        for (c in camps) for (i in c.hearth.pins.reached(at, wrong)) notices.waits(c, i)
+        val next = camps.minOfOrNull { it.hearth.pins.pace(at) } ?: PACE
+        val fits = if (next >= PACE) PACE else if (next >= 60_000) 60_000L else Pin.OFTEN
+        if (fits == pace) return
+        pace = fits
+        follow(getSystemService(LocationManager::class.java))
+    }
+
+    private fun follow(lm: LocationManager) {
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, pace, 0f, steps, work.looper)
+        } catch (e: RuntimeException) {
+            walking = false
+            Log.w("lumbre", "location", e) // no satellites in this device
+        }
+    }
+
     /** Follows us only while we are on an outing, and only by satellite, which needs no coverage. "Seen": the person is looking, so Android lets us. */
     private fun walk(seen: Boolean) {
         headset?.check()
@@ -289,12 +317,8 @@ class Radio : Service() {
             walking = false
             notices.stay()
         }
-        if (walking) try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, PACE, 0f, steps, work.looper)
-        } catch (e: RuntimeException) {
-            walking = false
-            Log.w("lumbre", "location", e) // no satellites in this device
-        }
+        if (walking) follow(lm)
+        else pace = PACE
     }
 
     private fun quietOuting() {

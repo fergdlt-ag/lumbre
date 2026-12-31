@@ -25,16 +25,18 @@ class MainActivity : Screen() {
     val photos = PhotoPages(this)
     val chats = ChatPages(this)
     val people = PeoplePages(this)
+    @JvmField val pins = PinPages(this)
     @JvmField val fires = FirePages(this)
     @JvmField val joins = JoinPages(this)
     val more = MorePages(this)
     val volume = Volume(this)
-    private val pages = listOf(plans, outings, photos, chats, tribes, fires, plugins, take, volume, joins, more, people) // Back goes to the first that wants it
+    private val pages = listOf(plans, outings, photos, chats, tribes, fires, plugins, take, volume, joins, more, people, pins) // Back goes to the first that wants it
 
     // What to open as soon as the radio is there
     private var pendingChat: Long? = null
     private var pendingCamp = -1
     private var pendingThings = false         // the page of the things at home
+    private var pendingPin = 0L               // a message that waits where we are
     private var pendingPlans = false          // the drawer, once the conversation is there
     private var restoreChat = false
 
@@ -85,6 +87,9 @@ class MainActivity : Screen() {
         if (a == "outing") window.decorView.post { outings.outing() }
         else if (a == "things") {
             pendingThings = true
+            refresh()
+        } else if (a.startsWith("pin ")) {
+            pendingPin = a.substring(4).toLong()
             refresh()
         } else if (a == "open") refresh()
         else if (a.startsWith("notes ") || a.startsWith("plans ")) {
@@ -210,6 +215,15 @@ class MainActivity : Screen() {
             pendingThings = false
             plugins.page()
             return true
+        }
+        if (pendingPin != 0L && r.hearth.me != 0) {
+            val i = r.hearth.story.get(pendingPin)
+            pendingPin = 0
+            if (i != null && r.hearth.pins.of(i) != null) {
+                chats.open(r.hearth, i.circle()) // Back goes there
+                pins.open(i)
+                return true
+            }
         }
         if (TribePages.many() && atFire() && !tribes.shown()) { // the second one has come
             home()
