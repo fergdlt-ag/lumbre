@@ -1054,7 +1054,7 @@ public final class DeviceTest extends Instrumentation {
                 until("and we know where", () -> radio().hearth.pins.list().size() == 1);
                 away();
                 NotificationManager nm = app.getSystemService(NotificationManager.class);
-                android.service.notification.StatusBarNotification[] one = {null};
+                android.service.notification.StatusBarNotification[] notice = {null};
                 until("it is said when we are there", () -> {
                     android.location.Location l = new android.location.Location("gps");
                     l.setLatitude(40.85);
@@ -1064,12 +1064,12 @@ public final class DeviceTest extends Instrumentation {
                     l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
                     lm.setTestProviderLocation("gps", l);
                     Thread.sleep(500);
-                    for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (("" + dog.id).equals(n.getTag()) && n.getId() == 13) one[0] = n;
-                    return one[0] != null;
+                    for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (("" + dog.id).equals(n.getTag()) && n.getId() == 13) notice[0] = n;
+                    return notice[0] != null;
                 });
-                String all = "" + one[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE) + one[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
+                String all = "" + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE) + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
                 check(all.contains("Luna") && !all.contains("dog"), "who, but not what: it was only for us");
-                one[0].getNotification().contentIntent.send();
+                notice[0].getNotification().contentIntent.send();
                 sees("mind the dog");
                 sees(R.string.pin_talk);
                 shot("waits");
