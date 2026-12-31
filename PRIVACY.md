@@ -24,7 +24,7 @@ If you export your conversations, or hand a point to Google Maps or Garmin, that
 
 ## What Lumbre asks Android for
 
-- **Microphone and camera:** when you speak, record, take a photo or scan a QR. The headset walkie of an outing, once you turn it on for that outing, can also send your voice with the phone locked. It begins when Android passes on the same play or pause command twice, one to three seconds apart. Lumbre cannot know who sent it: a headset that plays by itself, or another control, could do it too. So try the button first, and turn off autoplay on the headset.
+- **Microphone and camera:** when you speak, record, take a photo or scan a QR. The headset walkie of an outing, once you turn it on for that outing, can also send your voice with the phone locked. It can begin when Android passes on the same Play or Play/Pause signal twice, 0.75 to 3 seconds apart. Lumbre cannot know who sent it: a headset that plays by itself, or another control, could do it too. So try the button first, and turn off autoplay on the headset.
 - **Location:** for an outing, the map near you, and on older Androids to find phones over Bluetooth or direct Wi-Fi.
 - **Notifications, Bluetooth, nearby Wi-Fi devices and working in the background:** to tell you when somebody calls, and to reach phones nearby.
 
@@ -32,7 +32,7 @@ You can refuse any of them. Whatever does not need it goes on working.
 
 ## Outings
 
-While one lasts, your phone adds a point every five minutes. It stops when you say that you are back, when you press **Stop sharing**, or by itself twelve hours after the time you gave.
+While one lasts, your phone asks for its position every five minutes. The way can have gaps. It stops when you say that you are back, when you press **Stop sharing**, or by itself twelve hours after the time you gave.
 
 - **You are back:** no new points. The way you walked stays in the conversation, on your phone and on theirs, and what they still lack can arrive later.
 - **Stop sharing:** the outing is deleted too, on your phone and, by asking them, on theirs. A phone that is off or out of reach deletes it when it hears of it. A copy that somebody saved stays.
