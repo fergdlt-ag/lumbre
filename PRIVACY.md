@@ -24,8 +24,8 @@ If you export your conversations, or hand a point to Google Maps or Garmin, that
 ## What Lumbre asks Android for
 
 - **Microphone and camera:** when you speak, record, take a photo or scan a QR. The headset walkie of an outing can open the microphone with the screen locked, but only when you press, and only after you turn it on for that outing.
-- **Location:** for an outing, the map near you, and on older Androids to find phones over Bluetooth.
-- **Notifications, Bluetooth and working in the background:** to tell you when somebody calls, and to reach phones nearby.
+- **Location:** for an outing, the map near you, and on older Androids to find phones over Bluetooth or direct Wi-Fi.
+- **Notifications, Bluetooth, nearby Wi-Fi devices and working in the background:** to tell you when somebody calls, and to reach phones nearby.
 
 You can refuse any of them. Whatever does not need it goes on working.
 
