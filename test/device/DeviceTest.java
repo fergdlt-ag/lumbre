@@ -1048,8 +1048,8 @@ public final class DeviceTest extends Instrumentation {
             check(luna.h.outings.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
             test("waits-in-a-place", () -> {
                 luna.h.write("mind the dog", java.util.Collections.singleton(radio().hearth.me));
-                until("her words are here", () -> !radio().hearth.circle(luna.latest(Item.TEXT).circle(), "mind the dog").isEmpty());
-                Item dog = luna.latest(Item.TEXT);
+                Item dog = luna.h.story.all().stream().filter(i -> i.text.equals("mind the dog")).findFirst().get();
+                until("her words are here", () -> radio().hearth.story.get(dog.id) != null);
                 check(luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 100), "Luna leaves them 44 m from here");
                 until("and we know where", () -> radio().hearth.pins.list().size() == 1);
                 away();
