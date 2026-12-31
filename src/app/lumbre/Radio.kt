@@ -228,6 +228,7 @@ class Radio : Service() {
 
     @Volatile private var pace = PACE    // how often we look
     private var marked = 0L              // the last point of the way
+    private var stood: IntArray? = null  // where we were last. Only from the main thread
 
     private val steps = object : LocationListener {
         override fun onLocationChanged(l: Location) {
@@ -289,6 +290,14 @@ class Radio : Service() {
     private fun waits(at: IntArray, wrong: Int) {
         if (!walking) return
         for (c in camps) for (i in c.hearth.pins.reached(at, wrong)) notices.waits(c, i)
+        stood = at
+        closer()
+    }
+
+    /** Also when a message is left near us while we are out: the next look could be five minutes away. */
+    private fun closer() {
+        val at = stood
+        if (!walking || at == null) return
         val next = camps.minOfOrNull { it.hearth.pins.pace(at) } ?: PACE
         val fits = if (next >= PACE) PACE else if (next >= 60_000) 60_000L else Pin.OFTEN
         if (fits == pace) return
@@ -318,7 +327,10 @@ class Radio : Service() {
             notices.stay()
         }
         if (walking) follow(lm)
-        else pace = PACE
+        else {
+            pace = PACE
+            stood = null
+        }
     }
 
     private fun quietOuting() {
@@ -786,6 +798,7 @@ class Radio : Service() {
         main.post {
             telling.set(false)
             headset?.check()
+            closer()
             watcher?.run()
         }
     }
