@@ -40,10 +40,11 @@ public final class CoreTest {
             TasksTest.run();
             ShopTest.run();
             ThingsTest.run();
+            PinsTest.run();
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); CostsTest.run(); TribeTest.run(); TribeTest.outing(); ChordTest.run(); BondTest.run(); PageTest.run(); BondTest.days(); SpotTest.run(); TribesTest.run(); TasksTest.run(); ShopTest.run(); ThingsTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); turns(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); CostsTest.run(); TribeTest.run(); TribeTest.outing(); ChordTest.run(); BondTest.run(); PageTest.run(); BondTest.days(); SpotTest.run(); TribesTest.run(); TasksTest.run(); ShopTest.run(); ThingsTest.run(); PinsTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); turns(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 
