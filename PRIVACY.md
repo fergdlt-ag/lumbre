@@ -8,7 +8,7 @@ Lumbre is a walkie-talkie and message exchange for small groups that know each o
 
 Your name and animal, messages, voice, photos, videos, tasks, costs and outings live on your phone and on those of the people they were for. The conversations, their photos, voices and videos, the outings and the keys are in files sealed with a key that Android keeps. Some settings are not sealed, among them your name and animal: they are in the part of the phone that only Lumbre can read. Backups are off.
 
-**My shadow**, the walks and runs that you record for yourself, never leaves the phone: not to your group, nor to the relay or a map. They are sealed too, and stay when you leave a group, until you delete them. Before **Start** the phone looks for the satellites only to see whether they are ready, and keeps nothing of it. While the question at the end is open it goes on writing, in case you go on; if you save, what came after the button is deleted.
+**My shadow**, the walks and runs that you record for yourself, never leaves the phone: not to your group, nor to the relay or a map. They are sealed too, and stay when you leave a group, until you delete them. Before **Start** the phone looks for the satellites only to see whether they are ready, and keeps nothing of it. While the question at the end is open it goes on writing, in case you go on; if you save, what came after the button is deleted. If you ask to hear the race in your headphones, the speech app of your Android gets those words, such as “twelve seconds ahead”, and no place. Lumbre only uses voices that, as that app says, need no internet.
 
 ## What leaves your phone, and who sees it
 

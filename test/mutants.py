@@ -29,6 +29,8 @@ M = [
 ('still ahead after the dark','Race.kt','if (since > LOST) gaps.clear()','if (false) gaps.clear()'),
 ('a finish that nobody saw','Race.kt','if (since > SPARSE) unsure +=','if (false) unsure +='),
 ('a present at the finish','Race.kt','- zero - passed','- zero - t'),
+('over the walkie','Cues.kt','if (talking && (sound.busy() ||','if (talking && (false ||'),
+('one point is a change','Cues.kt','++beyond >= 2','++beyond >= 1'),
 ('a shortcut wins','Race.kt','unseen += step','unseen += 0.0'),
 ('the other way','Race.kt','< -.3 * long','< -3 * long'),
 ('another switching on','Effort.kt','!over && boot == this.boot','!over'),

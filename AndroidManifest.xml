@@ -37,6 +37,11 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" />
+    <queries> <!-- the speech of Android, for My shadow -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application android:label="@string/label" android:icon="@mipmap/icon" android:theme="@style/App" android:networkSecurityConfig="@xml/network"
         android:enableOnBackInvokedCallback="false" android:allowBackup="false" android:fullBackupContent="false" android:supportsRtl="true">

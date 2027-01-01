@@ -42,6 +42,9 @@ class Tracker : Service(), LocationListener {
         private set
     @Volatile var line: Course? = null // we are on our way to the start, and the clock begins when we cross it
         private set
+    private var cues: Cues? = null // when to say something
+    var teller: Teller? = null     // and who says it, if we want to hear it
+        private set
     private var before: IntArray? = null // where we were last, on that way
     @Volatile var missed = false // we are beyond the line, and nobody can say when we crossed it
         private set
@@ -96,6 +99,7 @@ class Tracker : Service(), LocationListener {
             val r = Race(Course(then), e.from / 10.0)
             for (p in e.points) r.feed(p) // it was cut: the same points give the same race
             race = r
+            cues = Cues(r.course.length(), r.course.lasted())
             if (!again && from < 0) line = r.course
         }
         if (!stay(e) || !follow()) return
@@ -105,7 +109,18 @@ class Tracker : Service(), LocationListener {
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumbre:effort")
         wake.setReferenceCounted(false)
         wake.acquire(Effort.LONGEST)
+        hear()
         keep.run()
+    }
+
+    /** Somebody wants to hear how the race goes, or no longer. */
+    fun hear() {
+        if (race != null && Teller.wanted(this)) {
+            if (teller == null) teller = Teller(this)
+            return
+        }
+        teller?.close()
+        teller = null
     }
 
     private fun follow(): Boolean = try {
@@ -149,10 +164,18 @@ class Tracker : Service(), LocationListener {
         if (!e.add(at, Spot.millionths(l.latitude), Spot.millionths(l.longitude), wrong)) return
         if (start != null) efforts(this).save(e)
         val r = race ?: return
+        val t = e.points.last()[0] / 1000.0
         r.feed(e.points.last())
-        if (!r.done) return
+        val cue = cues?.next(t, r.how(t), r.ahead(t), r.along)
+        if (!r.done) {
+            if (cue != null) teller?.say(if (cue.what == Cues.What.AWAY) getString(R.string.shadow_away) else Teller.gap(this, cue.ahead))
+            return
+        }
+        val voice = teller
+        teller = null // it is not cut off with the race
         finish(at, false)
         buzz(800)
+        voice?.last(verdict(this, e, true))
         getSystemService(NotificationManager::class.java).notify(TOLD, notice(LOUD, verdict(this, e)).setAutoCancel(true).build())
     }
 
@@ -190,6 +213,9 @@ class Tracker : Service(), LocationListener {
         race = null
         line = null
         on = null
+        cues = null
+        teller?.close()
+        teller = null
         main.removeCallbacks(keep)
         getSystemService(LocationManager::class.java).removeUpdates(this)
         wake.release()
@@ -268,9 +294,9 @@ class Tracker : Service(), LocationListener {
         }
 
         /** How the race ended, in words. */
-        fun verdict(c: Context, e: Effort): String = when (e.verdict) {
-            Effort.WON -> c.getString(R.string.shadow_won, seconds(c, e.gap / 1000.0))
-            Effort.LOST -> c.getString(R.string.shadow_lost, seconds(c, e.gap / 1000.0))
+        fun verdict(c: Context, e: Effort, aloud: Boolean = false): String = when (e.verdict) {
+            Effort.WON -> c.getString(R.string.shadow_won, if (aloud) Teller.time(c, e.gap / 1000.0) else seconds(c, e.gap / 1000.0))
+            Effort.LOST -> c.getString(R.string.shadow_lost, if (aloud) Teller.time(c, e.gap / 1000.0) else seconds(c, e.gap / 1000.0))
             Effort.CLOSE -> c.getString(R.string.shadow_close)
             Effort.OPEN -> c.getString(R.string.shadow_open, e.unseen)
             Effort.LEFT -> c.getString(R.string.shadow_left_it)
