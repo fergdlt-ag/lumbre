@@ -1,5 +1,6 @@
 package app.lumbre;
 
+import java.util.Random;
 import java.util.function.IntToDoubleFunction;
 
 import static app.lumbre.CoreTest.check;
@@ -8,6 +9,9 @@ import static app.lumbre.CoreTest.check;
 final class RaceTest {
     private static final int LAT = 42_600_000, LON = 700_000;
     private static final double EAST = Math.cos(Math.toRadians(42.6)) * .111195;
+
+    private static final long SEED = Long.getLong("race", System.nanoTime());
+    private static final Random luck = new Random(SEED);
 
     /** A way: corners in metres to the east and to the north, and a place so many metres along it. */
     private static double[] on(double[][] way, double far) {
@@ -33,7 +37,7 @@ final class RaceTest {
     }
 
     private static double noise(double most) {
-        return (TribeTest.luck.nextDouble() * 2 - 1) * most;
+        return (luck.nextDouble() * 2 - 1) * most;
     }
 
     /** An effort along a way, so many metres after each second, with the place wrong by up to so much. */
@@ -59,6 +63,7 @@ final class RaceTest {
     }
 
     static void run() {
+        System.out.println("  the luck of the race: -Drace=" + SEED);
         double[][] road = {{0, 0}, {0, 1500}, {900, 2100}, {900, 3200}};
         double all = length(road);
 
@@ -191,6 +196,65 @@ final class RaceTest {
         check(sparse.points.size() == 16 && thin.lasted() > 30 && thin.lasted() < 33 && thin.time(100) > 0 && thin.time(100) < 32 && near(thin.reached(thin.time(100)), 100, 1), "a few places at the start are enough: " + thin.lasted());
         Race again = race(sparse, sparse);
         check(again.done && near(again.gap, 0, 2), "and to race: " + again.gap);
+
+        // The door: the satellites say all the time that we are some metres before the recorded end
+        double[][] home = {{0, 0}, {0, 600}};
+        Course door = new Course(run(home, 220, 0, s -> Math.min(600, s * 3)));
+        for (int miss : new int[]{5, 9, 16}) {
+            Race stands = new Race(door, 0), button = new Race(door, 0);
+            int there_ = (600 - miss) / 4;
+            for (int s = 0; s <= there_ + 30; s += 2) {
+                int[] p = point(s, 2, Math.min(600 - miss, s * 4));
+                stands.feed(p);
+                if (s <= there_ + 2) button.feed(p);
+            }
+            check(stands.done && stands.proven() && near(stands.arrived, there_, 3) && near(stands.gap, (600 - miss) / 3. - there_, 3), miss + " metres before it, who stands has arrived, and waiting for that costs nothing: " + stands.arrived + " " + stands.gap);
+            check(!button.done, "it does not know yet");
+            button.rest(there_ + 3);
+            check(button.done && near(button.gap, stands.gap, 1.1), "but the button does");
+        }
+        Race short2 = new Race(door, 0), unseen = new Race(door, 0), blind2 = new Race(door, 0);
+        for (int s = 0; s <= 200; s += 2) short2.feed(point(s, 0, Math.min(565, s * 4)));
+        short2.rest(200);
+        check(!short2.done, "35 metres before it one has not arrived");
+        for (int s = 0; s <= 146; s += 2) unseen.feed(point(s, 0, Math.min(590, s * 4)));
+        unseen.rest(170);
+        check(!unseen.done, "nor if nobody has seen us for a while");
+        for (int s = 0; s <= 152; s += 2) blind2.feed(point(s, 0, Math.min(590, s * 4)));
+        for (int s = 230; s <= 232; s += 2) blind2.feed(point(s, 0, 590));
+        check(!blind2.done, "the dark is not standing still");
+        for (int s = 234; s <= 244; s += 2) blind2.feed(point(s, 0, 590));
+        check(blind2.done && blind2.close(), "and when we came nobody knows: " + blind2.gap + " " + blind2.unsure);
+        Race edge = new Race(door, 0), tap = new Race(door, 0), walks = new Race(door, 0);
+        for (int s = 0; s <= 220; s += 2) {
+            int[] p = point(s, 0, s <= 192 ? s * 3 : s == 194 ? 579.5 : 581.5);
+            edge.feed(p);
+            if (s <= 198) tap.feed(p);
+        }
+        tap.rest(199);
+        check(edge.done && near(edge.arrived, 196, .1) && tap.done && near(tap.arrived, 196, .1), "the last two metres into it count too: " + edge.arrived);
+        for (int s = 0; s <= 240; s += 2) walks.feed(point(s, Math.min(18, Math.max(0, s - 196) * 1.5), Math.min(590, s * 3)));
+        check(walks.done && near(walks.arrived, 196, 2.1), "a few steps aside and then standing: one arrived before those: " + walks.arrived);
+        Race about = new Race(door, 0);
+        for (int s = 0; s <= 208; s += 2) about.feed(point(s, Math.max(0, s - 196) * 1.5, Math.min(590, s * 3)));
+        check(!about.done, "who walks past it, to the side, has not arrived");
+        Effort late = new Effort(1);
+        late.judge(about);
+        check(late.verdict == Effort.LEFT, "and if it stops by itself then, it was not the finish");
+        about.rest(209);
+        late.judge(about);
+        check(late.verdict != Effort.LEFT && near(about.arrived, 197, 1.1), "but if one says so, it was");
+        for (boolean asked : new boolean[]{true, false}) {
+            Effort going = run(home, 198, 0, s -> s * 588 / 198.);
+            going.judge(door, asked);
+            check((going.verdict == Effort.LEFT) != asked, "twelve metres before it: the button says that this is the end, and twelve hours do not: " + going.verdict);
+        }
+        double eighty = length(eight);
+        Race pause = new Race(new Course(run(eight, (int) (eighty / 2.5) + 20, 1, s -> Math.min(eighty, s * 2.5))), 0);
+        double middle = eighty / 2;
+        for (int[] p : run(eight, 800, 1, s -> Math.min(middle, s * 3)).points) pause.feed(p);
+        pause.rest(800);
+        check(!pause.done && near(pause.along, middle, 12), "standing at the same door half way is not the finish: " + pause.along);
 
         // The start
         check(c.line(point(0, 0, -25)) == Course.Line.BEFORE && c.line(point(0, 3, 4)) == Course.Line.HERE && c.line(point(0, 0, 25)) == Course.Line.PAST

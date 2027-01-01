@@ -2541,6 +2541,13 @@ public final class DeviceTest extends Instrumentation {
         }
     }
 
+    /** Does it say this anywhere on the page, also where one would have to scroll? */
+    private static boolean written(View v, String text) {
+        if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) return true;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (written(((ViewGroup) v).getChildAt(i), text)) return true;
+        return false;
+    }
+
     /** The button that says this, or null. */
     private static View button(View v, String text) {
         if (v instanceof android.widget.Button && text.contentEquals(((android.widget.Button) v).getText())) return v;
@@ -2569,7 +2576,7 @@ public final class DeviceTest extends Instrumentation {
         sees(R.string.shadow_shared);
         check(Tracker.getOn().getLine() != null, "the clock waits for the line");
         check(Tracker.getOn().getTeller() == null, "nobody speaks unless one asks for it");
-        sees(R.string.shadow_voice_first);
+        until("no headphones here", () -> written(screen.getWindow().getDecorView(), app.getString(R.string.shadow_voice_first))); // on a small screen it is further down
         click(R.string.shadow_voice);
         Thread.sleep(1000);
         check(Teller.Companion.chosen(app) == null && Tracker.getOn().getTeller() == null, "without headphones there is nothing to say yes to");
@@ -2577,7 +2584,8 @@ public final class DeviceTest extends Instrumentation {
         runOnMainSync(() -> Tracker.getOn().hear());
         until("the speech of Android is awake", 30, () -> Tracker.getOn().getTeller() != null && Tracker.getOn().getTeller().getAble() != null);
         boolean able = Tracker.getOn().getTeller().getAble();
-        sees(able ? app.getString(R.string.shadow_voice_wait, "Buds") : app.getString(R.string.shadow_voice_none));
+        String why = able ? app.getString(R.string.shadow_voice_wait, "Buds") : app.getString(R.string.shadow_voice_none);
+        until(why, () -> written(screen.getWindow().getDecorView(), why));
         boolean[] said = new boolean[1];
         runOnMainSync(() -> said[0] = Tracker.getOn().getTeller().say("one"));
         check(!said[0], "without headphones it is silent, with a voice or without: " + able);
@@ -2619,6 +2627,28 @@ public final class DeviceTest extends Instrumentation {
         Teller.Companion.choose(app, null, null);
         nm.cancel(32);
         Tracker.efforts(app).delete(now.id);
+
+        // Standing some metres before the recorded end, and saying that this is it
+        at[1] = 0;
+        at[0] = start - 12;
+        runOnMainSync(() -> ((MainActivity) screen).shadows.one(then.id));
+        click(R.string.shadow_race);
+        sees(R.string.shadow_before);
+        runOnMainSync(() -> {
+            ((android.widget.Button) button(screen.getWindow().getDecorView(), app.getString(R.string.shadow_start))).performClick();
+            at[1] = 9;
+        });
+        until("nearly", 60, () -> Tracker.getOn().getRace().left() < 90);
+        at[1] = 2;
+        until("a few metres before it", 60, () -> Tracker.getOn().getRace().left() < 16);
+        at[1] = 0;
+        click(R.string.shadow_finish);
+        click(R.string.shadow_save);
+        until("it has ended", () -> Tracker.getOn() == null);
+        at[1] = 5;
+        Effort near = Tracker.efforts(app).all().get(0);
+        check(near.against == then.id && near.verdict != Effort.LEFT && near.verdict != Effort.NONE, "this was the finish: " + near.verdict + ", " + near.gap + " ms");
+        Tracker.efforts(app).delete(near.id);
     }
 
     private void away() throws Exception {
