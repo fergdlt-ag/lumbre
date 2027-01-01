@@ -35,6 +35,7 @@ A new feature starts with a new line here.
 | `late-route` | A GPX file that is still being read when we go elsewhere, or close Lumbre, says nothing any more. In `outing`: of two files chosen one after the other, the last one counts, whichever is read first |
 | `outing` | Bluetooth walkie (Android 12+) stays off until explicitly enabled. Check stale, repeated, untrusted, play-only and toggle commands and refusal without a headset. On hardware check locked screen, audio source, recipient list, calls, disconnect, 15-second cut-off and notification stop. Set off to a place chosen by name, on the map or with a GPX route: the others see it, when back, and the way, from the phone's own GPS. With Colmenar Viejo in the centre, Cerro San Pedro finds the nearby IGN summit even when CartoCiudad misses it. The personal map opened from + sends only the selected pin to Maps (intercepted in tests), without starting a shared outing. Garmin also offers GPX. Cancel before sharing. The profile stays over the conversation until it is put away; "I'm back" ends it |
 | `waits-in-a-place` | On an outing, a message that somebody left in a place is said once we get there, with who left it; what was only for us is not in the notice. Tapped, it opens with its place on the map |
+| `my-shadow` | My shadow writes down a walk or run of our own, also with the screen off and while an outing is shared: nobody else hears of it. It ends when the button is pressed. One that Android has cut off can go on |
 | `mountain-guide` | On an outing, coming close to water, a hut, a pass or a peak gives one notice; the open map shows us with an arrow, what is around, the nearest of each with its distance, and the others who are out |
 | `update-tribe` | An admin sends the version they run to the tribe, only if it is the published file; a member is offered it when Lumbre opens |
 | `stop-sharing` | While somebody sees where we are, every screen and the notification say who, with a button to stop; the way is deleted from their phone. What is around one outing is not said on the next one, which has not said yet where it is |
@@ -76,7 +77,7 @@ A new feature starts with a new line here.
 | `several-tribes` | A second tribe on the same phone: its own people, words and ears; what waits is seen from the other one; it survives a restart, and leaving it leaves the first as it was. A photo goes to the tribe where it was shown for, also if we go to another one while it is being sent. The map shows them all; counting where we talk more is off until we ask for it, and leaves nothing behind |
 | `direct-expelled` | Whoever is no longer in a tribe leaves its direct Wi-Fi at once, also in a pocket, and does not open it again on a pulse or after a restart. In the other tribe it goes on |
 | `trip` | A tribe for a trip: somebody far away comes in with a photo of the QR and a yes; the family stays closed |
-| `leave` | Leave the family; nothing stays on the phone |
+| `leave` | Leave the family; nothing of it stays on the phone. Our own recordings in My shadow do, and can be seen and deleted without any tribe |
 | `scanner` | The camera reads a QR that hangs in front of it, and closes |
 | `scan-photo` | A photo of the QR, taken with any camera, does as well; one without a QR says so |
 | `join` | Join somebody else's family |

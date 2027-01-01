@@ -26,11 +26,12 @@ class MainActivity : Screen() {
     val chats = ChatPages(this)
     val people = PeoplePages(this)
     @JvmField val pins = PinPages(this)
+    @JvmField val shadows = ShadowPages(this)
     @JvmField val fires = FirePages(this)
     @JvmField val joins = JoinPages(this)
     val more = MorePages(this)
     val volume = Volume(this)
-    private val pages = listOf(plans, outings, photos, chats, tribes, fires, plugins, take, volume, joins, more, people, pins) // Back goes to the first that wants it
+    private val pages = listOf(plans, outings, photos, chats, tribes, fires, plugins, take, volume, joins, more, people, pins, shadows) // Back goes to the first that wants it
 
     // What to open as soon as the radio is there
     private var pendingChat: Long? = null
@@ -53,6 +54,7 @@ class MainActivity : Screen() {
         }
         if (!Vault.any(this)) {
             joins.welcome()
+            if (shadows.urgent()) shadows.open()
             return
         }
         home()
@@ -62,6 +64,10 @@ class MainActivity : Screen() {
             return
         }
         val action = intent.action
+        if (action == "shadow" && pass(this) == intent.getStringExtra("pass") || (action == null || action == Intent.ACTION_MAIN) && shadows.urgent()) { // it is going on, or was cut: that comes first
+            shadows.open()
+            return
+        }
         if (!prefs.getBoolean("off", false) && (action == null || action == Intent.ACTION_MAIN || action == "open") && Vault.camps(this).size < 2) // with several, the fire: there they all are
             pendingChat = 0L
         obey(intent)
@@ -79,6 +85,7 @@ class MainActivity : Screen() {
     /** Follows the notification that was tapped. */
     private fun obey(i: Intent) {
         val all = i.action ?: ""
+        if (all == "shadow" && pass(this) == i.getStringExtra("pass")) return shadows.open()
         if (!Vault.any(this) || pass(this) != i.getStringExtra("pass")) return
         val at = all.indexOf('@')
         pendingCamp = if (at < 0) -1 else all.substring(at + 1).toInt()

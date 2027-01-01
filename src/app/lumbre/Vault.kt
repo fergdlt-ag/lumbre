@@ -19,7 +19,9 @@ import javax.crypto.spec.GCMParameterSpec
 /** Keeps the family secret and messages on this phone, locked with a key that never leaves the phone's secure hardware. */
 object Vault {
     private const val NAME = "lumbre"
+    private const val OWN = "disk.own"
     const val MAPS = -1 // not a tribe: the maps we have seen
+    const val EFFORTS = -2 // nor this: our own walks and runs, which stay when a tribe goes
 
     @JvmStatic
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -71,12 +73,12 @@ object Vault {
     @JvmStatic
     fun any(c: Context) = camps(c).any { load(c, it) != null }
 
-    private fun place(c: Context, id: Int) = File(c.filesDir, if (id == MAPS) "maps" else of("hearth", id))
+    private fun place(c: Context, id: Int) = File(c.filesDir, if (id == MAPS) "maps" else if (id == EFFORTS) "efforts" else of("hearth", id))
 
     /** The files of one tribe. Their key is random, and locked by the one in the secure hardware. */
     @JvmStatic
     fun disk(c: Context, id: Int): Disk {
-        val name = if (id == MAPS) "disk.maps" else of("disk", id)
+        val name = if (id == MAPS) "disk.maps" else if (id == EFFORTS) OWN else of("disk", id)
         val all = Base64.decode(text(c, name), Base64.NO_WRAP)
         if (all.size > 12) return Disk(place(c, id), sure { unlock(all) })
         if (id == MAPS && prefs(c).contains("disk")) { // up to 1.35 the maps lay among the messages: they move as they are
@@ -106,7 +108,7 @@ object Vault {
     @JvmStatic
     fun sweep(c: Context) {
         val e = prefs(c).edit().remove("camps")
-        for (k in prefs(c).all.keys) if (listOf("camp.", "talk.", "plugin.", "family", "disk").any { k.startsWith(it) }) e.remove(k)
+        for (k in prefs(c).all.keys) if (listOf("camp.", "talk.", "plugin.", "family", "disk").any { k.startsWith(it) } && k != OWN) e.remove(k)
         e.commit()
         for (f in c.filesDir.listFiles() ?: arrayOf()) if (f.isDirectory && (f.name.startsWith("hearth") || f.name == "maps")) empty(f)
     }
@@ -118,10 +120,18 @@ object Vault {
         camps(c, camps(c).filter { it != id })
     }
 
+    /** Has anything been written down of our own walks and runs? */
+    fun own(c: Context) = text(c, OWN).isNotEmpty()
+
+    /** All but our own walks and runs, which are not of any tribe. Without any, the key in the secure hardware goes too. */
     @JvmStatic
     fun clear(c: Context) {
         sweep(c)
-        prefs(c).edit().clear().commit()
+        val own = text(c, OWN)
+        val e = prefs(c).edit().clear()
+        if (own.isNotEmpty()) e.putString(OWN, own)
+        e.commit()
+        if (own.isNotEmpty()) return
         try {
             val s = KeyStore.getInstance("AndroidKeyStore")
             s.load(null)

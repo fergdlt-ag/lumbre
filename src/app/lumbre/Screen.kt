@@ -137,6 +137,7 @@ abstract class Screen : Activity() {
             Allow.DIRECT -> R.string.direct_denied
             Allow.CAMERA -> R.string.why_camera
             Allow.PLACE -> R.string.need_place
+            Allow.SHADOW -> R.string.shadow_why
             else -> R.string.need_mic
         }
         AlertDialog.Builder(this).setMessage(why).setNegativeButton(R.string.later, null)

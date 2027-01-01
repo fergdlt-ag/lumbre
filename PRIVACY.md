@@ -8,6 +8,8 @@ Lumbre is a walkie-talkie and message exchange for small groups that know each o
 
 Your name and animal, messages, voice, photos, videos, tasks, costs and outings live on your phone and on those of the people they were for. The conversations, their photos, voices and videos, the outings and the keys are in files sealed with a key that Android keeps. Some settings are not sealed, among them your name and animal: they are in the part of the phone that only Lumbre can read. Backups are off.
 
+**My shadow**, the walks and runs that you record for yourself, never leaves the phone: not to your group, nor to the relay or a map. They are sealed too, and stay when you leave a group, until you delete them. Before **Start** the phone looks for the satellites only to see whether they are ready, and keeps nothing of it. While the question at the end is open it goes on writing, in case you go on; if you save, what came after the button is deleted.
+
 ## What leaves your phone, and who sees it
 
 | What | Who can read it | Why |
@@ -26,7 +28,7 @@ If you export your conversations, or hand a point to Google Maps or Garmin, that
 ## What Lumbre asks Android for
 
 - **Microphone and camera:** when you speak, record, take a photo or scan a QR. The headset walkie of an outing, once you turn it on for that outing, can also send your voice with the phone locked. It can begin when Android passes on the same Play or Play/Pause signal twice, 0.75 to 3 seconds apart. Lumbre cannot know who sent it: a headset that plays by itself, or another control, could do it too. So try the button first, and turn off autoplay on the headset.
-- **Location:** for an outing, the map near you, and on older Androids to find phones over Bluetooth or direct Wi-Fi.
+- **Location:** for an outing, for My shadow from **Start** to **Finish** and also with the screen off, the map near you, and on older Androids to find phones over Bluetooth or direct Wi-Fi.
 - **Notifications, Bluetooth, nearby Wi-Fi devices and working in the background:** to tell you when somebody calls, and to reach phones nearby.
 
 You can refuse any of them. Whatever does not need it goes on working.

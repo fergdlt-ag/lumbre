@@ -52,6 +52,7 @@ class MorePages(a: MainActivity) : Pages(a) {
         val menu = Menu(a)
         a.updates.menu(h, menu)
         menu.add("🗺", R.string.personal_map) { a.personalMap() }
+        menu.add("👣", R.string.shadow) { a.shadows.open() }
         if (r != null && r.last != null && r.speaking == null && !r.recording) menu.add("🔁", R.string.replay) {
             a.volume.audible()
             Radio.on?.replay()

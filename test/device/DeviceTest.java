@@ -1116,6 +1116,9 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.strip_on);
             back();
             until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
+            test("my-shadow", () -> shadow(lm, trip));
+            chat();
+            wait("Al monte", 2);
             clickStart("Al monte");
             click(R.string.im_back);
             until("Luna knows that we are back", () -> luna.h.outings.walk(trip).over && radio().hearth.outings.outing() == null);
@@ -1994,11 +1997,28 @@ public final class DeviceTest extends Instrumentation {
         });
         test("leave", () -> {
             home();
+            Effort mine = new Effort(System.currentTimeMillis() - 3_600_000); // one of ours, which is not of the tribe
+            mine.began = 1000;
+            for (int n = 0; n <= 100; n++) mine.add(1000 + n * 2000, 40_850_000 + n * 50, -3_950_000, 4);
+            mine.finish(201_000);
+            Tracker.efforts(app).save(mine);
             click(R.string.more);
             click(R.string.leave);
             click(R.string.leave);
             sees(R.string.light);
             check(!Vault.any(app) && new File(app.getFilesDir(), "hearth").list().length == 0, "nothing stays on the phone");
+            Effort kept = new Efforts(Vault.disk(app, Vault.EFFORTS)).load(mine.id); // as after a restart, with the key that Android keeps
+            check(kept != null && kept.points.size() == 101 && kept.whole(), "but our own walk does");
+            click(R.string.shadow);
+            sees(R.string.shadow_help);
+            runOnMainSync(() -> ((MainActivity) screen).shadows.one(mine.id));
+            until("it can be seen without any tribe", () -> viewOf(R.string.shadow_shape) != null);
+            click(R.string.shadow_delete);
+            sees(R.string.shadow_delete_sure);
+            click(R.string.shadow_delete);
+            until("and deleted", () -> Tracker.efforts(app).all().isEmpty() && new File(app.getFilesDir(), "efforts").list().length == 1);
+            back();
+            sees(R.string.light);
         });
     }
 
@@ -2407,6 +2427,115 @@ public final class DeviceTest extends Instrumentation {
     private void open() throws Exception {
         screen = startActivitySync(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         until("Lumbre is on the screen", () -> Radio.screen);
+    }
+
+    /** Writing down a run of our own in the middle of an outing that others see. The satellites are ours, and move five metres twice a second. */
+    private void shadow(android.location.LocationManager lm, Item trip) throws Exception {
+        boolean[] on = {true};
+        Thread legs = new Thread(() -> {
+            for (int n = 0; on[0]; n++) {
+                android.location.Location l = new android.location.Location("gps");
+                l.setLatitude(40.95 + n * 5 / 111195.);
+                l.setLongitude(-3.95);
+                l.setAccuracy(5);
+                l.setTime(System.currentTimeMillis());
+                l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                try {
+                    lm.setTestProviderLocation("gps", l);
+                } catch (RuntimeException e) {
+                    // Switched off for a moment.
+                }
+                SystemClock.sleep(500);
+            }
+        });
+        int seen = luna.h.outings.walk(trip).points.size(), said = luna.h.story.all().size();
+        legs.start();
+        try {
+            home();
+            click(R.string.more);
+            click(R.string.shadow);
+            sees(R.string.shadow_mine);
+            click(R.string.shadow_record);
+            sees(R.string.shadow_shared);
+            sees(R.string.shadow_ready);
+            shot("shadow-ready");
+            click(R.string.shadow_start);
+            until("it is writing", () -> Tracker.getOn() != null);
+            sees(R.string.shadow_finish);
+            away();
+            until("also in the pocket", 60, () -> Tracker.getOn().getEffort().far > 150);
+            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 31), "and Android says so");
+            open();
+            sees(R.string.shadow_finish);
+            shot("shadow-live");
+            click(R.string.shadow_finish);
+            long asked = SystemClock.elapsedRealtime();
+            sees(R.string.shadow_finish_ask);
+            Thread.sleep(6000);
+            long began = Tracker.getOn().getEffort().began;
+            click(R.string.shadow_save);
+            until("there it is", () -> viewOf(R.string.shadow_shape) != null);
+            shot("shadow-one");
+            Effort e = Tracker.efforts(app).load(Tracker.efforts(app).all().get(0).id);
+            check(e.whole() && e.far > 150 && e.points.size() > 7, "whole: " + e.far + " m, " + e.points.size() + " points, missing " + e.missing);
+            check(Tracker.getOn() == null && e.lasted <= asked - began, "until the button, and not until the answer");
+            check(luna.h.story.all().size() == said && luna.h.outings.walk(trip).points.size() <= seen + 1 && radio().hearth.outings.outing() != null, "nobody else hears of it, and the outing goes on as it was");
+
+            back();
+            click(R.string.shadow_record);
+            sees(R.string.shadow_ready);
+            click(R.string.shadow_start);
+            until("another one", () -> Tracker.getOn() != null && Tracker.getOn().getEffort().points.size() > 1);
+            app.stopService(new Intent(app, Tracker.class)); // as Android does
+            until("it is cut off", () -> Tracker.getOn() == null);
+            long cut = Tracker.broken(app).id;
+            lm.setTestProviderEnabled("gps", false);
+            open();
+            click(R.string.shadow_go_on);
+            sees(R.string.shadow_off);
+            sees(R.string.shadow_keep);
+            check(Tracker.getOn() == null && Tracker.broken(app).id == cut, "without satellites it does not go on blindly, and is still there");
+            lm.setTestProviderEnabled("gps", true);
+            runOnMainSync(() -> { // back from the settings
+                ((MainActivity) screen).shadows.pause();
+                ((MainActivity) screen).shadows.resume();
+            });
+            until("it goes on", () -> Tracker.getOn() != null && Tracker.getOn().getEffort().points.size() > 3);
+            check(Tracker.getOn().getEffort().id == cut, "the same one");
+            lm.setTestProviderEnabled("gps", false);
+            sees(R.string.shadow_off);
+            sees(R.string.shadow_settings);
+            lm.setTestProviderEnabled("gps", true);
+            click(R.string.shadow_finish);
+            click(R.string.shadow_discard);
+            sees(R.string.shadow_delete_sure);
+            click(R.string.shadow_discard);
+            until("thrown away", () -> Tracker.getOn() == null && Tracker.efforts(app).all().size() == 1);
+            runOnMainSync(() -> ((MainActivity) screen).shadows.one(e.id));
+            click(R.string.shadow_delete);
+            sees(R.string.shadow_delete_sure);
+            click(R.string.shadow_delete);
+            until("nothing is left", () -> Tracker.efforts(app).all().isEmpty());
+
+            Effort day = new Effort(1); // twelve hours, with a hole
+            for (int n = 0; n < 21_600; n++) if (n < 9000 || n > 9100) day.add(n * 2000, 40_850_000 + (int) (20_000 * Math.sin(n / 300.)) + n * 3, -3_950_000 + (int) (30_000 * Math.cos(n / 700.)), 4);
+            runOnMainSync(() -> {
+                TrackView v = new TrackView(app, day.points);
+                long t = SystemClock.elapsedRealtime();
+                v.layout(0, 0, 1000, 600);
+                Bitmap b = Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888);
+                for (int n = 0; n < 5; n++) v.draw(new android.graphics.Canvas(b));
+                t = SystemClock.elapsedRealtime() - t;
+                int dots = 0;
+                for (int x = 0; x < 1000; x += 5) for (int y = 0; y < 600; y += 5) if (b.getPixel(x, y) == Screen.FLAME) dots++;
+                check(dots > 50 && t < 1500, "twelve hours are drawn at once: " + t + " ms, " + dots);
+            });
+        } finally {
+            on[0] = false;
+            legs.join();
+            runOnMainSync(() -> { if (Tracker.getOn() != null) Tracker.getOn().discard(); });
+        }
     }
 
     private void away() throws Exception {
