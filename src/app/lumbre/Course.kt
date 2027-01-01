@@ -32,10 +32,7 @@ class Course(e: Effort) {
         val s = ArrayList<Double>()
         val a = ArrayList<Double>()
         val b = ArrayList<Double>()
-        val end = e.points.last()
-        var n = e.points.size // whoever has arrived stands there, and the place trembles: the way ends when we came close for good
-        while (n > 3 && hypot(east(e.points[n - 1]) - east(end), north(e.points[n - 1]) - north(end)) <= CLOSE) n--
-        for (p in e.points.subList(0, minOf(n + 1, e.points.size))) {
+        for (p in e.points.subList(0, arrived(e.points) + 1)) {
             val px = east(p)
             val py = north(p)
             val t = p[0] / 1000.0
@@ -55,10 +52,32 @@ class Course(e: Effort) {
         far = s.toDoubleArray()
         // When we set off: from how fast the first part went, since the first places tremble too
         val i = far.indexOfFirst { it >= 15 }
-        val j = far.indexOfFirst { it >= 60 }
+        val j = if (i < 0) -1 else far.indexOfFirst { it >= far[i] + 40 }
         val zero = if (j < 0) b[0] else (b[i] - (a[j] - b[i]) * far[i] / (far[j] - far[i])).coerceIn(0.0, a[i])
         came = DoubleArray(a.size) { max(0.0, a[it] - zero) }
         went = DoubleArray(b.size) { max(0.0, b[it] - zero) }
+    }
+
+    /** The point at which we arrived. Whoever then stands there goes on trembling; whoever presses the button at once does not, and that is the last one. */
+    private fun arrived(all: List<IntArray>): Int {
+        val end = all.last()
+        val rest = all.filter { end[0] - it[0] <= DWELL }
+        val before = all.lastOrNull { end[0] - it[0] >= DWELL } ?: return all.size - 1
+        if (hypot(east(before) - east(end), north(before) - north(end)) > 9) return all.size - 1 // still going
+        val x = rest.sumOf { east(it) } / rest.size
+        val y = rest.sumOf { north(it) } / rest.size
+        fun off(n: Int) = hypot(east(all[n]) - x, north(all[n]) - y)
+        var n = all.size - 1
+        while (n > 2 && off(n - 1) <= CLOSE) n--
+        while (n < all.size - 1 && off(n) > 5) n++
+        return n
+    }
+
+    /** So many metres beyond the finish, in the direction in which one arrives. Nothing if we are not there yet. */
+    fun over(x: Double, y: Double): Double {
+        val n = far.size - 1
+        val long = far[n] - far[n - 1]
+        return max(0.0, ((x - this.x[n]) * (this.x[n] - this.x[n - 1]) + (y - this.y[n]) * (this.y[n] - this.y[n - 1])) / long)
     }
 
     /** Is there a way at all? */
@@ -144,5 +163,6 @@ class Course(e: Effort) {
         private const val STILL = 3.0
         private const val WAIT = 6.0
         private const val CLOSE = 12.0
+        private const val DWELL = 10_000
     }
 }

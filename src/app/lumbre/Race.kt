@@ -40,15 +40,18 @@ class Race(@JvmField val course: Course, private val from: Double) { // from: ho
         val step = here - along
         val moved = last?.let { hypot(x - it[0], y - it[1]) } ?: step
         if (step > 1.05 * moved + 40) unseen += step // the way between makes a turn that we may not have made. Along a straight one nothing can be gained
+        if (since > LOST) gaps.clear() // what we knew before says nothing about now
+        val over = if (here < course.length() - 3) 0.0 else course.over(x, y) // between two points we ran past the finish
+        val passed = t - if (over > 0 && step + over > 0) min(since, over * since / (step + over)) else 0.0
         along = here
         sure = t
         last = doubleArrayOf(x, y)
-        gaps.addLast(course.time(here) - zero - t)
+        gaps.addLast(course.time(here) - zero - passed)
         if (gaps.size > 5) gaps.removeFirst()
         if (here < course.length() - 3) return
         done = true
         gap = gaps.last()
-        unsure = max(2.0, 16 / max(.5, course.length() / max(1.0, course.lasted())))
+        unsure = max(2.0, 20 / max(.5, course.length() / max(1.0, course.lasted())))
     }
 
     /** How far along the way this place is, or null if it is not on the part where we can be. */

@@ -26,6 +26,8 @@ M = [
 ('where we were after the end','Efforts.kt','for (n in blocks(size) until blocks(was))','for (n in 0 until 0)'),
 ('the last block as it was','Efforts.kt','minOf(was, size) / Effort.BLOCK until','was / Effort.BLOCK until'),
 ('the nearest part of the way','Race.kt','val high = min(course.length(), along + most * since + 15)','val high = course.length()'),
+('still ahead after the dark','Race.kt','if (since > LOST) gaps.clear()','if (false) gaps.clear()'),
+('a present at the finish','Race.kt','- zero - passed','- zero - t'),
 ('a shortcut wins','Race.kt','unseen += step','unseen += 0.0'),
 ('the other way','Race.kt','< -.3 * long','< -3 * long'),
 ('another switching on','Effort.kt','!over && boot == this.boot','!over'),

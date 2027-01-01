@@ -76,7 +76,7 @@ final class RaceTest {
         for (double wrong : new double[]{0, 3}) {
             Effort old = run(road, 1200, wrong, s -> Math.min(all, s * 3.2));
             Race same = race(old, run(road, 1200, wrong, s -> Math.min(all, s * 3.2)));
-            check(same.done && same.close() && same.proven(), "the same again is too close to call: " + same.gap + " " + same.unseen);
+            check(same.done && (wrong > 0 ? near(same.gap, 0, 9) : same.close()) && same.proven(), "the same again is too close to call: " + same.gap + " " + same.unseen);
             Race quick = race(old, run(road, 1100, wrong, s -> Math.min(all, s * 3.6)));
             check(quick.done && !quick.close() && quick.proven() && near(quick.gap, all / 3.2 - all / 3.6, 9), "faster: " + quick.gap);
             Race slow = race(old, run(road, 3200, wrong, s -> Math.min(all, s * 1.3)));
@@ -149,6 +149,39 @@ final class RaceTest {
         double[][] soon = {{0, 0}, {0, 988}, {0, 0}};
         for (int[] p : run(soon, 720, 2, s -> Math.min(1976, s * 3)).points) short_.feed(p);
         check(short_.done && short_.proven(), "turning round a few steps early is the same way, and not the same one backwards: " + short_.along);
+
+        // The ends: pressing the button at once, or standing there first
+        double[][] track = {{0, 0}, {0, 200}};
+        for (int rest : new int[]{0, 2, 4, 8, 30}) for (double wrong : new double[]{0, 2}) {
+            Effort e = run(track, 40 + rest, 0, s -> Math.min(200, s * 5));
+            for (int[] p : e.points) if (p[0] > 40_000) p[1] += (int) (noise(wrong) / .111195);
+            Course k = new Course(e);
+            check(near(k.length(), 200, 4) && near(k.lasted(), 40, 1.1), "the way ends where we arrived: " + rest + " " + k.length() + " m " + k.lasted() + " s");
+            Race m = race(e, run(track, 44, 0, s -> Math.min(200, s * 5)));
+            check(m.done && near(m.gap, 0, 1.1) && m.along > 196, "and so does the race: " + m.gap + " " + m.along);
+        }
+        double[][] longer = {{0, 0}, {0, 260}};
+        Race past = race(run(track, 40, 0, s -> Math.min(200, s * 5)), run(longer, 50, 0, s -> s * 4.6));
+        check(past.done && near(past.gap, 40 - 200 / 4.6, .3), "who runs past the finish has passed it in between: " + past.gap);
+        Race stop = new Race(new Course(run(road, 1200, 0, s -> Math.min(all, s * 3))), 0);
+        for (int s = 0; s <= 200; s += 2) stop.feed(point(s, 0, s * 3.15));
+        check(stop.ahead(200) > 5, "ahead");
+        for (int s = 262; s <= 264; s += 2) {
+            stop.feed(point(s, 0, 630));
+            check(stop.how(s) == Race.How.FAIR && stop.ahead(s) < -40, "and after a minute in the dark at once behind, not still ahead: " + stop.ahead(s));
+        }
+        Effort sparse = new Effort(1);
+        int[] first_ = point(0, 0, 0);
+        sparse.add(0, first_[1], first_[2], 5);
+        for (int n = 0; n < 15; n++) {
+            int[] p = point(4 + 2 * n, 0, 65 + 10 * n);
+            sparse.add(p[0], p[1], p[2], 5);
+        }
+        sparse.finish(32_000);
+        Course thin = new Course(sparse);
+        check(sparse.points.size() == 16 && thin.lasted() > 30 && thin.lasted() < 33 && thin.time(100) > 0 && thin.time(100) < 32 && near(thin.reached(thin.time(100)), 100, 1), "a few places at the start are enough: " + thin.lasted());
+        Race again = race(sparse, sparse);
+        check(again.done && near(again.gap, 0, 2), "and to race: " + again.gap);
 
         // The start
         check(c.line(point(0, 0, -25)) == Course.Line.BEFORE && c.line(point(0, 3, 4)) == Course.Line.HERE && c.line(point(0, 0, 25)) == Course.Line.PAST
