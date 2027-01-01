@@ -22,6 +22,9 @@ class Race(@JvmField val course: Course, from: Double) { // from: how far beyond
     private var sure = 0.0           // when we last knew how far we were, in seconds
     private var heard = 0.0          // and when the satellites last said anything
     private var last: DoubleArray? = null // the last sure place
+    private var top = from           // as far as we have come
+    private var came = 0.0           // when we got there, in seconds
+    private var dim = 0.0            // and for how long before that nobody saw us
     private val lately = ArrayDeque<DoubleArray>() // seconds, east, north: to see which way we go
     private val gaps = ArrayDeque<Double>()
     private val most = max(5.0, 2 * course.fastest())
@@ -50,12 +53,32 @@ class Race(@JvmField val course: Course, from: Double) { // from: how far beyond
         last = doubleArrayOf(x, y)
         gaps.addLast(course.time(here) - zero - passed)
         if (gaps.size > 5) gaps.removeFirst()
-        if (here < course.length() - 3) return
+        if (here > top + 3 || since > LOST) {
+            top = here
+            came = t
+            dim = if (since > SPARSE) since else 0.0
+        }
+        if (here < course.length() - 3) {
+            if (t - came >= LOST) rest(t)
+            return
+        }
+        // It was some time in between, and nobody saw when
+        end(gaps.last(), passed, if (since > SPARSE) max(passed - before, t - passed) else 0.0)
+    }
+
+    private fun end(gap: Double, arrived: Double, blind: Double) {
         done = true
-        gap = gaps.last()
-        arrived = passed
-        unsure = max(2.0, 20 / max(.5, course.length() / max(1.0, course.lasted())))
-        if (since > SPARSE) unsure += max(passed - before, t - passed) // it was some time in between, and nobody saw when
+        this.gap = gap
+        this.arrived = arrived
+        unsure = max(2.0, 20 / max(.5, course.length() / max(1.0, course.lasted()))) + blind
+    }
+
+    /**
+     * We stand here, or say that this is the end. The satellites are some metres wrong, and standing at the same door that does not change: so whoever is
+     * that near to the finish has arrived. Both are compared at the place to which we got, and when we got there, so the metres that are missing help nobody.
+     */
+    fun rest(seconds: Double) {
+        if (!done && seconds - sure <= LOST && along > top - 10 && course.length() - top <= DOOR) end(course.time(top) - zero - came, came, dim)
     }
 
     /** How far along the way this place is, or null if it is not on the part where we can be. */
@@ -109,6 +132,7 @@ class Race(@JvmField val course: Course, from: Double) { // from: how far beyond
 
     private companion object {
         const val LOST = Effort.HOLE / 1000.0
+        const val DOOR = 20.0  // metres
         const val SPARSE = 4.0 // seconds. Longer than between two points that follow each other
     }
 }

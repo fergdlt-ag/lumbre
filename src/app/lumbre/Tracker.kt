@@ -189,7 +189,12 @@ class Tracker : Service(), LocationListener {
         e.left = battery()
         e.finish(at)
         e.cut = alone
-        race?.let { e.judge(it) }
+        race?.let { // once more, and only with what there was until that moment
+            val r = Race(it.course, e.from / 10.0)
+            for (p in e.points) r.feed(p)
+            r.rest((at - e.began) / 1000.0)
+            e.judge(r)
+        }
         efforts(this).save(e)
         end(if (aloud) verdict(this, e, true) else null)
         if (alone) getSystemService(NotificationManager::class.java).notify(TOLD, notice(LOUD, getString(R.string.shadow_ended)).setAutoCancel(true).build())
