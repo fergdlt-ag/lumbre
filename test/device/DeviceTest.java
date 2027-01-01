@@ -1064,7 +1064,7 @@ public final class DeviceTest extends Instrumentation {
                     l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
                     lm.setTestProviderLocation("gps", l);
                     Thread.sleep(500);
-                    for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (("" + dog.id).equals(n.getTag()) && n.getId() == 13) notice[0] = n;
+                    for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (n.getId() == 13 && n.getTag() != null && n.getTag().endsWith(" " + dog.id)) notice[0] = n;
                     return notice[0] != null;
                 });
                 String all = "" + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE) + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
@@ -1073,8 +1073,10 @@ public final class DeviceTest extends Instrumentation {
                 sees("mind the dog");
                 sees(R.string.pin_talk);
                 shot("waits");
+                nm.notify(notice[0].getTag(), 13, notice[0].getNotification()); // as if nobody had tapped it
+                until("the notice is there", () -> java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 13));
                 luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 0);
-                nm.cancel("" + dog.id, 13);
+                until("and goes away when she takes it back", () -> java.util.Arrays.stream(nm.getActiveNotifications()).noneMatch(n -> n.getId() == 13));
                 back();
                 home();
             });
@@ -1329,6 +1331,18 @@ public final class DeviceTest extends Instrumentation {
             click(R.string.pin_off);
             until("nor does it wait there any more", () -> ben.h.pins.of(his) == null);
             until("and it says so", () -> find(app.getString(R.string.pin_waits, 100)) == null);
+            android.graphics.Bitmap sky = android.graphics.Bitmap.createBitmap(320, 240, android.graphics.Bitmap.Config.ARGB_8888);
+            sky.eraseColor(0xFF3377CC);
+            java.io.ByteArrayOutputStream jpeg = new java.io.ByteArrayOutputStream();
+            sky.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, jpeg);
+            Item photo = ben.h.share(Item.PHOTO, new ByteArrayInputStream(jpeg.toByteArray()), jpeg.size(), 320, 240, Hearth.nobody());
+            check(ben.h.pins.put(photo, new int[]{40_850_000, -3_950_000}, 50), "a photo waits too");
+            until("we have it, and where", () -> radio().hearth.story.get(photo.id) != null && radio().hearth.story.get(photo.id).whole && radio().hearth.pins.of(radio().hearth.story.get(photo.id)) != null);
+            runOnMainSync(() -> ((MainActivity) screen).pins.open(radio().hearth.story.get(photo.id)));
+            until("and there it is, with its place", () -> viewOf(R.string.photo) != null && viewOf(R.string.pin_map) != null);
+            shot("place-photo");
+            back();
+            ben.h.delete(photo);
         });
         test("gallery", () -> {
             File file = new File(dir("gallery"), "marked.jpg");

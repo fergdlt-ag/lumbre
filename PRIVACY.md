@@ -14,6 +14,7 @@ Your name and animal, messages, voice, photos, videos, tasks, costs and outings 
 |---|---|---|
 | Messages, voice, photos, videos, tasks, costs | The people of that conversation | To talk to them |
 | Your precise location, with the screen off too | The people of the conversation where you started the outing. See *Outings* below | So that they know where you are |
+| A message that you leave in a place: where on the map, and how near one has to be | The people whom that message was for. You do not hear who came by, and neither does anybody else | So that it comes out there |
 | What a sensor at home says, its name and the time, if you turn on a plugin | The people of that tribe. The name can be that of a room | So that everybody knows |
 | Your internet address, and when you send something | The relay, the server that passes the sealed packets along. It cannot open them. The first one is `broker.hivemq.com`, of HiveMQ; a group can use its own | Phones cannot reach each other directly over mobile networks |
 | Whom an envelope is for | The other phones of your group, which may carry it without being able to open it | So that it arrives when you are not online at the same time |
@@ -34,12 +35,14 @@ You can refuse any of them. Whatever does not need it goes on working.
 
 While one lasts, your phone asks for its position every five minutes. The way can have gaps. It stops when you say that you are back, when you press **Stop sharing**, or by itself twelve hours after the time you gave.
 
+If somebody has left you a message in a place, your phone looks for itself every 15 to 60 seconds when you are close to one. The others still get a point every five minutes, and nothing that tells them why.
+
 - **You are back:** no new points. The way you walked stays in the conversation, on your phone and on theirs, and what they still lack can arrive later.
 - **Stop sharing:** the outing is deleted too, on your phone and, by asking them, on theirs. A phone that is off or out of reach deletes it when it hears of it. A copy that somebody saved stays.
 
 ## How long, and how to delete
 
-Voice and videos are kept for a month. Words and photos stay until their author deletes them: hold your message to ask every phone to delete it. A phone with a changed app, or a copy that somebody saved, may keep it. Of a sensor only the last values are kept. **More** lets you leave a group, which erases it from your phone. Uninstalling Lumbre erases what Lumbre keeps for itself on that phone. What you saved in the gallery or exported stays where you put it, and what you sent stays with the people you sent it to.
+Voice and videos are kept for a month, except a voice that waits in a place, which stays until its author takes it back. Words and photos stay until their author deletes them: hold your message to ask every phone to delete it. A phone with a changed app, or a copy that somebody saved, may keep it. Of a sensor only the last values are kept. **More** lets you leave a group, which erases it from your phone. Uninstalling Lumbre erases what Lumbre keeps for itself on that phone. What you saved in the gallery or exported stays where you put it, and what you sent stays with the people you sent it to.
 
 ## Questions
 

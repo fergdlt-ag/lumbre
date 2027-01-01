@@ -227,7 +227,8 @@ class Radio : Service() {
         private set
 
     @Volatile private var pace = PACE    // how often we look
-    private var marked = 0L              // the last point of the way
+    private var marking = 0L             // on which outing
+    private var marked = 0L              // and when its next point is due
     private var stood: IntArray? = null  // where we were last. Only from the main thread
 
     private val steps = object : LocationListener {
@@ -235,9 +236,11 @@ class Radio : Service() {
             if (l.hasAccuracy() && l.accuracy > 200) return
             wake.acquire(3000)
             out()?.let {
-                // Next to a message that waits we look more often, but the way has a point every five minutes all the same
-                if (pace == PACE || l.time - marked >= PACE - 30_000) {
-                    marked = l.time
+                val trip = it.hearth.outings.outing()?.id ?: 0L
+                val next = Route.next(if (trip == marking) marked else 0, l.time, pace < PACE)
+                if (next > 0) {
+                    marking = trip
+                    marked = next
                     it.hearth.outings.here(l.time, l.latitude, l.longitude)
                 }
                 nearby(intArrayOf(Spot.millionths(l.latitude), Spot.millionths(l.longitude)))
@@ -661,6 +664,9 @@ class Radio : Service() {
         changed()
     }
 
+    /** What they left somewhere no longer waits there, or has moved. */
+    fun lifted(c: Camp, i: Item) = main.post { notices.lifted(c, i) }
+
     fun called(person: Int): String = here.called(person)
 
     /** Who speaks into it. In another tribe than ours, also which one. */
@@ -807,7 +813,7 @@ class Radio : Service() {
         private const val BEAT = 4 * 60_000L
         private const val QUIET = 10 * 60_000L
         private const val FRESH = 2 * 60_000L
-        private const val PACE = 5 * 60_000L
+        private const val PACE = Route.PACE
 
         @Volatile @JvmField var on: Radio? = null         // the running radio, or null
         @Volatile @JvmField var watcher: Runnable? = null // the screen, told on the main thread when something changes

@@ -25,6 +25,7 @@ M = [
 ('away for a month, and never told','Pins.kt','if (pin.told[p.device] !in flying &&','if (false &&'),
 ('told for ever','Pins.kt','p.told[n.to] = 0','p.told[n.to] = 1'),
 ('silence is said','Pins.kt','i.kind == Item.VOICE && here(i)','i.kind == Item.VOICE'),
+('the way tells that something waits','Route.kt','time < due - (if (often) 0 else EARLY) -> 0','false -> 0'),
 ('said at every step','Pins.kt','h.world.now() - it.said >= Pin.AGAIN','true'),
 ('the voice of a place grows old','Voices.kt','&& n.substring(prefix.length) !in except',''),
 ('things of yesterday','Things.kt','t.time <= was.time','false'),

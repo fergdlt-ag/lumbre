@@ -36,7 +36,7 @@ class MainActivity : Screen() {
     private var pendingChat: Long? = null
     private var pendingCamp = -1
     private var pendingThings = false         // the page of the things at home
-    private var pendingPin = 0L               // a message that waits where we are
+    private var pendingPin: String? = null    // a message that waits where we are: which one, and since when
     private var pendingPlans = false          // the drawer, once the conversation is there
     private var restoreChat = false
 
@@ -89,7 +89,7 @@ class MainActivity : Screen() {
             pendingThings = true
             refresh()
         } else if (a.startsWith("pin ")) {
-            pendingPin = a.substring(4).toLong()
+            pendingPin = a.substring(4)
             refresh()
         } else if (a == "open") refresh()
         else if (a.startsWith("notes ") || a.startsWith("plans ")) {
@@ -216,12 +216,13 @@ class MainActivity : Screen() {
             plugins.page()
             return true
         }
-        if (pendingPin != 0L && r.hearth.me != 0) {
-            val i = r.hearth.story.get(pendingPin)
-            pendingPin = 0
-            if (i != null && r.hearth.pins.of(i) != null) {
+        val pin = pendingPin
+        if (pin != null && r.hearth.me != 0) {
+            pendingPin = null
+            val i = r.hearth.story.get(pin.substringBefore(' ').toLong())
+            if (i != null) {
                 chats.open(r.hearth, i.circle()) // Back goes there
-                pins.open(i)
+                if ("${r.hearth.pins.of(i)?.time}" == pin.substringAfter(' ')) pins.open(i) // not if it has moved meanwhile
                 return true
             }
         }

@@ -142,7 +142,7 @@ class Notices(private val radio: Radio) {
     /** The message has been withdrawn, or is too old. */
     fun removed(c: Camp, i: Item) {
         if (i.kind == Item.OUTING) all().cancel("${i.id}", LATE)
-        else all().cancel("${i.id}", WAITS)
+        else lifted(c, i)
         announce(c, i, false) // what is left
         if (ringing == i.id) all().cancel(RINGS)
     }
@@ -187,8 +187,10 @@ class Notices(private val radio: Radio) {
     /** A message waits here for us. Its words stay inside if they are only for us. */
     fun waits(c: Camp, i: Item) {
         val text = if (i.kind == Item.TEXT && i.family) i.text else says(if (i.kind == Item.VOICE) R.string.pin_voice else R.string.private_note)
-        all().notify("${i.id}", WAITS, long(NEAR, says(R.string.pin_title, c.called(i.author)), text).setContentIntent(screen(21, "pin ${i.id}@${c.id}")).build())
+        all().notify("${c.id} ${i.id}", WAITS, long(NEAR, says(R.string.pin_title, c.called(i.author)), text).setContentIntent(screen(21, "pin ${i.id} ${c.hearth.pins.of(i)?.time}@${c.id}")).build())
     }
+
+    fun lifted(c: Camp, i: Item) = all().cancel("${c.id} ${i.id}", WAITS)
 
     /** Our own outing is over. */
     fun home() {

@@ -1,5 +1,6 @@
 package app.lumbre
 
+import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -74,10 +75,8 @@ class PinPages(a: MainActivity) : Pages(a) {
         last.addView(a.button(R.string.pin_put, true) {
             val at = map.goal
             if (at == null) a.toast(R.string.pin_where)
-            else {
-                h.pins.put(i, at, map.near)
-                a.goBack()
-            }
+            else if (h.pins.put(i, at, map.near)) a.goBack()
+            else a.toast(R.string.pin_not)
         }, a.share(Screen.WRAP, 8))
         root.addView(last, a.wide(8))
         choosing = map
@@ -113,7 +112,16 @@ class PinPages(a: MainActivity) : Pages(a) {
             val words = ScrollView(a)
             words.addView(a.plain(i.text, 20f).also { it.setTextColor(FireView.CREAM) })
             root.addView(words, LinearLayout.LayoutParams(Screen.FILL, a.dp(140)))
-        } else if (i.kind == Item.VOICE) root.addView(a.button(R.string.pin_hear, true) {
+        } else if (i.media()) {
+            val box = a.column()
+            box.gravity = Gravity.CENTER_HORIZONTAL
+            val how = a.plain("", 18f)
+            how.setTextColor(FireView.CREAM)
+            box.addView(how)
+            a.photos.picture(box, how, r.hearth, i)
+            root.addView(box, a.wide(8))
+        } else if (!r.hearth.pins.here(i)) root.addView(a.words(if (i.time < r.now() - Voices.KEEP) R.string.voice_gone else R.string.voice_coming, 18, false), a.wide(8))
+        else root.addView(a.button(R.string.pin_hear, true) {
             a.volume.audible()
             r.play(i)
         }, a.wide(8))

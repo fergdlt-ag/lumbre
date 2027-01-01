@@ -371,7 +371,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
             else a.getString(R.string.waiting, a.names(i.list.asIterable()))
     }
 
-    private fun voice(r: Radio, i: Item) = if (i.time < r.now() - Voices.KEEP && r.hearth.pins.of(i) == null) a.getString(R.string.voice_gone)
+    private fun voice(r: Radio, i: Item) = if (i.time < r.now() - Voices.KEEP && (r.hearth.pins.of(i) == null || !r.hearth.pins.here(i))) a.getString(R.string.voice_gone)
         else if (r.hearth.missing(i)) "\u26a0  " + a.getString(R.string.voice_missing)
         else if (i.length == 0) a.getString(R.string.voice_coming)
         else "\u25b6  " + String.format("%d:%02d", i.length / 600, i.length / 10 % 60)
@@ -438,11 +438,11 @@ class ChatPages(a: MainActivity) : Pages(a) {
             names.add(a.getString(text))
             jobs.add(job)
         }
-        if (i.kind != Item.OUTING) {
-            val p = h.pins.of(i)
+        val p = h.pins.of(i)
+        if (h.pins.can(i)) {
             offer(if (p == null) R.string.pin_on else R.string.pin_move) { a.pins.choose(i) }
-            if (p != null) offer(R.string.pin_off) { h.pins.put(i, p.at(), 0) }
         }
+        if (p != null) offer(R.string.pin_off) { h.pins.put(i, p.at(), 0) }
         offer(R.string.delete) {
             AlertDialog.Builder(a).setMessage(R.string.delete_sure).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.delete) { _, _ -> h.delete(i) }.show()

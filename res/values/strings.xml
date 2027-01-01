@@ -533,4 +533,5 @@
     <string name="pin_voice">A voice. Tap to hear it.</string>
     <string name="pin_hear">▶  Hear it</string>
     <string name="pin_talk">To the conversation</string>
+    <string name="pin_not">It could not be left there: it is no longer on this phone.</string>
 </resources>

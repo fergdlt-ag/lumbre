@@ -532,4 +532,5 @@
     <string name="pin_voice">Una voz. Toca para oírla.</string>
     <string name="pin_hear">▶  Oírlo</string>
     <string name="pin_talk">A la conversación</string>
+    <string name="pin_not">No se ha podido dejar: ya no está en este teléfono.</string>
 </resources>
