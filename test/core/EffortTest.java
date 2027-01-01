@@ -161,6 +161,13 @@ final class EffortTest {
 
     private static void disk() throws Exception {
         raced();
+        for (int gap : new int[]{-12_500, 12_500, -12_499, 9_500}) {
+            Effort half = begin(80);
+            half.verdict = gap < 0 ? Effort.LOST : Effort.WON;
+            half.gap = gap;
+            half.arrived = 100_000;
+            check(Math.abs(half.then() - half.now()) == Math.round(Math.abs(gap) / 1000.), "the times differ by what we say, also by a half: " + half.now() + " " + half.then());
+        }
         times(0);
         times(10);
         for (int kept : new int[]{1, 449, 450, 451, 899, 900, 901}) for (int more : new int[]{1, 2, 30, 460}) {

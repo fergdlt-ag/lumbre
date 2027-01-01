@@ -1,6 +1,7 @@
 package app.lumbre
 
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -60,7 +61,7 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
     fun then() = Math.round((arrived + gap) / 1000.0).toInt()
 
     /** And now. The two differ by what we say that they do. */
-    fun now() = if (verdict in WON..OPEN) then() - Math.round(gap / 1000.0).toInt() else lasted / 1000
+    fun now() = if (verdict in WON..OPEN) then() - (if (gap < 0) -1 else 1) * Math.round(abs(gap) / 1000.0).toInt() else lasted / 1000
 
     /** What came of the race, as far as it got. */
     fun judge(r: Race) {
