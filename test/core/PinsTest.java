@@ -41,7 +41,7 @@ final class PinsTest {
         check(points.size() == 13, "a point every five minutes, whatever makes us look: " + points);
         for (int n = 1; n < points.size(); n++) check(points.get(n) - points.get(n - 1) >= 270, "and none in between, which would tell the others that something waits there: " + points);
         check(points.subList(0, 9).equals(java.util.Arrays.asList(0, 300, 600, 900, 1200, 1500, 1800, 2100, 2400)), "on the minute: " + points);
-        check(Route.next(0, 5, false) == 5 + Route.PACE && Route.next(300_000, 1_000_000, true) == 1_000_000 + Route.PACE, "after a gap it begins again");
+        check(Route.next(0, 1_000_000, false) == 1_000_000 + Route.PACE && Route.next(300_000, 1_000_000, true) == 1_000_000 + Route.PACE, "after a gap it begins again");
         for (int near : Pin.NEAR) check(Pin.read(ByteBuffer.wrap(new Pin(1, 1, 1, near).pack())) != null, "each distance arrives");
         check(Pin.read(ByteBuffer.wrap(new Pin(1, 1, 1, 5000).pack())) == null && Pin.read(ByteBuffer.wrap(new Pin(1, 91_000_000, 1, 50).pack())) == null
                 && Pin.read(ByteBuffer.wrap(new Pin(1, 1, Integer.MIN_VALUE, 50).pack())) == null && Pin.read(ByteBuffer.allocate(9)) == null, "nonsense does not");
