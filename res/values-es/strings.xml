@@ -598,8 +598,9 @@
     <string name="shadow_voice_km">Cada kilómetro, y cuando uno adelante al otro.</string>
     <string name="shadow_voice_half">Cada 500 m, y cuando uno adelante al otro.</string>
     <string name="shadow_voice_time">Cada cinco minutos, y cuando uno adelante al otro.</string>
-    <string name="shadow_voice_wait">Esperando unos auriculares. Sin ellos no dice nada.</string>
-    <string name="shadow_voice_gone">Callado: «%1$s» no está en uso. Para oírlo en otro sitio, apaga esto y vuelve a encenderlo.</string>
+    <string name="shadow_voice_wait">Esperando «%1$s». Hasta entonces no dice nada.</string>
+    <string name="shadow_voice_first">Conecta tus auriculares para encenderlo.</string>
+    <string name="shadow_voice_here">Se oiría en «%1$s».</string>
     <string name="shadow_voice_cable">Auriculares con cable</string>
     <string name="shadow_voice_none">Este móvil no tiene una voz en español que funcione sin internet.</string>
 </resources>

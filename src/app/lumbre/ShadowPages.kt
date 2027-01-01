@@ -436,7 +436,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
 
     private var trial: Teller? = null // before the start: only to see whether this phone can speak
 
-    /** The switch for the headphones. What it gives back says, again and again, whether anything would be heard, and if not why. */
+    /** The switch for the headphones: a yes to those that are connected, which is remembered. What it gives back says, again and again, where it would be heard, and if not why. */
     private fun voice(page: LinearLayout, course: Course): () -> Unit {
         val box = CheckBox(a)
         box.setText(R.string.shadow_voice)
@@ -444,8 +444,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         box.setTextColor(FireView.CREAM)
         box.buttonTintList = ColorStateList.valueOf(Paper.GOLD)
         box.minHeight = a.dp(48)
-        box.isChecked = Teller.wanted(a)
-        val how = a.words(R.string.shadow_voice, 15, false)
+        val how = a.words(R.string.shadow_voice_first, 15, false)
         how.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         page.addView(box, a.wide(14))
         page.addView(how, a.wide(2))
@@ -454,32 +453,28 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             500 -> R.string.shadow_voice_half
             else -> R.string.shadow_voice_km
         })
-        val draw = {
-            val on = Teller.wanted(a)
+        val look: () -> Unit = {
+            val chosen = Teller.chosen(a)
+            val now = Teller.output(a)
+            val on = chosen != null && (now == null || Teller.key(now) == chosen)
             if (on && Tracker.on == null && trial == null) trial = Teller(a)
-            val who = Tracker.on?.teller ?: trial
-            val says = if (!on) "" else when (who?.able) {
-                null -> often
-                false -> a.getString(R.string.shadow_voice_none)
-                true -> {
-                    val heard = who?.heard() == true // first this: it looks where
-                    val where = who?.where()
-                    if (where == null) a.getString(R.string.shadow_voice_wait) else if (heard) often + "\n🎧 " + where else a.getString(R.string.shadow_voice_gone, where)
-                }
-            }
+            val able = (Tracker.on?.teller ?: trial)?.able
+            val says = if (!on) { if (now == null) a.getString(R.string.shadow_voice_first) else a.getString(R.string.shadow_voice_here, Teller.name(a, now)) }
+            else if (able == false) a.getString(R.string.shadow_voice_none)
+            else if (now == null) a.getString(R.string.shadow_voice_wait, Teller.name(a))
+            else often + "\n🎧 " + Teller.name(a)
             if (how.text.toString() != says) how.text = says
-            how.visibility = if (on) View.VISIBLE else View.GONE
+            if (box.isChecked != on) box.isChecked = on
         }
-        box.setOnCheckedChangeListener { _, yes ->
-            Teller.want(a, yes)
+        box.setOnClickListener {
+            val now = if (box.isChecked) Teller.output(a) else null
+            Teller.choose(a, now?.let { Teller.key(it) }, now?.let { Teller.name(a, it) })
+            trial?.close()
+            trial = null
             Tracker.on?.hear()
-            if (!yes) {
-                trial?.close()
-                trial = null
-            }
-            draw()
+            look()
         }
-        return draw
+        return look
     }
 
     private fun gap(s: Double) = if (kotlin.math.abs(s) < 2) a.getString(R.string.shadow_level) else a.getString(if (s > 0) R.string.shadow_ahead else R.string.shadow_behind, Tracker.seconds(a, s))

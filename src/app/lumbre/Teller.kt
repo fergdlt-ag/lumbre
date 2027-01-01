@@ -31,9 +31,8 @@ class Teller(context: Context) : Mouth.Sound {
     private val c = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val audio = c.getSystemService(AudioManager::class.java)
-    private val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-    private val mouth = Mouth(this)
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(how)
+    private val mouth = Mouth(this, chosen(c))
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(HOW)
         .setOnAudioFocusChangeListener({ if (it < 0) mouth.hush() }, main).build()
     private val wake = c.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumbre:teller").also { it.setReferenceCounted(false) }
 
@@ -70,7 +69,7 @@ class Teller(context: Context) : Mouth.Sound {
             val tongue = Locale.forLanguageTag(c.getString(R.string.tongue))
             val here = c.resources.configuration.locales[0]
             val best = engine.voices.orEmpty().filter { same(it, tongue) }.maxByOrNull { (if (near(it, here)) 10_000 else 0) + it.quality }
-            engine.setAudioAttributes(how)
+            engine.setAudioAttributes(HOW)
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) {}
                 override fun onDone(id: String?) = over(id)
@@ -82,7 +81,6 @@ class Teller(context: Context) : Mouth.Sound {
             Log.w("lumbre", "teller", e)
             false
         }
-        heard() // the headphones of now are those that are meant
     }
 
     /** On this phone, and in the language of our words. Some engines say "spa" and others "es". */
@@ -110,24 +108,7 @@ class Teller(context: Context) : Mouth.Sound {
 
     fun heard() = mouth.heard()
 
-    /** The name of the headphones to which we keep, if there are any. */
-    fun where() = mouth.where
-
-    override fun ears(): String? = if (able != true || closed) null else try {
-        routed()?.let { if (it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) c.getString(R.string.shadow_voice_cable) else it.productName.toString() }
-    } catch (e: RuntimeException) {
-        null
-    }
-
-    /** Where the sound would go, if that is one thing only and may be in somebody's ears. Older Androids do not say it: there only what is certain. */
-    @Suppress("DEPRECATION")
-    private fun routed(): AudioDeviceInfo? {
-        if (Build.VERSION.SDK_INT >= 33) return audio.getAudioDevicesForAttributes(how).singleOrNull()?.takeIf { Loud.ears(it.type) }
-        val there = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        val air = there.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
-        if (air.isNotEmpty() && audio.isBluetoothA2dpOn) return air.singleOrNull()
-        return there.firstOrNull { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES }
-    }
+    override fun ears(): String? = if (able != true || closed) null else output(c)?.let { key(it) }
 
     override fun busy(): Boolean = audio.mode != AudioManager.MODE_NORMAL || Radio.on?.let { it.recording || it.speaking != null || it.air != null } == true
 
@@ -167,9 +148,36 @@ class Teller(context: Context) : Mouth.Sound {
     companion object {
         private const val LONGEST = 15_000L
 
-        fun wanted(c: Context) = Vault.prefs(c).getBoolean("shadow.voice", false)
+        private val HOW = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
-        fun want(c: Context, yes: Boolean) = Vault.prefs(c).edit().putBoolean("shadow.voice", yes).apply()
+        /** The output to which somebody has said yes, or null. Another one needs its own yes. */
+        fun chosen(c: Context): String? = Vault.prefs(c).getString("shadow.ears", null)
+
+        /** And its name, for people. */
+        fun name(c: Context): String = Vault.prefs(c).getString("shadow.ears.name", "") ?: ""
+
+        fun choose(c: Context, key: String?, name: String?) = Vault.prefs(c).edit().putString("shadow.ears", key).putString("shadow.ears.name", name).apply()
+
+        /** Two may have the same name. */
+        fun key(d: AudioDeviceInfo): String = "${d.type} ${if (Build.VERSION.SDK_INT >= 28) d.address else ""} ${d.productName}"
+
+        fun name(c: Context, d: AudioDeviceInfo): String = if (cable(d)) c.getString(R.string.shadow_voice_cable) else d.productName.toString()
+
+        private fun cable(d: AudioDeviceInfo) = d.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || d.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+
+        /** Where the sound would go, if that is one thing only and may be in somebody's ears. Older Androids do not say it: there only what is certain. */
+        @Suppress("DEPRECATION")
+        fun output(c: Context): AudioDeviceInfo? = try {
+            val audio = c.getSystemService(AudioManager::class.java)
+            val there = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            val air = there.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+            if (Build.VERSION.SDK_INT >= 33) audio.getAudioDevicesForAttributes(HOW).singleOrNull()?.takeIf { Loud.ears(it.type) }
+            else if (air.isNotEmpty() && audio.isBluetoothA2dpOn) air.singleOrNull()
+            else there.firstOrNull { cable(it) }
+        } catch (e: RuntimeException) {
+            Log.w("lumbre", "teller", e)
+            null
+        }
 
         /** How far ahead, as one says it aloud. The same seconds as on the screen. */
         fun gap(c: Context, s: Double): String = if (abs(s) < 2) c.getString(R.string.shadow_level) else c.getString(if (s > 0) R.string.shadow_say_ahead else R.string.shadow_say_behind, time(c, s))

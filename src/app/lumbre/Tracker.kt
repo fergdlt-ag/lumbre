@@ -109,20 +109,14 @@ class Tracker : Service(), LocationListener {
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumbre:effort")
         wake.setReferenceCounted(false)
         wake.acquire(Effort.LONGEST)
-        teller?.close() // still with the last word of the one before
-        teller = null
         hear()
         keep.run()
     }
 
-    /** Somebody wants to hear how the race goes, or no longer. */
+    /** Somebody wants to hear how the race goes, or elsewhere, or no longer. */
     fun hear() {
-        if (race != null && Teller.wanted(this)) {
-            if (teller == null) teller = Teller(this)
-            return
-        }
         teller?.close()
-        teller = null
+        teller = if (race != null && Teller.chosen(this) != null) Teller(this) else null
     }
 
     private fun follow(): Boolean = try {

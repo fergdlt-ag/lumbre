@@ -76,7 +76,8 @@ final class CuesTest {
 
     private static void mouth() {
         Fake f = new Fake();
-        Mouth m = new Mouth(f);
+        Mouth m = new Mouth(f, "buds");
+        check(!new Mouth(f, null).say("x") && !new Mouth(f, "buds of somebody else").say("x") && f.heard.isEmpty(), "it speaks only where somebody has agreed to it");
         check(m.say("a") && m.watch() && f.heard.toString().equals("[a]"), "it speaks");
         f.busy = true;
         check(!m.watch() && f.heard.toString().equals("[a, -]") && !m.watch() && f.heard.size() == 2, "and stops in the middle when somebody speaks on the walkie");
@@ -87,7 +88,7 @@ final class CuesTest {
         f.ears = null;
         check(!m.watch() && f.heard.toString().equals("[a, -, c, -]") && !m.say("d"), "without headphones it is silent at once");
         f.ears = "car";
-        check(!m.say("d") && m.getWhere().equals("buds"), "another output is not where we were asked to speak");
+        check(!m.say("d"), "another output is not where we were asked to speak");
         f.ears = "buds";
         m.say("e");
         f.ears = "car";

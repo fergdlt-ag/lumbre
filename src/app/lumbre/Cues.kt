@@ -74,9 +74,9 @@ class Cues(private val length: Double, lasted: Double) { // the way of then: met
 }
 
 /** Says it, if there is somebody to hear it and nobody else is speaking. A voice of the tribe always comes first, also in the middle of a word. */
-class Mouth(private val sound: Sound) {
+class Mouth(private val sound: Sound, private val chosen: String?) { // chosen: the output that somebody has agreed to. Android does not say which are headphones and which a car
     interface Sound {
-        /** The headphones where it would be heard, by their name. Null if there are none, if it would be heard elsewhere too, or if nobody can say. */
+        /** Which output it would be heard in. Null if there is none, if it would be heard elsewhere too, or if nobody can say. */
         fun ears(): String?
 
         /** Somebody speaks on the walkie, or we do. */
@@ -89,16 +89,8 @@ class Mouth(private val sound: Sound) {
 
     private var talking = false
 
-    /** The first ones we found. Android does not say whether a name is that of headphones or of a car, so afterwards we do not move to another by ourselves. */
-    var where: String? = null
-        private set
-
     /** Would it be heard, and only there? */
-    fun heard(): Boolean {
-        val now = sound.ears() ?: return false
-        if (where == null) where = now
-        return now == where
-    }
+    fun heard() = chosen != null && sound.ears() == chosen
 
     fun say(text: String): Boolean {
         if (sound.busy() || !heard()) return false
