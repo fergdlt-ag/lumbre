@@ -135,7 +135,20 @@ final class RaceTest {
         for (int[] p : hole.points) if (p[0] <= 300_000) dark.feed(p);
         check(dark.how(305) == Race.How.FAIR && dark.how(330) == Race.How.BLIND && dark.ahead(330) == null, "without satellites neither");
         for (int[] p : hole.points) if (p[0] > 360_000) dark.feed(p);
-        check(dark.done && dark.close() && !dark.proven() && near(dark.unseen, 60 * 3.2, 15), "and nobody can say which way we took meanwhile: " + dark.unseen);
+        check(dark.done && dark.close() && dark.proven(), "but on a straight road nothing can have been gained: " + dark.unseen);
+        Race corner = new Race(new Course(round), 0);
+        for (int[] p : round.points) if (p[0] <= 200_000 || p[0] >= 280_000) corner.feed(p);
+        check(corner.done && corner.close() && near(corner.unseen, 200, 20), "round a corner it can: " + corner.unseen);
+        Race wide = new Race(new Course(run(pins, 620, 1, s -> Math.min(1254, s * 2.5))), 0);
+        for (int s = 0; s <= 130; s += 2) {
+            wide.feed(point(s, s * 3, s >= 50 && s <= 84 ? 24 : 0));
+            check(wide.along < s * 3 + 20, "on the other side of the street one is not in the next one: " + wide.along);
+        }
+        check(wide.proven() && wide.how(130) == Race.How.FAIR && near(wide.along, 390, 8), "and it costs nothing");
+        Race short_ = new Race(new Course(there), 0);
+        double[][] soon = {{0, 0}, {0, 988}, {0, 0}};
+        for (int[] p : run(soon, 720, 2, s -> Math.min(1976, s * 3)).points) short_.feed(p);
+        check(short_.done && short_.proven(), "turning round a few steps early is the same way, and not the same one backwards: " + short_.along);
 
         // The start
         check(c.line(point(0, 0, -25)) == Course.Line.BEFORE && c.line(point(0, 3, 4)) == Course.Line.HERE && c.line(point(0, 0, 25)) == Course.Line.PAST

@@ -39,7 +39,7 @@ class Race(@JvmField val course: Course, private val from: Double) { // from: ho
         val here = find(x, y, p[3] / 10.0, since, if (back == null) null else doubleArrayOf(x - back[1], y - back[2])) ?: return
         val step = here - along
         val moved = last?.let { hypot(x - it[0], y - it[1]) } ?: step
-        if (step > 30 && since > LOST || step > 1.5 * moved + 25) unseen += step
+        if (step > 1.1 * moved + 25) unseen += step // the way between makes a turn that we may not have made. Along a straight one nothing can be gained
         along = here
         sure = t
         last = doubleArrayOf(x, y)
