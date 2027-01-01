@@ -75,7 +75,43 @@ final class EffortTest {
         disk();
     }
 
+    /** Walking on while the question is open: what came after the button must not stay on the disk, in no file. */
+    private static void tail(int kept, int walked, boolean save) throws Exception {
+        File dir = Files.createTempDirectory("tail").toFile();
+        Disk disk = new Disk(dir, Keys.random(32));
+        Efforts all = new Efforts(disk);
+        Effort e = begin(50);
+        for (int n = 0; n < walked; n++) {
+            e.add(e.began + n * 2000L, north(n * 6), LON, 4);
+            if (n % 15 == 0) all.save(e);
+        }
+        all.save(e);
+        int points = walked;
+        if (save) {
+            e.finish(e.began + (kept - 1) * 2000L + 500);
+            points = kept;
+        }
+        all.save(e);
+        long bytes = 0;
+        for (int n = 0; n < 4; n++) {
+            File f = disk.file(disk.hide("50." + n));
+            check(f.exists() == (n * Effort.BLOCK < points), "a file for each block, and no more: " + n + " of " + kept + " " + walked);
+            if (f.exists()) bytes += f.length() - 28; // what the seal adds
+        }
+        check(bytes == points * 14L, "and in them only what counts: " + bytes / 14 + " " + points);
+        Effort back = new Efforts(disk).load(50);
+        check(back != null && back.points.size() == points && back.far == e.far && back.missing == 0, "and it can be read");
+        all.delete(50);
+        check(dir.list().length == 1, "and deleted");
+        for (File f : dir.listFiles()) f.delete();
+        dir.delete();
+    }
+
     private static void disk() throws Exception {
+        for (int kept : new int[]{1, 449, 450, 451, 899, 900, 901}) for (int more : new int[]{1, 2, 30, 460}) {
+            tail(kept, kept + more, true);
+            tail(kept, kept + more, false);
+        }
         File dir = Files.createTempDirectory("efforts").toFile();
         byte[] key = Keys.random(32);
         Efforts all = new Efforts(new Disk(dir, key));

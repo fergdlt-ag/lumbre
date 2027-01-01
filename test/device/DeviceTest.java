@@ -2440,7 +2440,11 @@ public final class DeviceTest extends Instrumentation {
                 l.setAccuracy(5);
                 l.setTime(System.currentTimeMillis());
                 l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
-                lm.setTestProviderLocation("gps", l);
+                try {
+                    lm.setTestProviderLocation("gps", l);
+                } catch (RuntimeException e) {
+                    // Switched off for a moment.
+                }
                 SystemClock.sleep(500);
             }
         });
@@ -2485,10 +2489,24 @@ public final class DeviceTest extends Instrumentation {
             until("another one", () -> Tracker.getOn() != null && Tracker.getOn().getEffort().points.size() > 1);
             app.stopService(new Intent(app, Tracker.class)); // as Android does
             until("it is cut off", () -> Tracker.getOn() == null);
-            check(Tracker.broken(app) != null, "and not lost");
+            long cut = Tracker.broken(app).id;
+            lm.setTestProviderEnabled("gps", false);
             open();
             click(R.string.shadow_go_on);
+            sees(R.string.shadow_off);
+            sees(R.string.shadow_keep);
+            check(Tracker.getOn() == null && Tracker.broken(app).id == cut, "without satellites it does not go on blindly, and is still there");
+            lm.setTestProviderEnabled("gps", true);
+            runOnMainSync(() -> { // back from the settings
+                ((MainActivity) screen).shadows.pause();
+                ((MainActivity) screen).shadows.resume();
+            });
             until("it goes on", () -> Tracker.getOn() != null && Tracker.getOn().getEffort().points.size() > 3);
+            check(Tracker.getOn().getEffort().id == cut, "the same one");
+            lm.setTestProviderEnabled("gps", false);
+            sees(R.string.shadow_off);
+            sees(R.string.shadow_settings);
+            lm.setTestProviderEnabled("gps", true);
             click(R.string.shadow_finish);
             click(R.string.shadow_discard);
             sees(R.string.shadow_delete_sure);
@@ -2499,6 +2517,20 @@ public final class DeviceTest extends Instrumentation {
             sees(R.string.shadow_delete_sure);
             click(R.string.shadow_delete);
             until("nothing is left", () -> Tracker.efforts(app).all().isEmpty());
+
+            Effort day = new Effort(1); // twelve hours, with a hole
+            for (int n = 0; n < 21_600; n++) if (n < 9000 || n > 9100) day.add(n * 2000, 40_850_000 + (int) (20_000 * Math.sin(n / 300.)) + n * 3, -3_950_000 + (int) (30_000 * Math.cos(n / 700.)), 4);
+            runOnMainSync(() -> {
+                TrackView v = new TrackView(app, day.points);
+                long t = SystemClock.elapsedRealtime();
+                v.layout(0, 0, 1000, 600);
+                Bitmap b = Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888);
+                for (int n = 0; n < 5; n++) v.draw(new android.graphics.Canvas(b));
+                t = SystemClock.elapsedRealtime() - t;
+                int seen = 0;
+                for (int x = 0; x < 1000; x += 5) for (int y = 0; y < 600; y += 5) if (b.getPixel(x, y) == Screen.FLAME) seen++;
+                check(seen > 50 && t < 1500, "twelve hours are drawn at once: " + t + " ms, " + seen);
+            });
         } finally {
             on[0] = false;
             legs.join();

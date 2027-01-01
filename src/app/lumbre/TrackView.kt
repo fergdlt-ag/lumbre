@@ -4,34 +4,54 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
 /** The shape of a walk, without any map: a map would have to be asked for, and so tell somebody where it was. Where something is missing, the line is broken. */
 class TrackView(c: Context, private val points: List<IntArray>) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var lines = FloatArray(0) // from where to where, two by two
+    private var begin = FloatArray(0)
+    private var end = FloatArray(0)
 
-    override fun onDraw(c: Canvas) {
+    /** Once for each size: twelve hours are twenty thousand points. */
+    override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
         if (points.isEmpty()) return
-        val d = resources.displayMetrics.density
         val xs = DoubleArray(points.size) { Globe.x(points[it][2] / 1e6) }
         val ys = DoubleArray(points.size) { Globe.y(points[it][1] / 1e6) }
-        val west = xs.min()
-        val north = ys.min()
-        val side = 14 * d
+        val (west, east) = Pair(xs.min(), xs.max())
+        val (north, south) = Pair(ys.min(), ys.max())
+        val side = 14 * resources.displayMetrics.density
         val least = 50 * Globe.metre(points[0][1] / 1e6) // a few steps do not fill the screen
-        val scale = min((width - 2 * side) / max(least, xs.max() - west), (height - 2 * side) / max(least, ys.max() - north))
-        fun x(n: Int) = (width / 2 + (xs[n] - (west + xs.max()) / 2) * scale).toFloat()
-        fun y(n: Int) = (height / 2 + (ys[n] - (north + ys.max()) / 2) * scale).toFloat()
-        paint.style = Paint.Style.STROKE
+        val scale = min((w - 2 * side) / max(least, east - west), (h - 2 * side) / max(least, south - north))
+        val all = Array(points.size) { floatArrayOf((w / 2 + (xs[it] - (west + east) / 2) * scale).toFloat(), (h / 2 + (ys[it] - (north + south) / 2) * scale).toFloat()) }
+        val some = ArrayList<FloatArray>()
+        var last = 0 // steps smaller than a dot are not drawn one by one
+        for (n in 1 until all.size) {
+            val hole = points[n][0] - points[n - 1][0] > Effort.HOLE
+            val stops = n == all.size - 1 || points[n + 1][0] - points[n][0] > Effort.HOLE
+            if (hole) last = n
+            else if (stops || hypot(all[n][0] - all[last][0], all[n][1] - all[last][1]) >= 1) {
+                some.add(floatArrayOf(all[last][0], all[last][1], all[n][0], all[n][1]))
+                last = n
+            }
+        }
+        lines = FloatArray(some.size * 4) { some[it / 4][it % 4] }
+        begin = all[0]
+        end = all[all.size - 1]
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (begin.isEmpty()) return
+        val d = resources.displayMetrics.density
         paint.strokeWidth = 4 * d
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = Screen.FLAME
-        for (n in 1 until points.size) if (points[n][0] - points[n - 1][0] <= Effort.HOLE) c.drawLine(x(n - 1), y(n - 1), x(n), y(n), paint)
-        paint.style = Paint.Style.FILL
+        c.drawLines(lines, paint)
         paint.color = FireView.CREAM
-        c.drawCircle(x(0), y(0), 6 * d, paint)
+        c.drawCircle(begin[0], begin[1], 6 * d, paint)
         paint.color = 0xFFD9442B.toInt()
-        c.drawCircle(x(points.size - 1), y(points.size - 1), 6 * d, paint)
+        c.drawCircle(end[0], end[1], 6 * d, paint)
     }
 }

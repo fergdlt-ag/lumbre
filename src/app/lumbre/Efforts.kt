@@ -36,6 +36,7 @@ class Efforts(private val disk: Disk) {
         while (e.points.size > count) e.points.removeAt(e.points.size - 1) // written a moment before the head
         if (e.points.size < count) return null
         e.filled()
+        written[id] = count
         return e
     }
 
@@ -43,9 +44,12 @@ class Efforts(private val disk: Disk) {
     @Synchronized
     fun open(): Effort? = all().firstOrNull { !it.over }?.let { load(it.id) }
 
-    private var written = HashMap<Long, Int>() // full blocks do not change any more
+    private val written = HashMap<Long, Int>() // how many points are on the disk. Full blocks do not change any more
 
-    /** Keeps it as it is now. The head goes last: it says how many points there are. */
+    /**
+     * Keeps it as it is now. The head says how many points there are. It goes last, or first if there are fewer than before: whenever the power goes,
+     * it never promises more than there is. Where we were after the end goes from the disk too, and not only from the list.
+     */
     @Synchronized
     fun save(e: Effort) {
         val all = ids()
@@ -53,9 +57,13 @@ class Efforts(private val disk: Disk) {
             all.add(e.id)
             ids(all)
         }
-        for (n in (written[e.id] ?: 0) until blocks(e.points.size)) disk.save(block(e.id, n), e.block(n))
-        written[e.id] = e.points.size / Effort.BLOCK
+        val size = e.points.size
+        val was = written[e.id] ?: 0
+        if (size < was) disk.save(head(e.id), e.head())
+        for (n in minOf(was, size) / Effort.BLOCK until blocks(size)) disk.save(block(e.id, n), e.block(n))
+        for (n in blocks(size) until blocks(was)) disk.file(block(e.id, n)).delete()
         disk.save(head(e.id), e.head())
+        written[e.id] = size
     }
 
     /** All that there is of it. */

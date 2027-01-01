@@ -23,6 +23,8 @@ M = [
 ('somebody else speaks for a thing','Things.kt','was != null && was.host != from.id && here(was) ||',''),
 ('a straight line where nobody saw us','Effort.kt','                anchor = null // nobody knows',' // nobody knows'),
 ('the clock of the answer','Effort.kt','it[0] > at - began','false'),
+('where we were after the end','Efforts.kt','for (n in blocks(size) until blocks(was))','for (n in 0 until 0)'),
+('the last block as it was','Efforts.kt','minOf(was, size) / Effort.BLOCK until','was / Effort.BLOCK until'),
 ('another switching on','Effort.kt','!over && boot == this.boot','!over'),
 ('somebody else moves it','Pins.kt','i.author != from.id ||',''),
 ('away for a month, and never told','Pins.kt','if (pin.told[p.device] !in flying &&','if (false &&'),

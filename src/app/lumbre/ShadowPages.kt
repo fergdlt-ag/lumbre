@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateUtils
+import android.util.TypedValue
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -55,13 +56,13 @@ class ShadowPages(a: MainActivity) : Pages(a) {
     }
 
     override fun granted(what: Int) {
-        if (what == Allow.SHADOW) ready()
+        if (what == Allow.SHADOW) ready(again)
     }
 
     /** Where one should be now: in the one that is going on, in the one that was cut, or among all of them. */
     fun open() {
         if (Tracker.on != null) live()
-        else if (at == At.READY) ready()
+        else if (at == At.READY) ready(again)
         else list()
     }
 
@@ -109,7 +110,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             interrupted(page, broken)
             return
         }
-        page.addView(a.button(R.string.shadow_record, true) { ready() }, a.wide(20))
+        page.addView(a.button(R.string.shadow_record, true) { ready(false) }, a.wide(20))
         if (!Vault.own(a)) return
         for (e in Tracker.efforts(a).all()) {
             val b = a.button(R.string.shadow, false) { one(e.id) }
@@ -121,14 +122,16 @@ class ShadowPages(a: MainActivity) : Pages(a) {
     /** Android has closed us, or the battery was empty. */
     private fun interrupted(page: LinearLayout, e: Effort) {
         page.addView(text(a.getString(R.string.shadow_broken, day(e), time(e.lasted)), 18f), a.wide(20))
-        if (e.alive(SystemClock.elapsedRealtime(), Tracker.boots(a))) page.addView(a.button(R.string.shadow_go_on, true) { start(true) }, a.wide(16))
-        page.addView(a.button(R.string.shadow_keep, false) {
-            e.cut()
-            Tracker.efforts(a).save(e)
-            one(e.id)
-        }, a.wide(10))
+        if (e.alive(SystemClock.elapsedRealtime(), Tracker.boots(a))) page.addView(a.button(R.string.shadow_go_on, true) { ready(true) }, a.wide(16))
+        keep(page, e)
         page.addView(a.button(R.string.shadow_discard, false) { sure(e.id) }, a.wide(28))
     }
+
+    private fun keep(page: LinearLayout, e: Effort) = page.addView(a.button(R.string.shadow_keep, false) {
+        e.cut()
+        Tracker.efforts(a).save(e)
+        one(e.id)
+    }, a.wide(10))
 
     fun one(id: Long) {
         val e = Tracker.efforts(a).load(id) ?: return list()
@@ -165,8 +168,13 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         ear = null
     }
 
-    /** It waits until the satellites know where we are: otherwise the first part would be missing. */
-    private fun ready() {
+    private var again = false // it is the one that was cut that we want to go on with
+
+    /** It waits until the satellites know where we are: otherwise the first part would be missing. One that was cut goes on at once, if it may. */
+    private fun ready(again: Boolean) {
+        this.again = again
+        val broken = if (again) Tracker.broken(a) else null
+        if (again && broken?.alive(SystemClock.elapsedRealtime(), Tracker.boots(a)) != true) return list()
         if (!Tracker.may(a)) {
             a.ask(Allow.SHADOW, R.string.shadow_why, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             return
@@ -176,11 +184,13 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         page.addView(a.words(R.string.shadow_mine, 17, false), a.wide(4))
         if (Radio.on?.watchers() != null) page.addView(a.words(R.string.shadow_shared, 16, false), a.wide(10))
         val lm = a.getSystemService(LocationManager::class.java)
-        if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+        if (off()) {
             page.addView(a.words(R.string.shadow_off, 18, false), a.wide(28))
-            page.addView(a.button(R.string.shadow_settings, true) { a.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }, a.wide(16))
+            page.addView(a.button(R.string.shadow_settings, true) { settings() }, a.wide(16))
+            if (broken != null) keep(page, broken)
             return
         }
+        if (broken != null) return start(true)
         val how = text("", 20f)
         val go = a.button(R.string.shadow_start, true) { start(false) }
         val anyway = a.button(R.string.shadow_anyway, false) { start(false) }
@@ -205,6 +215,10 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         }
         tick.run()
     }
+
+    private fun settings() = a.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+
+    private fun off() = !a.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
 
     @SuppressLint("MissingPermission")
     private fun listen(lm: LocationManager) {
@@ -244,12 +258,15 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         val clock = text("", 64f)
         clock.typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
         clock.maxLines = 1
+        clock.setAutoSizeTextTypeUniformWithConfiguration(20, 64, 2, TypedValue.COMPLEX_UNIT_SP) // ten hours on a small screen with large letters
         val far = text("", 34f)
         val how = text("", 17f)
-        page.addView(clock, a.wide(24))
+        page.addView(clock, LinearLayout.LayoutParams(Screen.FILL, a.dp(84)).also { it.setMargins(0, a.dp(20), 0, 0) })
         page.addView(a.words(R.string.shadow_clock, 15, false))
         page.addView(far, a.wide(14))
         page.addView(how, a.wide(10))
+        val switch = a.button(R.string.shadow_settings, false) { settings() }
+        page.addView(switch, a.wide(6))
         val stop: Button = a.button(R.string.shadow_finish, true) { ask(SystemClock.elapsedRealtime()) }
         stop.minHeight = a.dp(72)
         page.addView(stop, a.wide(32))
@@ -262,7 +279,9 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             val ms = (SystemClock.elapsedRealtime() - e.began).toInt()
             clock.text = time(ms)
             far.text = km(e.far)
-            how.setText(if (ms - (e.points.lastOrNull()?.get(0) ?: 0) > Effort.HOLE) R.string.shadow_blind else R.string.shadow_pocket)
+            val dark = off()
+            switch.visibility = if (dark) View.VISIBLE else View.GONE
+            how.setText(if (dark) R.string.shadow_off else if (ms - (e.points.lastOrNull()?.get(0) ?: 0) > Effort.HOLE) R.string.shadow_blind else R.string.shadow_pocket)
         }
         tick.run()
     }
