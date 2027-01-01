@@ -2527,9 +2527,9 @@ public final class DeviceTest extends Instrumentation {
                 Bitmap b = Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888);
                 for (int n = 0; n < 5; n++) v.draw(new android.graphics.Canvas(b));
                 t = SystemClock.elapsedRealtime() - t;
-                int seen = 0;
-                for (int x = 0; x < 1000; x += 5) for (int y = 0; y < 600; y += 5) if (b.getPixel(x, y) == Screen.FLAME) seen++;
-                check(seen > 50 && t < 1500, "twelve hours are drawn at once: " + t + " ms, " + seen);
+                int dots = 0;
+                for (int x = 0; x < 1000; x += 5) for (int y = 0; y < 600; y += 5) if (b.getPixel(x, y) == Screen.FLAME) dots++;
+                check(dots > 50 && t < 1500, "twelve hours are drawn at once: " + t + " ms, " + dots);
             });
         } finally {
             on[0] = false;
