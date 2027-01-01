@@ -140,8 +140,8 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         page.addView(a.words(R.string.shadow, 24, true))
         page.addView(text(day(e), 17f), a.wide(4))
         if (e.verdict != Effort.NONE) page.addView(text(Tracker.verdict(a, e), 28f).also { it.typeface = BLACK }, a.wide(16))
-        page.addView(text(time(e.lasted), 44f), a.wide(12))
-        if (e.verdict in Effort.WON..Effort.OPEN) page.addView(text(a.getString(R.string.shadow_then, time(e.lasted + e.gap)), 20f))
+        page.addView(text(time(e.now() * 1000), 44f), a.wide(12))
+        if (e.verdict in Effort.WON..Effort.OPEN) page.addView(text(a.getString(R.string.shadow_then, time(e.then() * 1000)), 20f))
         page.addView(text(km(e.far), 26f))
         if (e.whole()) page.addView(a.button(R.string.shadow_race, true) { ready(false, e.id) }, a.wide(14))
         flaw(e)?.let { page.addView(text("⚠ $it", 16f), a.wide(10)) }

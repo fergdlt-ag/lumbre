@@ -22,6 +22,7 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
     @JvmField var from = 0            // decimetres beyond the start where we began
     @JvmField var verdict = NONE
     @JvmField var gap = 0             // milliseconds at the finish, more than nothing if we were faster
+    @JvmField var arrived = 0         // and how long it took from the start to the finish, which is not when the button was pressed
     @JvmField var unseen = 0          // metres of the way of which nobody knows whether we took them
     @JvmField val points = ArrayList<IntArray>() // milliseconds, latitude, longitude, by how many decimetres it may be wrong
 
@@ -55,10 +56,17 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
         holes = 0
     }
 
+    /** How long it took then, over the same stretch, in seconds. */
+    fun then() = Math.round((arrived + gap) / 1000.0).toInt()
+
+    /** And now. The two differ by what we say that they do. */
+    fun now() = if (verdict in WON..OPEN) then() - Math.round(gap / 1000.0).toInt() else lasted / 1000
+
     /** What came of the race, as far as it got. */
     fun judge(r: Race) {
         unseen = r.unseen.toInt()
         gap = (r.gap * 1000).toInt()
+        arrived = (r.arrived * 1000).toInt()
         verdict = if (!r.done) LEFT else if (!r.proven()) OPEN else if (r.close()) CLOSE else if (r.gap > 0) WON else LOST
     }
 
@@ -118,7 +126,7 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
     /** All but the points. */
     fun head(): ByteArray = ByteBuffer.allocate(HEAD).put(2).putLong(id).putLong(began).putInt(boot).put(((if (over) 1 else 0) or (if (cut) 2 else 0)).toByte())
         .putInt(lasted).putInt(far).putInt(missing).put(full.toByte()).put(left.toByte()).putInt(points.size)
-        .putLong(against).putInt(from).put(verdict.toByte()).putInt(gap).putInt(unseen).array()
+        .putLong(against).putInt(from).put(verdict.toByte()).putInt(gap).putInt(unseen).putInt(arrived).array()
 
     fun block(n: Int): ByteArray {
         val some = points.subList(n * BLOCK, minOf(points.size, (n + 1) * BLOCK))
@@ -138,7 +146,7 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
         private const val STEP = 8.0
         private const val POINT = 14
         private const val FIRST = 1 + 8 + 8 + 4 + 1 + 4 + 4 + 4 + 1 + 1 + 4 // the first version had no races
-        private const val HEAD = FIRST + 8 + 4 + 1 + 4 + 4
+        private const val HEAD = FIRST + 8 + 4 + 1 + 4 + 4 + 4
 
         const val NONE = 0  // no race
         const val WON = 1
@@ -173,6 +181,7 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
             e.verdict = b.get().toInt()
             e.gap = b.getInt()
             e.unseen = b.getInt()
+            e.arrived = b.getInt()
             return Pair(e, count)
         }
     }
