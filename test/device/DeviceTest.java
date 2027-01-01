@@ -2610,6 +2610,7 @@ public final class DeviceTest extends Instrumentation {
         shot("race-won");
         NotificationManager nm = app.getSystemService(NotificationManager.class);
         check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 32), "and a notice says so, for a pocket");
+        until("after the last word nothing of it stays", () -> java.util.Arrays.stream(nm.getActiveNotifications()).noneMatch(n -> n.getId() == 31));
         nm.cancel(32);
         Tracker.efforts(app).delete(now.id);
     }

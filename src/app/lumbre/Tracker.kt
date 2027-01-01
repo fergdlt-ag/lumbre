@@ -109,6 +109,8 @@ class Tracker : Service(), LocationListener {
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumbre:effort")
         wake.setReferenceCounted(false)
         wake.acquire(Effort.LONGEST)
+        teller?.close() // still with the last word of the one before
+        teller = null
         hear()
         keep.run()
     }
@@ -171,11 +173,8 @@ class Tracker : Service(), LocationListener {
             if (cue != null) teller?.say(if (cue.what == Cues.What.AWAY) getString(R.string.shadow_away) else Teller.gap(this, cue.ahead))
             return
         }
-        val voice = teller
-        teller = null // it is not cut off with the race
-        finish(at, false)
+        finish(at, false, true)
         buzz(800)
-        voice?.last(verdict(this, e, true))
         getSystemService(NotificationManager::class.java).notify(TOLD, notice(LOUD, verdict(this, e)).setAutoCancel(true).build())
     }
 
@@ -190,7 +189,7 @@ class Tracker : Service(), LocationListener {
     }
 
     /** At that moment: the button was pressed then, although the question afterwards takes a while. "Alone": nobody pressed anything. */
-    fun finish(at: Long, alone: Boolean) {
+    fun finish(at: Long, alone: Boolean, aloud: Boolean = false) {
         val e = effort ?: return
         if (line != null) return discard()
         e.left = battery()
@@ -198,7 +197,7 @@ class Tracker : Service(), LocationListener {
         e.cut = alone
         race?.let { e.judge(it) }
         efforts(this).save(e)
-        end()
+        end(if (aloud) verdict(this, e, true) else null)
         if (alone) getSystemService(NotificationManager::class.java).notify(TOLD, notice(LOUD, getString(R.string.shadow_ended)).setAutoCancel(true).build())
     }
 
@@ -208,18 +207,24 @@ class Tracker : Service(), LocationListener {
         efforts(this).delete(e.id)
     }
 
-    private fun end() {
+    /** Nothing is written from here on. If there is a last word, Android lets us say it only while the service is in front: so it stays for that. */
+    private fun end(last: String? = null) {
         effort = null
         race = null
         line = null
         on = null
         cues = null
-        teller?.close()
-        teller = null
         main.removeCallbacks(keep)
         getSystemService(LocationManager::class.java).removeUpdates(this)
         wake.release()
         getSystemService(NotificationManager::class.java).cancel(TOLD)
+        val voice = teller
+        if (last == null || voice == null) gone() else voice.last(last) { if (effort == null) gone() } // another one may have begun
+    }
+
+    private fun gone() {
+        teller?.close()
+        teller = null
         @Suppress("DEPRECATION")
         stopForeground(true)
         stopSelf()
@@ -231,6 +236,7 @@ class Tracker : Service(), LocationListener {
             if (line == null) efforts(this).save(it)
             end()
         }
+        teller?.close()
     }
 
     private fun battery() = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: -1

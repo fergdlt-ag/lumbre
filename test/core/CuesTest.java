@@ -64,10 +64,11 @@ final class CuesTest {
 
     /** Headphones, a walkie and an engine that speaks, all made of nothing. */
     private static final class Fake implements Mouth.Sound {
-        boolean ears = true, busy;
+        String ears = "buds";
+        boolean busy;
         final List<String> heard = new ArrayList<>();
 
-        @Override public boolean ears() { return ears; }
+        @Override public String ears() { return ears; }
         @Override public boolean busy() { return busy; }
         @Override public void play(String text) { heard.add(text); }
         @Override public void hush() { heard.add("-"); }
@@ -83,12 +84,18 @@ final class CuesTest {
         f.busy = false;
         check(!m.watch() && f.heard.size() == 2, "what was not said is not said later");
         check(m.say("c"), "only the next one");
-        f.ears = false;
+        f.ears = null;
         check(!m.watch() && f.heard.toString().equals("[a, -, c, -]") && !m.say("d"), "without headphones it is silent at once");
-        f.ears = true;
+        f.ears = "car";
+        check(!m.say("d") && m.getWhere().equals("buds"), "another output is not where we were asked to speak");
+        f.ears = "buds";
+        m.say("e");
+        f.ears = "car";
+        check(!m.watch() && f.heard.toString().equals("[a, -, c, -, e, -]"), "nor does it go on there");
+        f.ears = "buds";
         m.say("e");
         m.said();
         f.busy = true;
-        check(!m.watch() && f.heard.toString().equals("[a, -, c, -, e]"), "what has been said to the end is not cut off");
+        check(!m.watch() && f.heard.toString().equals("[a, -, c, -, e, -, e]"), "what has been said to the end is not cut off");
     }
 }

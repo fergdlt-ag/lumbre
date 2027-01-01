@@ -42,7 +42,7 @@ class Teller(context: Context) : Mouth.Sound {
         private set
     private var number = 0      // of the phrase
     private var since = 0L      // when it began
-    private var leaving = false // after this phrase there is no other
+    private var then: (() -> Unit)? = null // after this phrase there is no other
     private var closed = false
 
     /** Android says so before the sound would go on in the loudspeaker. */
@@ -82,6 +82,7 @@ class Teller(context: Context) : Mouth.Sound {
             Log.w("lumbre", "teller", e)
             false
         }
+        heard() // the headphones of now are those that are meant
     }
 
     /** On this phone, and in the language of our words. Some engines say "spa" and others "es". */
@@ -101,21 +102,31 @@ class Teller(context: Context) : Mouth.Sound {
 
     fun say(text: String) = mouth.say(text)
 
-    /** And then nothing else. */
-    fun last(text: String) {
-        leaving = true
+    /** And then nothing else. What comes after it comes in any case, also if it was not said. */
+    fun last(text: String, then: () -> Unit) {
+        this.then = then
         if (!mouth.say(text)) close()
     }
 
-    /** Would it be heard in headphones, and nowhere else? If nobody can say, no. */
-    override fun ears(): Boolean = able == true && !closed && try { routed() } catch (e: RuntimeException) { false }
+    fun heard() = mouth.heard()
 
+    /** The name of the headphones to which we keep, if there are any. */
+    fun where() = mouth.where
+
+    override fun ears(): String? = if (able != true || closed) null else try {
+        routed()?.let { if (it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) c.getString(R.string.shadow_voice_cable) else it.productName.toString() }
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    /** Where the sound would go, if that is one thing only and may be in somebody's ears. Older Androids do not say it: there only what is certain. */
     @Suppress("DEPRECATION")
-    private fun routed(): Boolean {
-        if (Build.VERSION.SDK_INT >= 33) return audio.getAudioDevicesForAttributes(how).let { all -> all.isNotEmpty() && all.all { Loud.ears(it.type) } }
-        val there = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
-        return AudioDeviceInfo.TYPE_BLUETOOTH_A2DP in there && audio.isBluetoothA2dpOn ||
-            there.any { it == AudioDeviceInfo.TYPE_WIRED_HEADSET || it == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it == AudioDeviceInfo.TYPE_USB_HEADSET }
+    private fun routed(): AudioDeviceInfo? {
+        if (Build.VERSION.SDK_INT >= 33) return audio.getAudioDevicesForAttributes(how).singleOrNull()?.takeIf { Loud.ears(it.type) }
+        val there = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val air = there.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+        if (air.isNotEmpty() && audio.isBluetoothA2dpOn) return air.singleOrNull()
+        return there.firstOrNull { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES }
     }
 
     override fun busy(): Boolean = audio.mode != AudioManager.MODE_NORMAL || Radio.on?.let { it.recording || it.speaking != null || it.air != null } == true
@@ -141,7 +152,7 @@ class Teller(context: Context) : Mouth.Sound {
         main.removeCallbacks(watch)
         audio.abandonAudioFocusRequest(focus)
         if (wake.isHeld) wake.release()
-        if (leaving) close()
+        if (then != null) close()
     }
 
     fun close() {
@@ -150,6 +161,7 @@ class Teller(context: Context) : Mouth.Sound {
         mouth.hush()
         c.unregisterReceiver(noisy)
         engine.shutdown()
+        then?.invoke()
     }
 
     companion object {

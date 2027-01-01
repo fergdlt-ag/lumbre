@@ -600,5 +600,7 @@
     <string name="shadow_voice_half">Every 500 m, and when one of you passes the other.</string>
     <string name="shadow_voice_time">Every five minutes, and when one of you passes the other.</string>
     <string name="shadow_voice_wait">Waiting for headphones. Without them it says nothing.</string>
+    <string name="shadow_voice_gone">Silent: “%1$s” is not in use. To hear it elsewhere, switch this off and on.</string>
+    <string name="shadow_voice_cable">Headphones with a cable</string>
     <string name="shadow_voice_none">This phone has no English voice that works without internet.</string>
 </resources>

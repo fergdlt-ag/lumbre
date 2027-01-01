@@ -461,7 +461,11 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             val says = if (!on) "" else when (who?.able) {
                 null -> often
                 false -> a.getString(R.string.shadow_voice_none)
-                true -> if (who?.ears() == true) often else a.getString(R.string.shadow_voice_wait)
+                true -> {
+                    val heard = who?.heard() == true // first this: it looks where
+                    val where = who?.where()
+                    if (where == null) a.getString(R.string.shadow_voice_wait) else if (heard) often + "\n🎧 " + where else a.getString(R.string.shadow_voice_gone, where)
+                }
             }
             if (how.text.toString() != says) how.text = says
             how.visibility = if (on) View.VISIBLE else View.GONE
