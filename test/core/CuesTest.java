@@ -76,9 +76,9 @@ final class CuesTest {
 
     private static void mouth() {
         String buds = Mouth.key(8, "Buds", "XX:XX:XX:XX:12:34", 7, 3);
-        check(buds.equals(Mouth.key(8, "Buds", "XX:XX:XX:XX:12:34", 9, 4)), "the same buds tomorrow");
+        check(buds.equals(Mouth.key(8, "Buds", "XX:XX:XX:XX:12:34", 9, 4)) && Mouth.key(8, "Buds", "A1:B2:C3:D4:12:34", 7, 3).equals(Mouth.key(8, "Buds", "A1:B2:C3:D4:12:34", 9, 4)), "the same buds tomorrow, also if Android shows only the end of their address");
         check(!buds.equals(Mouth.key(8, "Buds", "XX:XX:XX:XX:56:78", 7, 3)), "others with the same name");
-        for (String none : new String[]{"", "XX:XX:XX:XX:XX:XX", "00:00:00:00:00:00"}) {
+        for (String none : new String[]{"", "XX:XX:XX:XX:XX:XX", "00:00:00:00:00:00", "02:00:00:00:00:00", "XX:XX:XX:XX:XX:34", "bus", "12:34"}) {
             String once = Mouth.key(8, "Buds", none, 7, 3);
             check(once.equals(Mouth.key(8, "Buds", none, 7, 3)) && !once.equals(Mouth.key(8, "Buds", none, 8, 3)) && !once.equals(Mouth.key(8, "Buds", none, 7, 4)), "without an address only as long as it is connected");
         }
