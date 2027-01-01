@@ -17,6 +17,9 @@ abstract class Part(@JvmField protected val h: Hearth) {
     /** A message has just been put in an envelope for that phone. Here goes what belongs with it. */
     open fun sent(device: Long, i: Item) {}
 
+    /** An envelope of ours is in the hands of whoever it was for. */
+    open fun delivered(n: Note) {}
+
     /** We hear this person, and could give them what they do not have yet. */
     open fun met(p: Tribe.Person) {}
 

@@ -151,8 +151,8 @@ class Voices(private val disk: Disk, private val prefix: String, piece: Int, pri
     fun oldest(): Array<String> =
         disk.names(prefix).map { it to disk.file(it).lastModified() }.sortedBy { it.second }.map { it.first.substring(prefix.length) }.toTypedArray()
 
-    fun forgetOld(now: Long) {
-        for (n in disk.names(prefix)) if (disk.file(n).lastModified() < now - KEEP) delete(n.substring(prefix.length))
+    fun forgetOld(now: Long, except: Set<String>) {
+        for (n in disk.names(prefix)) if (disk.file(n).lastModified() < now - KEEP && n.substring(prefix.length) !in except) delete(n.substring(prefix.length))
     }
 
     companion object {

@@ -78,12 +78,13 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     @JvmField val tasks = Tasks(this)
     @JvmField val things = Things(this)
     @JvmField val days = Days(this)
+    @JvmField val pins = Pins(this)
     internal val patience = Patience(world)
     private val album = Album(this)
     private val tapes = Tapes(this)
     private val past = Past(this)
     private val door = Door(this)
-    private val parts = arrayOf(outings, tasks, things, days) // the subjects that have a file of their own
+    private val parts = arrayOf(outings, tasks, things, days, pins) // the subjects that have a file of their own
 
     /** The family key, then older ones for whoever was away when it changed, and the doors we have opened with a QR. */
     private val ring = ArrayList<Keys>()
@@ -1050,6 +1051,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         mail.done(n, proof)
         dirtyMail = true
         keep()
+        for (part in parts) part.delivered(n)
         val i = story.get(n.item)
         val who = tribe.byDevice(n.to)
         if (i == null || who == null || !i.reached.add(who.id)) return
@@ -1417,7 +1419,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         follow()
         settled()
         val old = world.now() - Voices.KEEP
-        voices.forgetOld(world.now())
+        voices.forgetOld(world.now(), pins.voices())
         for (i in story.since(old - 10 * Keys.DAY)) if (i.kind == Item.VIDEO && i.time < old) media.delete(i.voice!!)
     }
 
