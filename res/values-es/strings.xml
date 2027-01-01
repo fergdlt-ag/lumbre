@@ -591,4 +591,16 @@
     <string name="shadow_left_it">No llegaste a la meta</string>
     <string name="shadow_then">Entonces: %1$s</string>
     <string name="shadow_missed">Te has pasado de la salida y no se vio cuándo la cruzaste. Vuelve atrás y crúzala otra vez.</string>
+    <string name="tongue">es</string>
+    <string name="shadow_say_ahead">%1$s por delante</string>
+    <string name="shadow_say_behind">%1$s por detrás</string>
+    <string name="shadow_voice">Dímelo en los auriculares</string>
+    <string name="shadow_voice_km">Cada kilómetro, y cuando uno adelante al otro.</string>
+    <string name="shadow_voice_half">Cada 500 m, y cuando uno adelante al otro.</string>
+    <string name="shadow_voice_time">Cada cinco minutos, y cuando uno adelante al otro.</string>
+    <string name="shadow_voice_wait">Esperando «%1$s». Hasta entonces no dice nada.</string>
+    <string name="shadow_voice_first">Conecta tus auriculares para encenderlo.</string>
+    <string name="shadow_voice_here">Se oiría en «%1$s».</string>
+    <string name="shadow_voice_cable">Auriculares con cable</string>
+    <string name="shadow_voice_none">Este móvil no tiene una voz en español que funcione sin internet.</string>
 </resources>

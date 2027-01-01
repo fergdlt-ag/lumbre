@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -17,6 +18,7 @@ import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.max
@@ -44,6 +46,8 @@ class ShadowPages(a: MainActivity) : Pages(a) {
     override fun pause() {
         timer.removeCallbacks(tick)
         deaf()
+        trial?.close()
+        trial = null
     }
 
     override fun resume() {
@@ -243,6 +247,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             else if (course.line(p) == Course.Line.BEFORE) start(false, rival, -1, longArrayOf(fixed, p[1].toLong(), p[2].toLong()))
         }
         page.addView(go, a.wide(14))
+        val say = voice(page, course)
         shape.contentDescription = a.getString(R.string.shadow_shape)
         shape.background = a.round(0x26FFF1D6, 16)
         shape.names = arrayOf(a.getString(R.string.shadow_me), a.getString(R.string.shadow), "")
@@ -253,6 +258,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         listen(lm)
         var next = 0L
         draw = draw@{
+            say()
             val p = here()
             val line = p?.let { course.line(it) }
             shape.me = p?.let { intArrayOf(it[1], it[2]) }
@@ -400,6 +406,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         shape.names = arrayOf(a.getString(R.string.shadow_me), a.getString(R.string.shadow), a.getString(R.string.shadow_both))
         page.addView(shape, LinearLayout.LayoutParams(Screen.FILL, a.dp(220)).also { it.setMargins(0, a.dp(10), 0, 0) })
         page.addView(stop, a.wide(16))
+        val say = t.race?.let { voice(page, it.course) }
         val id = t.effort?.id ?: 0
         draw = draw@{
             val e = Tracker.on?.effort
@@ -408,6 +415,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
                 one(id)
                 return@draw
             }
+            say?.invoke()
             if (Tracker.on?.line != null) {
                 word.setText(if (t.missed) R.string.shadow_missed else R.string.shadow_cross)
                 clock.text = ""
@@ -424,6 +432,53 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             shape.invalidate()
         }
         tick.run()
+    }
+
+    private var trial: Teller? = null // before the start: only to see whether this phone can speak
+
+    /** The switch for the headphones: a yes to those that are connected, which is remembered. What it gives back says, again and again, where it would be heard, and if not why. */
+    private fun voice(page: LinearLayout, course: Course): () -> Unit {
+        val box = CheckBox(a)
+        box.setText(R.string.shadow_voice)
+        box.textSize = 17f
+        box.setTextColor(FireView.CREAM)
+        box.buttonTintList = ColorStateList.valueOf(Paper.GOLD)
+        box.minHeight = a.dp(48)
+        val how = a.words(R.string.shadow_voice_first, 15, false)
+        how.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        page.addView(box, a.wide(14))
+        page.addView(how, a.wide(2))
+        val often = a.getString(when (Cues(course.length(), course.lasted()).every) {
+            0 -> R.string.shadow_voice_time
+            500 -> R.string.shadow_voice_half
+            else -> R.string.shadow_voice_km
+        })
+        var shown: String? = null
+        val look: () -> Unit = {
+            val chosen = Teller.chosen(a)
+            val now = Teller.output(a)
+            shown = now?.let { Teller.key(a, it) }
+            val on = chosen != null && if (now == null) Mouth.lasting(chosen) else shown == chosen
+            if (on && Tracker.on == null && trial == null) trial = Teller(a)
+            val able = (Tracker.on?.teller ?: trial)?.able
+            val says = if (!on) { if (now == null) a.getString(R.string.shadow_voice_first) else a.getString(R.string.shadow_voice_here, Teller.name(a, now)) }
+            else if (able == false) a.getString(R.string.shadow_voice_none)
+            else if (now == null) a.getString(R.string.shadow_voice_wait, Teller.name(a))
+            else often + "\n🎧 " + Teller.name(a)
+            if (how.text.toString() != says) how.text = says
+            if (box.isChecked != on) box.isChecked = on
+        }
+        box.setOnClickListener {
+            val now = if (box.isChecked) Teller.output(a) else null
+            val yes = Mouth.yes(shown, now?.let { Teller.key(a, it) })
+            if (box.isChecked && yes == null) return@setOnClickListener look() // nothing there, or something else than a moment ago
+            Teller.choose(a, yes, now?.let { Teller.name(a, it) })
+            trial?.close()
+            trial = null
+            Tracker.on?.hear()
+            look()
+        }
+        return look
     }
 
     private fun gap(s: Double) = if (kotlin.math.abs(s) < 2) a.getString(R.string.shadow_level) else a.getString(if (s > 0) R.string.shadow_ahead else R.string.shadow_behind, Tracker.seconds(a, s))

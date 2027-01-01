@@ -2568,6 +2568,21 @@ public final class DeviceTest extends Instrumentation {
         sees(R.string.shadow_cross);
         sees(R.string.shadow_shared);
         check(Tracker.getOn().getLine() != null, "the clock waits for the line");
+        check(Tracker.getOn().getTeller() == null, "nobody speaks unless one asks for it");
+        sees(R.string.shadow_voice_first);
+        click(R.string.shadow_voice);
+        Thread.sleep(1000);
+        check(Teller.Companion.chosen(app) == null && Tracker.getOn().getTeller() == null, "without headphones there is nothing to say yes to");
+        Teller.Companion.choose(app, "8 x Buds", "Buds"); // as if they had been here
+        runOnMainSync(() -> Tracker.getOn().hear());
+        until("the speech of Android is awake", 30, () -> Tracker.getOn().getTeller() != null && Tracker.getOn().getTeller().getAble() != null);
+        boolean able = Tracker.getOn().getTeller().getAble();
+        sees(able ? app.getString(R.string.shadow_voice_wait, "Buds") : app.getString(R.string.shadow_voice_none));
+        boolean[] said = new boolean[1];
+        runOnMainSync(() -> said[0] = Tracker.getOn().getTeller().say("one"));
+        check(!said[0], "without headphones it is silent, with a voice or without: " + able);
+        check(Teller.Companion.gap(app, 65.4).contains("5") && !Teller.Companion.gap(app, 65.4).contains("\u25b2") && Teller.Companion.gap(app, -1).equals(app.getString(R.string.shadow_level)), "words, and not signs: " + Teller.Companion.gap(app, 65.4));
+        shot("race-voice");
         at[2] = 1; // no satellites
         Thread.sleep(12_000);
         at[0] = start + 15;
@@ -2596,10 +2611,12 @@ public final class DeviceTest extends Instrumentation {
         at[1] = 5;
         Effort now = Tracker.efforts(app).all().get(0);
         check(now.verdict == Effort.WON && now.against == then.id && now.gap > 5000 && now.gap < 25_000, "won: " + now.verdict + " by " + now.gap + " ms, " + now.lasted + " and then " + then.lasted);
-        sees(Tracker.Companion.verdict(app, now));
+        sees(Tracker.Companion.verdict(app, now, false));
         shot("race-won");
         NotificationManager nm = app.getSystemService(NotificationManager.class);
         check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 32), "and a notice says so, for a pocket");
+        until("after the last word nothing of it stays", () -> java.util.Arrays.stream(nm.getActiveNotifications()).noneMatch(n -> n.getId() == 31));
+        Teller.Companion.choose(app, null, null);
         nm.cancel(32);
         Tracker.efforts(app).delete(now.id);
     }

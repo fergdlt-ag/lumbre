@@ -25,15 +25,15 @@ object Loud {
 
     /** Is the sound going to somebody's ears, or to a car? */
     @JvmStatic
-    fun outside(c: Context) = audio(c).getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-        when (it.type) {
-            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            22, // USB headset
-            23, // hearing aid
-            26  // Bluetooth LE headset
-            -> true
-            else -> false
-        }
+    fun outside(c: Context) = audio(c).getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { ears(it.type) }
+
+    fun ears(type: Int) = when (type) {
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        22, // USB headset
+        23, // hearing aid
+        26  // Bluetooth LE headset
+        -> true
+        else -> false
     }
 
     @JvmStatic
