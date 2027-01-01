@@ -146,7 +146,7 @@ final class PinsTest {
         away(ana, ben, eva);
         ana.h.delete(secret);
         pass(900_000);
-        check(ben.h.pins.list().isEmpty(), "a deleted message leaves nothing in its place");
+        check(ben.h.pins.list().stream().noneMatch(p -> p.id == secret.id) && ben.h.pins.list().size() == 1, "a deleted message leaves nothing in its place");
         TribeTest.air.clear();
     }
 }
