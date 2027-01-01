@@ -1051,6 +1051,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         mail.done(n, proof)
         dirtyMail = true
         keep()
+        for (part in parts) part.delivered(n)
         val i = story.get(n.item)
         val who = tribe.byDevice(n.to)
         if (i == null || who == null || !i.reached.add(who.id)) return

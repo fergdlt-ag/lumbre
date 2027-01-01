@@ -36,6 +36,38 @@ final class PinsTest {
                 && Pin.read(ByteBuffer.wrap(new Pin(1, 1, Integer.MIN_VALUE, 50).pack())) == null && Pin.read(ByteBuffer.allocate(9)) == null, "nonsense does not");
     }
 
+    /** Envelopes live for a month. Whoever is away for longer has to hear all the same of what was moved or taken away. */
+    private static void away(Phone ana, Phone ben, Phone eva) throws Exception {
+        ana.h.write("la fuente está seca", to());
+        ana.h.write("solo Ben: la llave", to(ben));
+        pass(300_000);
+        Item dry = words(ana, "la fuente está seca"), key = words(ana, "solo Ben: la llave");
+        check(ana.h.pins.put(dry, MILL, 50) && ana.h.pins.put(key, MILL, 50), "two places");
+        pass(600_000);
+        check(ben.h.pins.of(find(ben, dry)) != null && ben.h.pins.of(find(ben, key)) != null && eva.h.pins.of(find(eva, dry)) != null, "both hear of them");
+        ben.on = false;
+        check(ana.h.pins.put(dry, MILL, 0) && ana.h.pins.put(key, north(500), 100), "one is taken away and the other moves");
+        pass(300_000);
+        TribeTest.now += 31 * Keys.DAY;
+        ana.h.write("para tirar lo viejo", to(eva)); // a new envelope throws out the old ones
+        pass(300_000);
+        ana.restart();
+        int before = ana.h.mail.pending(ben.h.peers.me);
+        ben.on = true;
+        pass(900_000);
+        check(ben.h.pins.of(find(ben, dry)) == null, "after a month without coverage it no longer waits there");
+        check(ben.h.pins.of(find(ben, key)) != null && ben.h.pins.of(find(ben, key)).near == 100, "and the other waits where it is now");
+        check(eva.h.pins.list().stream().noneMatch(p -> p.id == key.id) && find(eva, key) == null, "nobody else has heard of it");
+        pass(900_000);
+        check(ana.h.mail.pending(ben.h.peers.me) == 0 && before < 20, "and it is not sent again and again");
+        Pin mine = ana.h.pins.of(key);
+        check(mine.told.size() == 1 && mine.told.get(ben.h.peers.me) == 0, "once he has it, she knows");
+    }
+
+    private static Item words(Phone p, String text) {
+        return p.h.story.all().stream().filter(i -> i.text.equals(text)).findFirst().get();
+    }
+
     static void run() throws Exception {
         rules();
         TribeTest.air.clear();
@@ -98,9 +130,20 @@ final class PinsTest {
         ben.restart();
         check(ben.h.sound(find(ben, voice), 0) != null && ben.h.sound(find(ben, plain), 0) == null, "a voice that waits somewhere does not grow old");
 
+        // What is no longer on the phone cannot be left anywhere, nor is anybody told of it.
+        check(ana.h.pins.can(plain), "she still has hers");
+        for (File f : ana.dir.listFiles()) if (f.getName().startsWith("voice-")) f.setLastModified(TribeTest.START);
+        check(ana.h.pins.put(plain, north(2000), 50), "and leaves it in a place");
+        pass(600_000);
+        check(ben.h.pins.of(find(ben, plain)) != null && !ben.h.pins.here(find(ben, plain)) && ben.h.pins.reached(north(2000), 5).isEmpty(), "whose recording is gone is not told of silence");
+        check(ana.h.pins.put(plain, north(2000), 0), "she takes it back");
+        ana.h.daily();
+        check(find(ana, plain).whole && !ana.h.pins.can(plain) && !ana.h.pins.put(plain, MILL, 50), "a voice that is gone cannot be left anywhere");
+
         check(ana.h.pins.put(voice, MILL, 0) && ana.h.pins.of(voice) == null, "its author takes it away");
         pass(900_000);
         check(ben.h.pins.of(find(ben, voice)) == null && ben.h.pins.reached(MILL, 5).isEmpty(), "and it waits for nobody any more");
+        away(ana, ben, eva);
         ana.h.delete(secret);
         pass(900_000);
         check(ben.h.pins.list().isEmpty(), "a deleted message leaves nothing in its place");

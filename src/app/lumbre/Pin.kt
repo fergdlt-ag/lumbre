@@ -1,12 +1,14 @@
 package app.lumbre
 
 import java.nio.ByteBuffer
+import java.util.TreeMap
 import kotlin.math.abs
 
 /** Where a message waits for whoever comes by, and how near one has to be. */
 class Pin(@JvmField val id: Long, @JvmField val lat: Int, @JvmField val lon: Int, @JvmField val near: Int) { // near: metres. 0 if it no longer waits there
     @JvmField var time = 0L
     @JvmField var said = 0L // when it was last said to us. Only on this phone
+    @JvmField val told = TreeMap<Long, Long>() // of our own: each phone that has to know, and the envelope that tells it, or 0 once it has it
 
     fun at() = intArrayOf(lat, lon)
 
