@@ -10,7 +10,7 @@ import kotlin.math.min
  * sure place we look no further ahead than one could have run since, and only in the direction in which we go. So crossing it, or coming back by the same
  * path, cannot make us jump. It is fed with the points of the new effort, one after another, and the same points always give the same result.
  */
-class Race(@JvmField val course: Course, private val from: Double) { // from: how far beyond the line we began. Those metres are not a present
+class Race(@JvmField val course: Course, from: Double) { // from: how far beyond the line we began. Those metres are not a present
     enum class How { FAIR, OFF, BLIND, DONE }
 
     @JvmField var along = from       // metres

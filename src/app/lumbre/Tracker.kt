@@ -21,8 +21,13 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.util.Log
+import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * Writes down a walk or run of ours, and nothing else: see Effort. It has no part in the radio and the radio has none in it. So it works without any
@@ -33,6 +38,11 @@ class Tracker : Service(), LocationListener {
     private lateinit var wake: PowerManager.WakeLock
     @Volatile var effort: Effort? = null
         private set
+    @Volatile var race: Race? = null // against an earlier one
+        private set
+    @Volatile var line: Course? = null // we are on our way to the start, and the clock begins when we cross it
+        private set
+    private var before: IntArray? = null // where we were last, on that way
     private var reminded = 0L // how long it had lasted
 
     /** Writes it to the disk, and sees whether we have been forgotten. */
@@ -40,6 +50,10 @@ class Tracker : Service(), LocationListener {
         override fun run() {
             val e = effort ?: return
             val time = SystemClock.elapsedRealtime() - e.began
+            if (line != null) { // nothing to keep yet
+                if (time >= PATIENCE) discard() else main.postDelayed(this, KEEP)
+                return
+            }
             if (time >= Effort.LONGEST) {
                 finish(SystemClock.elapsedRealtime(), true)
                 return
@@ -57,17 +71,29 @@ class Tracker : Service(), LocationListener {
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         val how = i?.action
-        if (effort == null && (how == BEGIN || how == GO_ON)) begin(how == GO_ON)
+        if (effort == null && (how == BEGIN || how == GO_ON)) begin(how == GO_ON, i.getLongExtra("against", 0), i.getIntExtra("from", -1))
         if (effort == null) stopSelf()
         return START_NOT_STICKY // Android would not let us see where we are without somebody opening Lumbre
     }
 
-    private fun begin(again: Boolean) {
+    private fun begin(again: Boolean, against: Long, from: Int) {
         val now = SystemClock.elapsedRealtime()
         val e = if (again) efforts(this).open()?.takeIf { it.alive(now, boots(this)) } ?: return else Effort(System.currentTimeMillis()).also {
             it.began = now
             it.boot = boots(this)
             it.full = battery()
+            it.against = against
+            it.from = max(0, from)
+        }
+        race = null
+        line = null
+        before = null
+        val then = if (e.against == 0L) null else efforts(this).load(e.against)
+        if (then != null && then.whole()) {
+            val r = Race(Course(then), e.from / 10.0)
+            for (p in e.points) r.feed(p) // it was cut: the same points give the same race
+            race = r
+            if (!again && from < 0) line = r.course
         }
         if (!stay(e) || !follow()) return
         effort = e
@@ -88,8 +114,32 @@ class Tracker : Service(), LocationListener {
     }
 
     override fun onLocationChanged(l: Location) {
-        effort?.add(l.elapsedRealtimeNanos / 1_000_000, Spot.millionths(l.latitude), Spot.millionths(l.longitude), if (l.hasAccuracy()) l.accuracy else Float.NaN)
+        val e = effort ?: return
+        val at = l.elapsedRealtimeNanos / 1_000_000
+        val wrong = if (l.hasAccuracy()) l.accuracy else Float.NaN
+        val start = line
+        if (start != null) {
+            if (!(wrong <= Effort.ROUGH)) return
+            val p = intArrayOf((at - e.began).toInt(), Spot.millionths(l.latitude), Spot.millionths(l.longitude))
+            val was = before
+            before = p
+            val after = was?.let { start.crossed(it, p, (p[0] - it[0]).toLong()) } ?: return
+            e.restart(e.began + was!![0] + after)
+            line = null
+            buzz(400)
+            stay(e)
+        }
+        if (!e.add(at, Spot.millionths(l.latitude), Spot.millionths(l.longitude), wrong)) return
+        if (start != null) efforts(this).save(e)
+        val r = race ?: return
+        r.feed(e.points.last())
+        if (!r.done) return
+        finish(at, false)
+        buzz(800)
+        getSystemService(NotificationManager::class.java).notify(TOLD, notice(LOUD, verdict(this, e)).setAutoCancel(true).build())
     }
+
+    private fun buzz(ms: Long) = getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
 
     override fun onProviderEnabled(p: String) {}
 
@@ -102,9 +152,11 @@ class Tracker : Service(), LocationListener {
     /** At that moment: the button was pressed then, although the question afterwards takes a while. "Alone": nobody pressed anything. */
     fun finish(at: Long, alone: Boolean) {
         val e = effort ?: return
+        if (line != null) return discard()
         e.left = battery()
         e.finish(at)
         e.cut = alone
+        race?.let { e.judge(it) }
         efforts(this).save(e)
         end()
         if (alone) getSystemService(NotificationManager::class.java).notify(TOLD, notice(LOUD, getString(R.string.shadow_ended)).setAutoCancel(true).build())
@@ -118,6 +170,8 @@ class Tracker : Service(), LocationListener {
 
     private fun end() {
         effort = null
+        race = null
+        line = null
         on = null
         main.removeCallbacks(keep)
         getSystemService(LocationManager::class.java).removeUpdates(this)
@@ -131,7 +185,7 @@ class Tracker : Service(), LocationListener {
     /** Android closes us: what there is stays on the disk, and Lumbre asks about it when it is opened. */
     override fun onDestroy() {
         effort?.let {
-            efforts(this).save(it)
+            if (line == null) efforts(this).save(it)
             end()
         }
     }
@@ -146,7 +200,7 @@ class Tracker : Service(), LocationListener {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(STILL, getString(R.string.shadow), NotificationManager.IMPORTANCE_LOW).also { it.setShowBadge(false) })
         nm.createNotificationChannel(NotificationChannel(LOUD, getString(R.string.shadow_warns), NotificationManager.IMPORTANCE_DEFAULT))
-        val n = notice(STILL, getString(R.string.shadow_mine)).setOngoing(true).setShowWhen(true).setUsesChronometer(true)
+        val n = notice(STILL, getString(if (line != null) R.string.shadow_cross else R.string.shadow_mine)).setOngoing(true).setShowWhen(line == null).setUsesChronometer(line == null)
             .setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - e.began)).build()
         return try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(STAYS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(STAYS, n)
@@ -169,6 +223,7 @@ class Tracker : Service(), LocationListener {
         private const val GO_ON = "go on"
         private const val KEEP = 30_000L          // what we lose at most if Android closes us
         private const val REMIND = 3 * 3_600_000L // forgotten in the pocket
+        private const val PATIENCE = 30 * 60_000L // on the way to the start
         private const val STAYS = 31
         private const val TOLD = 32
         private const val STILL = "shadow"
@@ -183,9 +238,26 @@ class Tracker : Service(), LocationListener {
         /** How often this phone has been switched on. */
         fun boots(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
-        fun start(c: Context, again: Boolean) {
+        /** "From": decimetres beyond the start of the one against which we race. Less than nothing if the clock waits until we cross it. */
+        fun start(c: Context, again: Boolean, against: Long, from: Int) {
             c.startService(Intent(c, Tracker::class.java)
-                .setAction(if (again) GO_ON else BEGIN))
+                .setAction(if (again) GO_ON else BEGIN).putExtra("against", against).putExtra("from", from))
+        }
+
+        /** So many seconds, as one says it. */
+        fun seconds(c: Context, s: Double): String {
+            val n = Math.round(abs(s))
+            return if (n < 60) c.getString(R.string.shadow_seconds, n.toInt()) else DateUtils.formatElapsedTime(n)
+        }
+
+        /** How the race ended, in words. */
+        fun verdict(c: Context, e: Effort): String = when (e.verdict) {
+            Effort.WON -> c.getString(R.string.shadow_won, seconds(c, e.gap / 1000.0))
+            Effort.LOST -> c.getString(R.string.shadow_lost, seconds(c, e.gap / 1000.0))
+            Effort.CLOSE -> c.getString(R.string.shadow_close)
+            Effort.OPEN -> c.getString(R.string.shadow_open, e.unseen)
+            Effort.LEFT -> c.getString(R.string.shadow_left_it)
+            else -> ""
         }
 
         /** One that Android or a flat battery has stopped, or null. */

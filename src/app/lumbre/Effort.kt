@@ -17,6 +17,12 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
     @JvmField var missing = 0         // milliseconds without knowing where we were
     @JvmField var full = -1           // the battery at the start, in per cent
     @JvmField var left = -1           // and at the end
+    // against an earlier one: see Race
+    @JvmField var against = 0L        // which one, or 0
+    @JvmField var from = 0            // decimetres beyond the start where we began
+    @JvmField var verdict = NONE
+    @JvmField var gap = 0             // milliseconds at the finish, more than nothing if we were faster
+    @JvmField var unseen = 0          // metres of the way of which nobody knows whether we took them
     @JvmField val points = ArrayList<IntArray>() // milliseconds, latitude, longitude, by how many decimetres it may be wrong
 
     /** The satellites say that we were here then. False if it is of no use. */
@@ -34,15 +40,32 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
         return true
     }
 
+    /** The clock begins only now: until here we were on our way to the start. */
+    fun restart(at: Long) {
+        began = at
+        points.clear()
+        again()
+        sum(0)
+    }
+
+    private fun again() {
+        anchor = null
+        upTo = 0
+        metres = 0.0
+        holes = 0
+    }
+
+    /** What came of the race, as far as it got. */
+    fun judge(r: Race) {
+        unseen = r.unseen.toInt()
+        gap = (r.gap * 1000).toInt()
+        verdict = if (!r.done) LEFT else if (!r.proven()) OPEN else if (r.close()) CLOSE else if (r.gap > 0) WON else LOST
+    }
+
     /** The end, at that moment: what came afterwards, while somebody thought about it, does not count. What was missing until then does. */
     fun finish(at: Long) {
         if (over) return
-        if (points.removeAll { it[0] > at - began }) {
-            anchor = null
-            upTo = 0
-            metres = 0.0
-            holes = 0
-        }
+        if (points.removeAll { it[0] > at - began }) again()
         sum((at - began).coerceIn(points.lastOrNull()?.get(0)?.toLong() ?: 0L, LONGEST).toInt())
         over = true
     }
@@ -93,8 +116,9 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
     private var holes = 0
 
     /** All but the points. */
-    fun head(): ByteArray = ByteBuffer.allocate(HEAD).put(1).putLong(id).putLong(began).putInt(boot).put(((if (over) 1 else 0) or (if (cut) 2 else 0)).toByte())
-        .putInt(lasted).putInt(far).putInt(missing).put(full.toByte()).put(left.toByte()).putInt(points.size).array()
+    fun head(): ByteArray = ByteBuffer.allocate(HEAD).put(2).putLong(id).putLong(began).putInt(boot).put(((if (over) 1 else 0) or (if (cut) 2 else 0)).toByte())
+        .putInt(lasted).putInt(far).putInt(missing).put(full.toByte()).put(left.toByte()).putInt(points.size)
+        .putLong(against).putInt(from).put(verdict.toByte()).putInt(gap).putInt(unseen).array()
 
     fun block(n: Int): ByteArray {
         val some = points.subList(n * BLOCK, minOf(points.size, (n + 1) * BLOCK))
@@ -113,7 +137,15 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
         private const val SHORTEST = 100
         private const val STEP = 8.0
         private const val POINT = 14
-        private const val HEAD = 1 + 8 + 8 + 4 + 1 + 4 + 4 + 4 + 1 + 1 + 4
+        private const val FIRST = 1 + 8 + 8 + 4 + 1 + 4 + 4 + 4 + 1 + 1 + 4 // the first version had no races
+        private const val HEAD = FIRST + 8 + 4 + 1 + 4 + 4
+
+        const val NONE = 0  // no race
+        const val WON = 1
+        const val LOST = 2
+        const val CLOSE = 3 // too close to call
+        const val OPEN = 4  // we arrived, but perhaps not all the way
+        const val LEFT = 5  // we did not arrive
 
         private fun place(p: IntArray) = intArrayOf(p[1], p[2])
 
@@ -121,7 +153,8 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
         @JvmStatic
         fun read(head: ByteArray): Pair<Effort, Int>? {
             val b = ByteBuffer.wrap(head)
-            if (head.size != HEAD || b.get().toInt() != 1) return null
+            val version = if (head.isEmpty()) 0 else b.get().toInt()
+            if (!(version == 1 && head.size == FIRST || version == 2 && head.size == HEAD)) return null
             val e = Effort(b.getLong())
             e.began = b.getLong()
             e.boot = b.getInt()
@@ -133,7 +166,14 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
             e.missing = b.getInt()
             e.full = b.get().toInt()
             e.left = b.get().toInt()
-            return Pair(e, b.getInt())
+            val count = b.getInt()
+            if (version == 1) return Pair(e, count)
+            e.against = b.getLong()
+            e.from = b.getInt()
+            e.verdict = b.get().toInt()
+            e.gap = b.getInt()
+            e.unseen = b.getInt()
+            return Pair(e, count)
         }
     }
 

@@ -107,7 +107,44 @@ final class EffortTest {
         dir.delete();
     }
 
+    /** What an earlier build wrote is still read, and what came of a race comes back. */
+    private static void raced() throws Exception {
+        Effort e = begin(60);
+        e.add(e.began, LAT, LON, 4);
+        e.add(e.began + 20_000, north(60), LON, 4);
+        e.restart(e.began + 30_000);
+        check(e.points.isEmpty() && e.far == 0 && e.missing == 0 && e.lasted == 0, "on the way to the start nothing counts");
+        for (int s = 0; s <= 100; s += 2) e.add(e.began + s * 1000L, north(s * 3), LON, 4);
+        e.finish(e.began + 100_000);
+        Race r = new Race(new Course(e), 0);
+        for (int[] p : e.points) r.feed(p);
+        e.against = 50;
+        e.from = 35;
+        e.judge(r);
+        check(e.verdict == Effort.CLOSE && e.whole(), "against oneself nobody wins");
+        r.gap = 12.25;
+        e.judge(r);
+        byte[] head = e.head();
+        Effort back = Effort.read(head).getFirst();
+        check(back.verdict == Effort.WON && back.gap == 12_250 && back.against == 50 && back.from == 35 && back.unseen == 0, "won by twelve seconds");
+        r.unseen = 60;
+        e.judge(r);
+        check(e.verdict == Effort.OPEN && e.unseen == 60, "but not if part of the way is unseen");
+        r.unseen = 0;
+        r.gap = -9;
+        e.judge(r);
+        check(e.verdict == Effort.LOST, "or lost");
+        r.done = false;
+        e.judge(r);
+        check(e.verdict == Effort.LEFT, "or not finished");
+        byte[] first = Arrays.copyOf(head, head.length - 21);
+        first[0] = 1;
+        Effort old = Effort.read(first).getFirst();
+        check(old.id == 60 && old.far == back.far && old.verdict == Effort.NONE && Effort.read(Arrays.copyOf(head, 30)) == null && Effort.read(new byte[0]) == null, "one from before the races is read too");
+    }
+
     private static void disk() throws Exception {
+        raced();
         for (int kept : new int[]{1, 449, 450, 451, 899, 900, 901}) for (int more : new int[]{1, 2, 30, 460}) {
             tail(kept, kept + more, true);
             tail(kept, kept + more, false);

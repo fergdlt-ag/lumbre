@@ -119,6 +119,12 @@ class Course(e: Effort) {
         return doubleArrayOf(x[n] + (x[n + 1] - x[n]) * part, y[n] + (y[n + 1] - y[n]) * part)
     }
 
+    /** The same as a place on the map. */
+    fun spot(metres: Double): IntArray {
+        val p = place(metres)
+        return intArrayOf(Math.round((lat0 + p[1] / DEGREE) * 1e6).toInt(), Math.round((lon0 + p[0] / wide) * 1e6).toInt())
+    }
+
     /** The fastest we went over some distance, metres in a second. */
     fun fastest(): Double {
         var best = 0.0
