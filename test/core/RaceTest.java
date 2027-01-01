@@ -244,6 +244,11 @@ final class RaceTest {
         about.rest(209);
         late.judge(about);
         check(late.verdict != Effort.LEFT && near(about.arrived, 197, 1.1), "but if one says so, it was");
+        for (boolean asked : new boolean[]{true, false}) {
+            Effort going = run(home, 198, 0, s -> s * 588 / 198.);
+            going.judge(door, asked);
+            check((going.verdict == Effort.LEFT) != asked, "twelve metres before it: the button says that this is the end, and twelve hours do not: " + going.verdict);
+        }
         double eighty = length(eight);
         Race pause = new Race(new Course(run(eight, (int) (eighty / 2.5) + 20, 1, s -> Math.min(eighty, s * 2.5))), 0);
         double middle = eighty / 2;

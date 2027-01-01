@@ -2541,6 +2541,13 @@ public final class DeviceTest extends Instrumentation {
         }
     }
 
+    /** Does it say this anywhere on the page, also where one would have to scroll? */
+    private static boolean written(View v, String text) {
+        if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) return true;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (written(((ViewGroup) v).getChildAt(i), text)) return true;
+        return false;
+    }
+
     /** The button that says this, or null. */
     private static View button(View v, String text) {
         if (v instanceof android.widget.Button && text.contentEquals(((android.widget.Button) v).getText())) return v;
@@ -2569,7 +2576,7 @@ public final class DeviceTest extends Instrumentation {
         sees(R.string.shadow_shared);
         check(Tracker.getOn().getLine() != null, "the clock waits for the line");
         check(Tracker.getOn().getTeller() == null, "nobody speaks unless one asks for it");
-        until("no headphones here", () -> viewOf(R.string.shadow_voice_first) != null); // on a small screen it is further down
+        until("no headphones here", () -> written(screen.getWindow().getDecorView(), app.getString(R.string.shadow_voice_first))); // on a small screen it is further down
         click(R.string.shadow_voice);
         Thread.sleep(1000);
         check(Teller.Companion.chosen(app) == null && Tracker.getOn().getTeller() == null, "without headphones there is nothing to say yes to");
@@ -2578,7 +2585,7 @@ public final class DeviceTest extends Instrumentation {
         until("the speech of Android is awake", 30, () -> Tracker.getOn().getTeller() != null && Tracker.getOn().getTeller().getAble() != null);
         boolean able = Tracker.getOn().getTeller().getAble();
         String why = able ? app.getString(R.string.shadow_voice_wait, "Buds") : app.getString(R.string.shadow_voice_none);
-        until(why, () -> view(screen.getWindow().getDecorView(), why) != null);
+        until(why, () -> written(screen.getWindow().getDecorView(), why));
         boolean[] said = new boolean[1];
         runOnMainSync(() -> said[0] = Tracker.getOn().getTeller().say("one"));
         check(!said[0], "without headphones it is silent, with a voice or without: " + able);

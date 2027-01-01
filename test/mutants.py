@@ -38,6 +38,7 @@ M = [
 ('walking about is standing','Race.kt','hypot(x - it[1], y - it[2]) <= 9 }','true }'),
 ('three metres too late at the door','Race.kt','|| here >= door && top < door)',')'),
 ('a button in the dark','Race.kt','!done && seconds - sure <= LOST','!done'),
+('the clock says that it is the end','Effort.kt','if (asked) r.rest','if (true) r.rest'),
 ('a shortcut wins','Race.kt','unseen += step','unseen += 0.0'),
 ('the other way','Race.kt','< -.3 * long','< -3 * long'),
 ('another switching on','Effort.kt','!over && boot == this.boot','!over'),

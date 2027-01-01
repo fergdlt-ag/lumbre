@@ -63,6 +63,14 @@ class Effort(@JvmField val id: Long) { // when it began, by the clock on the wal
     /** And now. The two differ by what we say that they do. */
     fun now() = if (verdict in WON..OPEN) then() - (if (gap < 0) -1 else 1) * Math.round(abs(gap) / 1000.0).toInt() else lasted / 1000
 
+    /** The race once more, and only with what there was until the end. "Asked": somebody has said that this is it, and not the clock. */
+    fun judge(course: Course, asked: Boolean) {
+        val r = Race(course, from / 10.0)
+        for (p in points) r.feed(p)
+        if (asked) r.rest(lasted / 1000.0)
+        judge(r)
+    }
+
     /** What came of the race, as far as it got. */
     fun judge(r: Race) {
         unseen = r.unseen.toInt()
