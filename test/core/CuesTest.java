@@ -75,6 +75,16 @@ final class CuesTest {
     }
 
     private static void mouth() {
+        String buds = Mouth.key(8, "Buds", "XX:XX:XX:XX:12:34", 7, 3);
+        check(buds.equals(Mouth.key(8, "Buds", "XX:XX:XX:XX:12:34", 9, 4)), "the same buds tomorrow");
+        check(!buds.equals(Mouth.key(8, "Buds", "XX:XX:XX:XX:56:78", 7, 3)), "others with the same name");
+        for (String none : new String[]{"", "XX:XX:XX:XX:XX:XX", "00:00:00:00:00:00"}) {
+            String once = Mouth.key(8, "Buds", none, 7, 3);
+            check(once.equals(Mouth.key(8, "Buds", none, 7, 3)) && !once.equals(Mouth.key(8, "Buds", none, 8, 3)) && !once.equals(Mouth.key(8, "Buds", none, 7, 4)), "without an address only as long as it is connected");
+        }
+        check(!Mouth.key(4, "S10e", "1234", 7, 3).equals(Mouth.key(4, "S10e", "1234", 8, 3)), "nor a cable that was pulled out: now it may be a car");
+        check("a".equals(Mouth.yes("a", "a")) && Mouth.yes("a", "b") == null && Mouth.yes(null, "b") == null && Mouth.yes("a", null) == null, "the yes is to what was on the screen");
+
         Fake f = new Fake();
         Mouth m = new Mouth(f, "buds");
         check(!new Mouth(f, null).say("x") && !new Mouth(f, "buds of somebody else").say("x") && f.heard.isEmpty(), "it speaks only where somebody has agreed to it");

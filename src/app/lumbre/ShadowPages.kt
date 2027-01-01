@@ -453,10 +453,12 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             500 -> R.string.shadow_voice_half
             else -> R.string.shadow_voice_km
         })
+        var shown: String? = null
         val look: () -> Unit = {
             val chosen = Teller.chosen(a)
             val now = Teller.output(a)
-            val on = chosen != null && (now == null || Teller.key(now) == chosen)
+            shown = now?.let { Teller.key(a, it) }
+            val on = chosen != null && if (now == null) Mouth.lasting(chosen) else shown == chosen
             if (on && Tracker.on == null && trial == null) trial = Teller(a)
             val able = (Tracker.on?.teller ?: trial)?.able
             val says = if (!on) { if (now == null) a.getString(R.string.shadow_voice_first) else a.getString(R.string.shadow_voice_here, Teller.name(a, now)) }
@@ -468,7 +470,9 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         }
         box.setOnClickListener {
             val now = if (box.isChecked) Teller.output(a) else null
-            Teller.choose(a, now?.let { Teller.key(it) }, now?.let { Teller.name(a, it) })
+            val yes = Mouth.yes(shown, now?.let { Teller.key(a, it) })
+            if (box.isChecked && yes == null) return@setOnClickListener look() // nothing there, or something else than a moment ago
+            Teller.choose(a, yes, now?.let { Teller.name(a, it) })
             trial?.close()
             trial = null
             Tracker.on?.hear()

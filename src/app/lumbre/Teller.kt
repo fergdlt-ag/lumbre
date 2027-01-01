@@ -108,7 +108,7 @@ class Teller(context: Context) : Mouth.Sound {
 
     fun heard() = mouth.heard()
 
-    override fun ears(): String? = if (able != true || closed) null else output(c)?.let { key(it) }
+    override fun ears(): String? = if (able != true || closed) null else output(c)?.let { key(c, it) }
 
     override fun busy(): Boolean = audio.mode != AudioManager.MODE_NORMAL || Radio.on?.let { it.recording || it.speaking != null || it.air != null } == true
 
@@ -158,8 +158,7 @@ class Teller(context: Context) : Mouth.Sound {
 
         fun choose(c: Context, key: String?, name: String?) = Vault.prefs(c).edit().putString("shadow.ears", key).putString("shadow.ears.name", name).apply()
 
-        /** Two may have the same name. */
-        fun key(d: AudioDeviceInfo): String = "${d.type} ${if (Build.VERSION.SDK_INT >= 28) d.address else ""} ${d.productName}"
+        fun key(c: Context, d: AudioDeviceInfo): String = Mouth.key(d.type, d.productName.toString(), if (Build.VERSION.SDK_INT >= 28) d.address else "", d.id, Tracker.boots(c))
 
         fun name(c: Context, d: AudioDeviceInfo): String = if (cable(d)) c.getString(R.string.shadow_voice_cable) else d.productName.toString()
 

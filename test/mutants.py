@@ -30,6 +30,8 @@ M = [
 ('a finish that nobody saw','Race.kt','if (since > SPARSE) unsure +=','if (false) unsure +='),
 ('a present at the finish','Race.kt','- zero - passed','- zero - t'),
 ('over the walkie','Cues.kt','if (talking && (sound.busy() ||','if (talking && (false ||'),
+('a cable for ever','Cues.kt','return if (own) "','return if (true) "'),
+('yes to another','Cues.kt','if (shown == now) now','if (true) now'),
 ('one point is a change','Cues.kt','++beyond >= 2','++beyond >= 1'),
 ('a shortcut wins','Race.kt','unseen += step','unseen += 0.0'),
 ('the other way','Race.kt','< -.3 * long','< -3 * long'),

@@ -114,4 +114,19 @@ class Mouth(private val sound: Sound, private val chosen: String?) { // chosen: 
         talking = false
         sound.hush()
     }
+    companion object {
+        /** What we remember an output by. With an address of its own, for good. A cable has none, nor has Bluetooth in old Androids: what hangs on it next time may be a car, so those only until they are disconnected. */
+        @JvmStatic
+        fun key(type: Int, name: String, address: String, id: Int, boots: Int): String {
+            val own = (type == 8 || type == 23 || type == 26) && address.any { it !in "X0:" } // Bluetooth, hearing aid, Bluetooth LE
+            return if (own) "$type $address $name" else "#$boots $id $type $name"
+        }
+
+        /** Will it be the same one when it comes back? */
+        fun lasting(key: String) = !key.startsWith("#")
+
+        /** The yes is to what was on the screen. If another has come in this moment, it is none. */
+        @JvmStatic
+        fun yes(shown: String?, now: String?) = if (shown == now) now else null
+    }
 }
