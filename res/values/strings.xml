@@ -591,4 +591,5 @@
     <string name="shadow_open">No winner: %1$d m of the way were not seen</string>
     <string name="shadow_left_it">You did not reach the finish</string>
     <string name="shadow_then">Then: %1$s</string>
+    <string name="shadow_missed">You are past the start, and nobody saw you cross it. Go back before it, and cross it again.</string>
 </resources>

@@ -145,20 +145,23 @@ class Course(e: Effort) {
     /** So many metres beyond the line of the start, in the direction of the race. Less than nothing before it. */
     fun beyond(p: IntArray) = east(p) * ahead[0] + north(p) * ahead[1]
 
+    private fun aside(p: IntArray) = east(p) * ahead[1] - north(p) * ahead[0]
+
     /** Where somebody stands who wants to begin. */
     fun line(p: IntArray): Line {
         val b = beyond(p)
-        val aside = abs(east(p) * ahead[1] - north(p) * ahead[0])
         val d = hypot(east(p), north(p))
-        return if (d <= AT) Line.HERE else if (d > NEAR || aside > 20) Line.FAR else if (b < 0) Line.BEFORE else Line.PAST
+        return if (d <= AT) Line.HERE else if (d > NEAR || abs(aside(p)) > WIDE) Line.FAR else if (b < 0) Line.BEFORE else Line.PAST
     }
 
     /** When the line was crossed between these two places, in milliseconds after the first one. Null if it was not. */
     fun crossed(from: IntArray, to: IntArray, lasted: Long): Long? {
         val a = beyond(from)
         val b = beyond(to)
-        if (a >= 0 || b < 0 || line(to) == Line.FAR) return null
-        return (lasted * -a / (b - a)).toLong()
+        if (a >= 0 || b < 0 || lasted <= 0 || lasted > Effort.HOLE) return null
+        val part = -a / (b - a)
+        val aside = aside(from) + (aside(to) - aside(from)) * part // where the line was crossed, however far on we are by now
+        return if (abs(aside) > WIDE) null else (lasted * part).toLong()
     }
 
     companion object {
@@ -170,5 +173,6 @@ class Course(e: Effort) {
         private const val WAIT = 6.0
         private const val CLOSE = 12.0
         private const val DWELL = 10_000
+        private const val WIDE = 20.0 // the line of the start, to each side
     }
 }

@@ -196,6 +196,8 @@ final class RaceTest {
         check(c.line(point(0, 0, -25)) == Course.Line.BEFORE && c.line(point(0, 3, 4)) == Course.Line.HERE && c.line(point(0, 0, 25)) == Course.Line.PAST
                 && c.line(point(0, 0, -60)) == Course.Line.FAR && c.line(point(0, 25, -5)) == Course.Line.FAR, "before the line, on it, beyond it, or somewhere else");
         check(near(c.crossed(point(0, 0, -6), point(0, 0, 2), 2000), 1500, 30) && c.crossed(point(0, 0, -6), point(0, 0, -1), 2000) == null && c.crossed(point(0, 0, 1), point(0, 0, 5), 2000) == null, "the clock begins when it is crossed");
+        check(near(c.crossed(point(0, 0, -2), point(0, 3, 38), 2000), 100, 15) && c.crossed(point(0, 40, -2), point(0, 40, 8), 2000) == null && c.crossed(point(0, 0, -20), point(0, 0, 20), 15_000) == null
+                && c.crossed(point(0, 0, -6), point(0, 0, 2), 0) == null && c.crossed(point(0, 0, -6), point(0, 0, 2), -1000) == null, "also fast, but not beside it, nor unseen");
         Course.Line none = c.line(point(0, 300, 300));
         check(none == Course.Line.FAR, "far away there is no start");
         Race given = new Race(c, 8);

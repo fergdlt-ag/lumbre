@@ -240,7 +240,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             val p = here() ?: return@setOnClickListener
             if (ticks > 0) ticks = 0
             else if (course.line(p) == Course.Line.HERE) ticks = 5
-            else if (course.line(p) == Course.Line.BEFORE) start(false, rival, -1)
+            else if (course.line(p) == Course.Line.BEFORE) start(false, rival, -1, longArrayOf(fixed, p[1].toLong(), p[2].toLong()))
         }
         page.addView(go, a.wide(14))
         shape.contentDescription = a.getString(R.string.shadow_shape)
@@ -298,7 +298,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             override fun onLocationChanged(l: Location) {
                 if (!l.hasAccuracy() || l.accuracy > GOOD) return
                 fixed = max(fixed, l.elapsedRealtimeNanos / 1_000_000)
-                stood = intArrayOf(0, Spot.millionths(l.latitude), Spot.millionths(l.longitude))
+                if (l.elapsedRealtimeNanos / 1_000_000 == fixed) stood = intArrayOf(0, Spot.millionths(l.latitude), Spot.millionths(l.longitude))
             }
 
             override fun onProviderEnabled(p: String) {}
@@ -317,9 +317,9 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         }
     }
 
-    private fun start(again: Boolean, against: Long, from: Int) {
+    private fun start(again: Boolean, against: Long, from: Int, stood: LongArray? = null) {
         timer.removeCallbacks(tick)
-        Tracker.start(a, again, against, from)
+        Tracker.start(a, again, against, from, stood)
         timer.postDelayed({ if (viewing) if (Tracker.on != null) live() else a.toast(R.string.shadow_none) }, 300)
     }
 
@@ -386,6 +386,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
 
     /** On the way against an earlier one. One line above all others: how far ahead, or behind. In words, and never only in a colour. */
     private fun racing(page: LinearLayout, t: Tracker, then: List<IntArray>) {
+        if (Radio.on?.watchers() != null) page.addView(a.words(R.string.shadow_shared, 16, false), a.wide(4))
         val word = text("", 40f)
         word.typeface = BLACK
         word.setAutoSizeTextTypeUniformWithConfiguration(18, 44, 2, TypedValue.COMPLEX_UNIT_SP)
@@ -408,7 +409,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
                 return@draw
             }
             if (Tracker.on?.line != null) {
-                word.setText(R.string.shadow_cross)
+                word.setText(if (t.missed) R.string.shadow_missed else R.string.shadow_cross)
                 clock.text = ""
                 stop.setText(android.R.string.cancel)
                 return@draw

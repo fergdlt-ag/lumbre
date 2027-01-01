@@ -590,4 +590,5 @@
     <string name="shadow_open">Sin ganador: no se vieron %1$d m del camino</string>
     <string name="shadow_left_it">No llegaste a la meta</string>
     <string name="shadow_then">Entonces: %1$s</string>
+    <string name="shadow_missed">Te has pasado de la salida y no se vio cuándo la cruzaste. Vuelve atrás y crúzala otra vez.</string>
 </resources>

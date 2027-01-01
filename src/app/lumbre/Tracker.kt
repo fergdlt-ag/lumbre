@@ -43,6 +43,8 @@ class Tracker : Service(), LocationListener {
     @Volatile var line: Course? = null // we are on our way to the start, and the clock begins when we cross it
         private set
     private var before: IntArray? = null // where we were last, on that way
+    @Volatile var missed = false // we are beyond the line, and nobody can say when we crossed it
+        private set
     private var reminded = 0L // how long it had lasted
 
     /** Writes it to the disk, and sees whether we have been forgotten. */
@@ -71,12 +73,12 @@ class Tracker : Service(), LocationListener {
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         val how = i?.action
-        if (effort == null && (how == BEGIN || how == GO_ON)) begin(how == GO_ON, i.getLongExtra("against", 0), i.getIntExtra("from", -1))
+        if (effort == null && (how == BEGIN || how == GO_ON)) begin(how == GO_ON, i.getLongExtra("against", 0), i.getIntExtra("from", -1), i.getLongArrayExtra("stood"))
         if (effort == null) stopSelf()
         return START_NOT_STICKY // Android would not let us see where we are without somebody opening Lumbre
     }
 
-    private fun begin(again: Boolean, against: Long, from: Int) {
+    private fun begin(again: Boolean, against: Long, from: Int, stood: LongArray?) {
         val now = SystemClock.elapsedRealtime()
         val e = if (again) efforts(this).open()?.takeIf { it.alive(now, boots(this)) } ?: return else Effort(System.currentTimeMillis()).also {
             it.began = now
@@ -87,7 +89,8 @@ class Tracker : Service(), LocationListener {
         }
         race = null
         line = null
-        before = null
+        missed = false
+        before = stood?.let { intArrayOf((it[0] - e.began).toInt(), it[1].toInt(), it[2].toInt()) } // one may be running already
         val then = if (e.against == 0L) null else efforts(this).load(e.against)
         if (then != null && then.whole()) {
             val r = Race(Course(then), e.from / 10.0)
@@ -122,9 +125,23 @@ class Tracker : Service(), LocationListener {
             if (!(wrong <= Effort.ROUGH)) return
             val p = intArrayOf((at - e.began).toInt(), Spot.millionths(l.latitude), Spot.millionths(l.longitude))
             val was = before
+            if (was != null && p[0] <= was[0]) return
             before = p
-            val after = was?.let { start.crossed(it, p, (p[0] - it[0]).toLong()) } ?: return
-            e.restart(e.began + was!![0] + after)
+            val after = was?.let { start.crossed(it, p, (p[0] - it[0]).toLong()) }
+            if (was == null || after == null) {
+                val late = start.beyond(p) > 3
+                if (late && !missed) {
+                    buzz(100)
+                    missed = true
+                    stay(e)
+                } else if (!late && missed && start.beyond(p) < -3) {
+                    missed = false
+                    stay(e)
+                }
+                return
+            }
+            missed = false
+            e.restart(e.began + max(0L, was[0] + after)) // never before the button
             line = null
             buzz(400)
             stay(e)
@@ -200,7 +217,7 @@ class Tracker : Service(), LocationListener {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(STILL, getString(R.string.shadow), NotificationManager.IMPORTANCE_LOW).also { it.setShowBadge(false) })
         nm.createNotificationChannel(NotificationChannel(LOUD, getString(R.string.shadow_warns), NotificationManager.IMPORTANCE_DEFAULT))
-        val n = notice(STILL, getString(if (line != null) R.string.shadow_cross else R.string.shadow_mine)).setOngoing(true).setShowWhen(line == null).setUsesChronometer(line == null)
+        val n = notice(STILL, getString(if (line == null) R.string.shadow_mine else if (missed) R.string.shadow_missed else R.string.shadow_cross)).setOngoing(true).setShowWhen(line == null).setUsesChronometer(line == null)
             .setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - e.began)).build()
         return try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(STAYS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(STAYS, n)
@@ -238,10 +255,10 @@ class Tracker : Service(), LocationListener {
         /** How often this phone has been switched on. */
         fun boots(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
-        /** "From": decimetres beyond the start of the one against which we race. Less than nothing if the clock waits until we cross it. */
-        fun start(c: Context, again: Boolean, against: Long, from: Int) {
+        /** "From": decimetres beyond the start of the one against which we race. Less than nothing if the clock waits until we cross it: then also when and where we were last. */
+        fun start(c: Context, again: Boolean, against: Long, from: Int, stood: LongArray? = null) {
             c.startService(Intent(c, Tracker::class.java)
-                .setAction(if (again) GO_ON else BEGIN).putExtra("against", against).putExtra("from", from))
+                .setAction(if (again) GO_ON else BEGIN).putExtra("against", against).putExtra("from", from).putExtra("stood", stood))
         }
 
         /** So many seconds, as one says it. */
