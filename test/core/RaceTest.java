@@ -163,6 +163,15 @@ final class RaceTest {
         double[][] longer = {{0, 0}, {0, 260}};
         Race past = race(run(track, 40, 0, s -> Math.min(200, s * 5)), run(longer, 50, 0, s -> s * 4.6));
         check(past.done && near(past.gap, 40 - 200 / 4.6, .3), "who runs past the finish has passed it in between: " + past.gap);
+        check(near(past.arrived, 200 / 4.6, .1), "and that is the time: " + past.arrived);
+        Race blind = new Race(new Course(run(track, 100, 0, s -> s * 2)), 0);
+        for (int s = 0; s <= 60; s += 2) blind.feed(point(s, 0, s * 190 / 60.));
+        blind.feed(point(120, 0, 210)); // it stood ten metres before the finish until 110
+        check(blind.done && blind.proven() && blind.close(), "nobody saw when the finish was crossed: no victory, " + blind.gap + " " + blind.unsure);
+        Race soon_ = new Race(new Course(run(track, 100, 0, s -> s * 2)), 0);
+        for (int s = 0; s <= 40; s += 2) soon_.feed(point(s, 0, s * 190 / 40.));
+        soon_.feed(point(56, 0, 210));
+        check(soon_.done && !soon_.close() && soon_.gap > 40, "but it is one if that makes no difference: " + soon_.gap + " " + soon_.unsure);
         Race stop = new Race(new Course(run(road, 1200, 0, s -> Math.min(all, s * 3))), 0);
         for (int s = 0; s <= 200; s += 2) stop.feed(point(s, 0, s * 3.15));
         check(stop.ahead(200) > 5, "ahead");

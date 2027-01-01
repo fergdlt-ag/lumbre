@@ -18,6 +18,7 @@ class Race(@JvmField val course: Course, private val from: Double) { // from: ho
     @JvmField var done = false
     @JvmField var gap = 0.0          // seconds at the finish, more than nothing if we were faster
     @JvmField var unsure = 0.0       // and by how much that may be wrong
+    @JvmField var arrived = 0.0      // seconds from the start to the finish
     private var sure = 0.0           // when we last knew how far we were, in seconds
     private var heard = 0.0          // and when the satellites last said anything
     private var last: DoubleArray? = null // the last sure place
@@ -43,6 +44,7 @@ class Race(@JvmField val course: Course, private val from: Double) { // from: ho
         if (since > LOST) gaps.clear() // what we knew before says nothing about now
         val over = if (here < course.length() - 3) 0.0 else course.over(x, y) // between two points we ran past the finish
         val passed = t - if (over > 0 && step + over > 0) min(since, over * since / (step + over)) else 0.0
+        val before = sure
         along = here
         sure = t
         last = doubleArrayOf(x, y)
@@ -51,7 +53,9 @@ class Race(@JvmField val course: Course, private val from: Double) { // from: ho
         if (here < course.length() - 3) return
         done = true
         gap = gaps.last()
+        arrived = passed
         unsure = max(2.0, 20 / max(.5, course.length() / max(1.0, course.lasted())))
+        if (since > SPARSE) unsure += max(passed - before, t - passed) // it was some time in between, and nobody saw when
     }
 
     /** How far along the way this place is, or null if it is not on the part where we can be. */
@@ -105,5 +109,6 @@ class Race(@JvmField val course: Course, private val from: Double) { // from: ho
 
     private companion object {
         const val LOST = Effort.HOLE / 1000.0
+        const val SPARSE = 4.0 // seconds. Longer than between two points that follow each other
     }
 }

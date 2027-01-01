@@ -27,6 +27,7 @@ M = [
 ('the last block as it was','Efforts.kt','minOf(was, size) / Effort.BLOCK until','was / Effort.BLOCK until'),
 ('the nearest part of the way','Race.kt','val high = min(course.length(), along + most * since + 15)','val high = course.length()'),
 ('still ahead after the dark','Race.kt','if (since > LOST) gaps.clear()','if (false) gaps.clear()'),
+('a finish that nobody saw','Race.kt','if (since > SPARSE) unsure +=','if (false) unsure +='),
 ('a present at the finish','Race.kt','- zero - passed','- zero - t'),
 ('a shortcut wins','Race.kt','unseen += step','unseen += 0.0'),
 ('the other way','Race.kt','< -.3 * long','< -3 * long'),
