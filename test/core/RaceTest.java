@@ -137,8 +137,8 @@ final class RaceTest {
         for (int[] p : hole.points) if (p[0] > 360_000) dark.feed(p);
         check(dark.done && dark.close() && dark.proven(), "but on a straight road nothing can have been gained: " + dark.unseen);
         Race corner = new Race(new Course(round), 0);
-        for (int[] p : round.points) if (p[0] <= 200_000 || p[0] >= 280_000) corner.feed(p);
-        check(corner.done && corner.close() && near(corner.unseen, 200, 20), "round a corner it can: " + corner.unseen);
+        for (int[] p : round.points) if (p[0] <= 160_000 || p[0] >= 320_000) corner.feed(p);
+        check(corner.done && corner.close() && near(corner.unseen, 400, 30), "round a corner it can: " + corner.unseen);
         Race wide = new Race(new Course(run(pins, 620, 1, s -> Math.min(1254, s * 2.5))), 0);
         for (int s = 0; s <= 130; s += 2) {
             wide.feed(point(s, s * 3, s >= 50 && s <= 84 ? 24 : 0));
