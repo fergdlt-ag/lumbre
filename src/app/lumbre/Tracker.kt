@@ -192,7 +192,7 @@ class Tracker : Service(), LocationListener {
         race?.let { // once more, and only with what there was until that moment
             val r = Race(it.course, e.from / 10.0)
             for (p in e.points) r.feed(p)
-            r.rest((at - e.began) / 1000.0)
+            if (!alone) r.rest((at - e.began) / 1000.0) // nobody has said that this is the end
             e.judge(r)
         }
         efforts(this).save(e)

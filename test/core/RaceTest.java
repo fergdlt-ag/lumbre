@@ -85,7 +85,7 @@ final class RaceTest {
             Race quick = race(old, run(road, 1100, wrong, s -> Math.min(all, s * 3.6)));
             check(quick.done && !quick.close() && quick.proven() && near(quick.gap, all / 3.2 - all / 3.6, 9), "faster: " + quick.gap);
             Race slow = race(old, run(road, 3200, wrong, s -> Math.min(all, s * 1.3)));
-            check(slow.done && slow.proven() && near(slow.gap, all / 3.2 - all / 1.3, 15), "on foot: " + slow.gap);
+            check(slow.done && slow.proven() && near(slow.gap, all / 3.2 - all / 1.3, 12), "on foot: " + slow.gap);
         }
 
         // Standing still: before setting off it does not count, on the way it does, then and now
@@ -225,6 +225,25 @@ final class RaceTest {
         check(!blind2.done, "the dark is not standing still");
         for (int s = 234; s <= 244; s += 2) blind2.feed(point(s, 0, 590));
         check(blind2.done && blind2.close(), "and when we came nobody knows: " + blind2.gap + " " + blind2.unsure);
+        Race edge = new Race(door, 0), tap = new Race(door, 0), walks = new Race(door, 0);
+        for (int s = 0; s <= 220; s += 2) {
+            int[] p = point(s, 0, s <= 192 ? s * 3 : s == 194 ? 579.5 : 581.5);
+            edge.feed(p);
+            if (s <= 198) tap.feed(p);
+        }
+        tap.rest(199);
+        check(edge.done && near(edge.arrived, 196, .1) && tap.done && near(tap.arrived, 196, .1), "the last two metres into it count too: " + edge.arrived);
+        for (int s = 0; s <= 240; s += 2) walks.feed(point(s, Math.min(18, Math.max(0, s - 196) * 1.5), Math.min(590, s * 3)));
+        check(walks.done && near(walks.arrived, 196, 2.1), "a few steps aside and then standing: one arrived before those: " + walks.arrived);
+        Race about = new Race(door, 0);
+        for (int s = 0; s <= 208; s += 2) about.feed(point(s, Math.max(0, s - 196) * 1.5, Math.min(590, s * 3)));
+        check(!about.done, "who walks past it, to the side, has not arrived");
+        Effort late = new Effort(1);
+        late.judge(about);
+        check(late.verdict == Effort.LEFT, "and if it stops by itself then, it was not the finish");
+        about.rest(209);
+        late.judge(about);
+        check(late.verdict != Effort.LEFT && near(about.arrived, 197, 1.1), "but if one says so, it was");
         double eighty = length(eight);
         Race pause = new Race(new Course(run(eight, (int) (eighty / 2.5) + 20, 1, s -> Math.min(eighty, s * 2.5))), 0);
         double middle = eighty / 2;
