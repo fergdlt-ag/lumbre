@@ -142,6 +142,7 @@ class Notices(private val radio: Radio) {
     /** The message has been withdrawn, or is too old. */
     fun removed(c: Camp, i: Item) {
         if (i.kind == Item.OUTING) all().cancel("${i.id}", LATE)
+        else lifted(c, i)
         announce(c, i, false) // what is left
         if (ringing == i.id) all().cancel(RINGS)
     }
@@ -182,6 +183,14 @@ class Notices(private val radio: Radio) {
     /** "Water: Fuente Fría, 350 m to the north". */
     private fun whereabouts(s: Spot, at: IntArray) = says(R.string.near_one, radio.resources.getStringArray(R.array.spots)[s.kind], s.name,
         max(10, (Spot.metres(at, s.at()) / 10).roundToLong() * 10), radio.resources.getStringArray(R.array.winds)[(Spot.way(at, s.at()) / 45).roundToInt() % 8])
+
+    /** A message waits here for us. Its words stay inside if they are only for us. */
+    fun waits(c: Camp, i: Item) {
+        val text = if (i.kind == Item.TEXT && i.family) i.text else says(if (i.kind == Item.VOICE) R.string.pin_voice else R.string.private_note)
+        all().notify("${c.id} ${i.id}", WAITS, long(NEAR, says(R.string.pin_title, c.called(i.author)), text).setContentIntent(screen(21, "pin ${i.id} ${c.hearth.pins.of(i)?.time}@${c.id}")).build())
+    }
+
+    fun lifted(c: Camp, i: Item) = all().cancel("${c.id} ${i.id}", WAITS)
 
     /** Our own outing is over. */
     fun home() {
@@ -248,7 +257,7 @@ class Notices(private val radio: Radio) {
         private const val NEAR = "near"
         private const val NOTES = "notes"
 
-        // One of each at a time, except those that also have a tag: conversations, and who is late
+        // One of each at a time, except those that also have a tag: conversations, who is late, and what waits in a place
         private const val STAY = 1
         const val UNREAD = 2
         private const val RINGS = 3
@@ -260,5 +269,6 @@ class Notices(private val radio: Radio) {
         private const val CLOSE = 10
         private const val COVERAGE = 11
         private const val RETURNED = 12
+        private const val WAITS = 13
     }
 }

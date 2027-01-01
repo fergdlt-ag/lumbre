@@ -155,6 +155,16 @@ class Route(@JvmField val start: Long, @JvmField var due: Long) { // when they e
     }
 
     companion object {
+        const val PACE = 5 * 60_000L // between two points of the way
+        private const val EARLY = 30_000L
+
+        /**
+         * The way has a point every five minutes, whatever else makes us look at where we are: what the others see must not tell it.
+         * After a point, when the next one is due: five minutes later, also if this one came late. 0 if it is too early for this one. Android itself may be a little early when it is asked every five minutes.
+         */
+        @JvmStatic
+        fun next(due: Long, time: Long, often: Boolean): Long = if (time < due - (if (often) 0 else EARLY)) 0 else max(due, time) + PACE
+
         const val PAGE = 15
         const val POINT = 12
         const val SIZE = 18 + PAGE * POINT + 16

@@ -519,4 +519,19 @@
     <string name="buds_help">Send live voice to %1$s until %2$s, even with the screen locked. Lumbre uses the Bluetooth microphone and call audio. Speaking also turns on listening for replies.\n\nDisable autoplay and turn up media volume. Wait 5 seconds after enabling. Use the play/pause gesture twice, 1–3 seconds apart. The first beep asks for confirmation. Wait for the short burst of radio static before speaking. Repeat to stop, or it cuts off after 15 seconds.\n\nOther media controls can also trigger it. Another app may take the button. Turn it off here or in the notification.</string>
     <string name="buds_test">Test button</string>
     <string name="buds_test_help">No recording or sending. Put the earbuds on and try play/pause. If a command appears without a gesture, turn off automatic playback before enabling. Android may send the key to another app.</string>
+    <string name="pin_on">📍 Leave it in a place</string>
+    <string name="pin_move">📍 Change its place</string>
+    <string name="pin_off">Take it away from its place</string>
+    <string name="pin_help">Tap the map where it should wait. Whoever it is for hears of it on getting there, while on an outing.</string>
+    <string name="pin_map">Map: where the message waits</string>
+    <string name="pin_near">How near they have to be</string>
+    <string name="pin_metres">%1$d m</string>
+    <string name="pin_put">Leave it here</string>
+    <string name="pin_where">First tap the map, or \"Near me\".</string>
+    <string name="pin_waits">📍 Waits in a place, %1$d m around</string>
+    <string name="pin_title">%1$s left something here</string>
+    <string name="pin_voice">A voice. Tap to hear it.</string>
+    <string name="pin_hear">▶  Hear it</string>
+    <string name="pin_talk">To the conversation</string>
+    <string name="pin_not">It could not be left there: it is no longer on this phone.</string>
 </resources>

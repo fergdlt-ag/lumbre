@@ -40,6 +40,7 @@ class MapView(c: Context, private val still: Boolean) : View(c) {
     private var route = Route(0, 0)
     @JvmField var goal: IntArray? = null          // latitude and longitude, in millionths of a degree
     @JvmField var end: IntArray? = null
+    @JvmField var near = 0                        // so many metres around the goal count as there
     @JvmField var tap: Tap? = null                // null: only to look at
     @JvmField var spots: List<Spot> = ArrayList()
     @JvmField var mates: List<Mate> = ArrayList()
@@ -206,7 +207,13 @@ class MapView(c: Context, private val still: Boolean) : View(c) {
         val now = here
         walked.firstOrNull()?.let { dot(c, it, 0xFF17384A.toInt(), 5) }
         end?.let { pin(c, it, 0xFF17384A.toInt(), false) }
-        goal?.let { pin(c, it, 0xFFD9442B.toInt(), true) }
+        goal?.let {
+            if (near > 0) {
+                paint.color = 0x55D9442B
+                c.drawCircle(leftOf(it), topOf(it), (near * Globe.metre(it[0] / 1e6) * world()).toFloat(), paint)
+            }
+            pin(c, it, 0xFFD9442B.toInt(), true)
+        }
         if (now == null) walked.lastOrNull()?.let { dot(c, it, 0xFFF99A2E.toInt(), 8) }
         for (m in mates) {
             val x = leftOf(m.at)

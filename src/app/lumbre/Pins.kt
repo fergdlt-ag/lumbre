@@ -128,6 +128,7 @@ class Pins(h: Hearth) : Part(h) {
         val was = all()[p.id]
         if (p.time > h.world.now() + Keys.SKEW || was != null && p.time <= was.time) return true
         keep(p)
+        if (was != null) h.world.lifted(i)
         return true
     }
 

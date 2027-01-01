@@ -1046,6 +1046,40 @@ public final class DeviceTest extends Instrumentation {
                 return luna.h.outings.walk(trip).points.size() > 0;
             });
             check(luna.h.outings.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
+            test("waits-in-a-place", () -> {
+                luna.h.write("mind the dog", java.util.Collections.singleton(radio().hearth.me));
+                Item dog = luna.h.story.all().stream().filter(i -> i.text.equals("mind the dog")).findFirst().get();
+                until("her words are here", () -> radio().hearth.story.get(dog.id) != null);
+                check(luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 100), "Luna leaves them 44 m from here");
+                until("and we know where", () -> radio().hearth.pins.list().size() == 1);
+                away();
+                NotificationManager nm = app.getSystemService(NotificationManager.class);
+                android.service.notification.StatusBarNotification[] notice = {null};
+                until("it is said when we are there", () -> {
+                    android.location.Location l = new android.location.Location("gps");
+                    l.setLatitude(40.85);
+                    l.setLongitude(-3.95);
+                    l.setAccuracy(5);
+                    l.setTime(System.currentTimeMillis());
+                    l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                    lm.setTestProviderLocation("gps", l);
+                    Thread.sleep(500);
+                    for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (n.getId() == 13 && n.getTag() != null && n.getTag().endsWith(" " + dog.id)) notice[0] = n;
+                    return notice[0] != null;
+                });
+                String all = "" + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE) + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
+                check(all.contains("Luna") && !all.contains("dog"), "who, but not what: it was only for us");
+                notice[0].getNotification().contentIntent.send();
+                sees("mind the dog");
+                sees(R.string.pin_talk);
+                shot("waits");
+                nm.notify(notice[0].getTag(), 13, notice[0].getNotification()); // as if nobody had tapped it
+                until("the notice is there", () -> java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 13));
+                luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 0);
+                until("and goes away when she takes it back", () -> java.util.Arrays.stream(nm.getActiveNotifications()).noneMatch(n -> n.getId() == 13));
+                back();
+                home();
+            });
             guide(lm);
             for (int n = 1; n < 40; n++) radio().hearth.outings.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
             until("the whole way", () -> luna.h.outings.walk(trip).points.size() > 38);
@@ -1268,8 +1302,47 @@ public final class DeviceTest extends Instrumentation {
             until("Ben has the text", () -> ben.texts().contains("withdraw this"));
             longClick("withdraw this");
             click(R.string.delete);
+            sees(R.string.delete_sure);
+            click(R.string.delete);
             sees(R.string.message_deleted);
             until("Ben sees a marker", () -> !ben.texts().contains("withdraw this") && ben.latest(Item.DELETED) != null);
+        });
+        test("leave-in-a-place", () -> {
+            chat();
+            type(R.string.write, "the spring is dry");
+            click(R.string.send);
+            until("Ben has it", () -> ben.texts().contains("the spring is dry"));
+            Item mine = radio().hearth.circle(0, "the spring is dry").get(0);
+            Item his = ben.h.story.get(mine.id);
+            longClick("the spring is dry");
+            click(R.string.pin_on);
+            sees(R.string.pin_help);
+            click(R.string.pin_put);
+            sees(R.string.pin_help); // no place yet: it stays here
+            runOnMainSync(() -> ((MapView) viewOf(R.string.pin_map)).tap.at(40_850_000, -3_950_000));
+            click(app.getString(R.string.pin_metres, 100));
+            shot("place");
+            click(R.string.pin_put);
+            until("Ben knows where", () -> ben.h.pins.of(his) != null && ben.h.pins.of(his).near == 100 && ben.h.pins.of(his).lat == 40_850_000);
+            click(app.getString(R.string.pin_waits, 100));
+            sees(R.string.pin_talk);
+            back();
+            longClick("the spring is dry");
+            click(R.string.pin_off);
+            until("nor does it wait there any more", () -> ben.h.pins.of(his) == null);
+            until("and it says so", () -> find(app.getString(R.string.pin_waits, 100)) == null);
+            android.graphics.Bitmap sky = android.graphics.Bitmap.createBitmap(320, 240, android.graphics.Bitmap.Config.ARGB_8888);
+            sky.eraseColor(0xFF3377CC);
+            java.io.ByteArrayOutputStream jpeg = new java.io.ByteArrayOutputStream();
+            sky.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, jpeg);
+            Item photo = ben.h.share(Item.PHOTO, new ByteArrayInputStream(jpeg.toByteArray()), jpeg.size(), 320, 240, Hearth.nobody());
+            check(ben.h.pins.put(photo, new int[]{40_850_000, -3_950_000}, 50), "a photo waits too");
+            until("we have it, and where", () -> radio().hearth.story.get(photo.id) != null && radio().hearth.story.get(photo.id).whole && radio().hearth.pins.of(radio().hearth.story.get(photo.id)) != null);
+            runOnMainSync(() -> ((MainActivity) screen).pins.open(radio().hearth.story.get(photo.id)));
+            until("and there it is, with its place", () -> viewOf(R.string.photo) != null && viewOf(R.string.pin_map) != null);
+            shot("place-photo");
+            back();
+            ben.h.delete(photo);
         });
         test("gallery", () -> {
             File file = new File(dir("gallery"), "marked.jpg");

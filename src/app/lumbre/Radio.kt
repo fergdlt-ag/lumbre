@@ -226,17 +226,29 @@ class Radio : Service() {
     @Volatile var walking = false // Android tells us where we are
         private set
 
+    @Volatile private var pace = PACE    // how often we look
+    private var marking = 0L             // on which outing
+    private var marked = 0L              // and when its next point is due
+    private var stood: IntArray? = null  // where we were last. Only from the main thread
+
     private val steps = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             if (l.hasAccuracy() && l.accuracy > 200) return
             wake.acquire(3000)
             out()?.let {
-                it.hearth.outings.here(l.time, l.latitude, l.longitude)
+                val trip = it.hearth.outings.outing()?.id ?: 0L
+                val next = Route.next(if (trip == marking) marked else 0, l.time, pace < PACE)
+                if (next > 0) {
+                    marking = trip
+                    marked = next
+                    it.hearth.outings.here(l.time, l.latitude, l.longitude)
+                }
                 nearby(intArrayOf(Spot.millionths(l.latitude), Spot.millionths(l.longitude)))
             }
             main.post {
                 if (on === this@Radio) {
                     walk(false) // it may have lasted too long
+                    waits(intArrayOf(Spot.millionths(l.latitude), Spot.millionths(l.longitude)), if (l.hasAccuracy()) l.accuracy.toInt() else 0)
                     worry()
                 }
             }
@@ -277,6 +289,34 @@ class Radio : Service() {
         notices.near(c, some, at)
     }
 
+    /** Messages that wait where we are, in any of our tribes. The nearer the next one is, the more often we look. */
+    private fun waits(at: IntArray, wrong: Int) {
+        if (!walking) return
+        for (c in camps) for (i in c.hearth.pins.reached(at, wrong)) notices.waits(c, i)
+        stood = at
+        closer()
+    }
+
+    /** Also when a message is left near us while we are out: the next look could be five minutes away. */
+    private fun closer() {
+        val at = stood
+        if (!walking || at == null) return
+        val next = camps.minOfOrNull { it.hearth.pins.pace(at) } ?: PACE
+        val fits = if (next >= PACE) PACE else if (next >= 60_000) 60_000L else Pin.OFTEN
+        if (fits == pace) return
+        pace = fits
+        follow(getSystemService(LocationManager::class.java))
+    }
+
+    private fun follow(lm: LocationManager) {
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, pace, 0f, steps, work.looper)
+        } catch (e: RuntimeException) {
+            walking = false
+            Log.w("lumbre", "location", e) // no satellites in this device
+        }
+    }
+
     /** Follows us only while we are on an outing, and only by satellite, which needs no coverage. "Seen": the person is looking, so Android lets us. */
     private fun walk(seen: Boolean) {
         headset?.check()
@@ -289,11 +329,10 @@ class Radio : Service() {
             walking = false
             notices.stay()
         }
-        if (walking) try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, PACE, 0f, steps, work.looper)
-        } catch (e: RuntimeException) {
-            walking = false
-            Log.w("lumbre", "location", e) // no satellites in this device
+        if (walking) follow(lm)
+        else {
+            pace = PACE
+            stood = null
         }
     }
 
@@ -625,6 +664,9 @@ class Radio : Service() {
         changed()
     }
 
+    /** What they left somewhere no longer waits there, or has moved. */
+    fun lifted(c: Camp, i: Item) = main.post { notices.lifted(c, i) }
+
     fun called(person: Int): String = here.called(person)
 
     /** Who speaks into it. In another tribe than ours, also which one. */
@@ -762,6 +804,7 @@ class Radio : Service() {
         main.post {
             telling.set(false)
             headset?.check()
+            closer()
             watcher?.run()
         }
     }
@@ -770,7 +813,7 @@ class Radio : Service() {
         private const val BEAT = 4 * 60_000L
         private const val QUIET = 10 * 60_000L
         private const val FRESH = 2 * 60_000L
-        private const val PACE = 5 * 60_000L
+        private const val PACE = Route.PACE
 
         @Volatile @JvmField var on: Radio? = null         // the running radio, or null
         @Volatile @JvmField var watcher: Runnable? = null // the screen, told on the main thread when something changes

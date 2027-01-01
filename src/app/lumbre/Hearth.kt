@@ -36,6 +36,9 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
 
         fun removed(i: Item) {}
 
+        /** A message no longer waits where we were told. */
+        fun lifted(i: Item) {}
+
         /** Would the person see a warning from this phone? They may have switched our notifications off. */
         fun canWarn() = true
 
