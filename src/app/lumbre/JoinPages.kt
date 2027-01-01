@@ -71,6 +71,7 @@ class JoinPages(a: MainActivity) : Pages(a) {
         page.addView(a.button(R.string.join, true) { scan() }, a.wide(if (compact) 20 else 40))
         page.addView(a.button(R.string.light, false) { who(null) }, a.wide(12))
         page.addView(a.quiet(R.string.personal_map) { a.personalMap() }, a.wide(8))
+        page.addView(a.quiet(R.string.shadow) { a.shadows.open() }, a.wide(8))
     }
 
     /** A name and an animal, and in. With a QR we join a family, without one we start it. */
