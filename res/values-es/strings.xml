@@ -535,7 +535,7 @@
     <string name="pin_not">No se ha podido dejar: ya no está en este teléfono.</string>
     <string name="shadow">Mi sombra</string>
     <string name="shadow_mine">Solo en este móvil</string>
-    <string name="shadow_help">Graba un paseo o una carrera. Pronto podrás competir contra ti por el mismo camino.</string>
+    <string name="shadow_help">Graba un paseo o una carrera. Después, compite contra ti por el mismo camino.</string>
     <string name="shadow_record">Grabar un recorrido</string>
     <string name="shadow_km">%1$.2f km</string>
     <string name="shadow_wait">Buscando satélites… Mejor a cielo abierto.</string>
@@ -569,4 +569,26 @@
     <string name="shadow_warns">Mi sombra: sigue grabando</string>
     <string name="shadow_still">Sigue grabando. ¿Has terminado?</string>
     <string name="shadow_ended">Se ha parado a las 12 horas y está guardado.</string>
+    <string name="shadow_race">Competir contra este</string>
+    <string name="shadow_seconds">%1$d s</string>
+    <string name="shadow_ahead">▲ %1$s por delante</string>
+    <string name="shadow_behind">▼ %1$s por detrás</string>
+    <string name="shadow_level">Igualados</string>
+    <string name="shadow_left">quedan %1$.2f km</string>
+    <string name="shadow_me">Yo</string>
+    <string name="shadow_both">Los dos</string>
+    <string name="shadow_rival">Contra %1$s: %2$s en %3$s. Sigue el sentido de la flecha.</string>
+    <string name="shadow_far">Ve a la salida. Está a %1$d m, hacia el %2$s.</string>
+    <string name="shadow_past">Te has pasado %1$d m de la salida. Vuelve un poco.</string>
+    <string name="shadow_here">Estás en la salida. Cuenta cinco segundos, y a correr.</string>
+    <string name="shadow_before">Pulsa Empezar y cruza la salida: ahí arranca el reloj.</string>
+    <string name="shadow_cross">Listo. Cruza la salida y arranca el reloj.</string>
+    <string name="shadow_away">Fuera del camino</string>
+    <string name="shadow_won">Has ganado por %1$s</string>
+    <string name="shadow_lost">Tu sombra ha ganado por %1$s</string>
+    <string name="shadow_close">Demasiado justo para decidir</string>
+    <string name="shadow_open">Sin ganador: no se vieron %1$d m del camino</string>
+    <string name="shadow_left_it">No llegaste a la meta</string>
+    <string name="shadow_then">Entonces: %1$s</string>
+    <string name="shadow_missed">Te has pasado de la salida y no se vio cuándo la cruzaste. Vuelve atrás y crúzala otra vez.</string>
 </resources>

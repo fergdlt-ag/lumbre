@@ -2432,16 +2432,18 @@ public final class DeviceTest extends Instrumentation {
     /** Writing down a run of our own in the middle of an outing that others see. The satellites are ours, and move five metres twice a second. */
     private void shadow(android.location.LocationManager lm, Item trip) throws Exception {
         boolean[] on = {true};
+        double[] at = {0, 5, 0}; // metres to the north, how many more each time, and whether it is dark
         Thread legs = new Thread(() -> {
-            for (int n = 0; on[0]; n++) {
+            while (on[0]) {
+                at[0] += at[1];
                 android.location.Location l = new android.location.Location("gps");
-                l.setLatitude(40.95 + n * 5 / 111195.);
+                l.setLatitude(40.95 + at[0] / 111195.);
                 l.setLongitude(-3.95);
                 l.setAccuracy(5);
                 l.setTime(System.currentTimeMillis());
                 l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
                 try {
-                    lm.setTestProviderLocation("gps", l);
+                    if (at[2] == 0) lm.setTestProviderLocation("gps", l);
                 } catch (RuntimeException e) {
                     // Switched off for a moment.
                 }
@@ -2463,7 +2465,7 @@ public final class DeviceTest extends Instrumentation {
             until("it is writing", () -> Tracker.getOn() != null);
             sees(R.string.shadow_finish);
             away();
-            until("also in the pocket", 60, () -> Tracker.getOn().getEffort().far > 150);
+            until("also in the pocket", 90, () -> Tracker.getOn().getEffort().far > 320);
             NotificationManager nm = app.getSystemService(NotificationManager.class);
             check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 31), "and Android says so");
             open();
@@ -2478,11 +2480,12 @@ public final class DeviceTest extends Instrumentation {
             until("there it is", () -> viewOf(R.string.shadow_shape) != null);
             shot("shadow-one");
             Effort e = Tracker.efforts(app).load(Tracker.efforts(app).all().get(0).id);
-            check(e.whole() && e.far > 150 && e.points.size() > 7, "whole: " + e.far + " m, " + e.points.size() + " points, missing " + e.missing);
+            check(e.whole() && e.far > 320 && e.points.size() > 12, "whole: " + e.far + " m, " + e.points.size() + " points, missing " + e.missing);
             check(Tracker.getOn() == null && e.lasted <= asked - began, "until the button, and not until the answer");
             check(luna.h.story.all().size() == said && luna.h.outings.walk(trip).points.size() <= seen + 1 && radio().hearth.outings.outing() != null, "nobody else hears of it, and the outing goes on as it was");
 
-            back();
+            race(e, at);
+            runOnMainSync(() -> ((MainActivity) screen).shadows.list());
             click(R.string.shadow_record);
             sees(R.string.shadow_ready);
             click(R.string.shadow_start);
@@ -2536,6 +2539,69 @@ public final class DeviceTest extends Instrumentation {
             legs.join();
             runOnMainSync(() -> { if (Tracker.getOn() != null) Tracker.getOn().discard(); });
         }
+    }
+
+    /** The button that says this, or null. */
+    private static View button(View v, String text) {
+        if (v instanceof android.widget.Button && text.contentEquals(((android.widget.Button) v).getText())) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View f = button(((ViewGroup) v).getChildAt(i), text);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    /** The same way again, nearly twice as fast: 18 metres a second and not 10. */
+    private void race(Effort then, double[] at) throws Exception {
+        double start = (then.points.get(0)[1] / 1e6 - 40.95) * 111195;
+        at[1] = 0;
+        at[0] = start + 25;
+        click(R.string.shadow_race);
+        until("beyond the start", () -> find(root(), app.getString(R.string.shadow_past, 25).substring(0, 8), 1) != null);
+        check(Tracker.getOn() == null, "from there one does not begin");
+        at[0] = start - 500;
+        until("far from it", () -> find(root(), app.getString(R.string.shadow_far, 500, app.getResources().getStringArray(R.array.winds)[0]), 1) != null);
+        at[0] = start - 20;
+        sees(R.string.shadow_before);
+        shot("race-ready");
+        click(R.string.shadow_start);
+        sees(R.string.shadow_cross);
+        sees(R.string.shadow_shared);
+        check(Tracker.getOn().getLine() != null, "the clock waits for the line");
+        at[2] = 1; // no satellites
+        Thread.sleep(12_000);
+        at[0] = start + 15;
+        at[2] = 0;
+        sees(R.string.shadow_missed);
+        check(Tracker.getOn().getLine() != null, "nobody saw when it was crossed: it does not guess");
+        at[0] = start - 20;
+        sees(R.string.shadow_cross);
+        click(app.getString(android.R.string.cancel));
+        until("never mind", () -> Tracker.getOn() == null);
+        check(Tracker.efforts(app).all().size() == 1, "nothing is kept of it");
+
+        runOnMainSync(() -> ((MainActivity) screen).shadows.one(then.id));
+        at[0] = start - 12;
+        click(R.string.shadow_race);
+        sees(R.string.shadow_before);
+        runOnMainSync(() -> { // off at once: what the radio sees first may be beyond the line
+            ((android.widget.Button) button(screen.getWindow().getDecorView(), app.getString(R.string.shadow_start))).performClick();
+            at[1] = 9;
+        });
+        until("it is crossed", () -> Tracker.getOn() != null && Tracker.getOn().getLine() == null);
+        until("ahead", () -> find(root(), "\u25b2", 1) != null);
+        sees(R.string.shadow_shared);
+        shot("race-live");
+        until("the finish comes by itself", 60, () -> Tracker.getOn() == null);
+        at[1] = 5;
+        Effort now = Tracker.efforts(app).all().get(0);
+        check(now.verdict == Effort.WON && now.against == then.id && now.gap > 5000 && now.gap < 25_000, "won: " + now.verdict + " by " + now.gap + " ms, " + now.lasted + " and then " + then.lasted);
+        sees(Tracker.Companion.verdict(app, now));
+        shot("race-won");
+        NotificationManager nm = app.getSystemService(NotificationManager.class);
+        check(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 32), "and a notice says so, for a pocket");
+        nm.cancel(32);
+        Tracker.efforts(app).delete(now.id);
     }
 
     private void away() throws Exception {

@@ -107,7 +107,69 @@ final class EffortTest {
         dir.delete();
     }
 
+    /** What an earlier build wrote is still read, and what came of a race comes back. */
+    private static void raced() throws Exception {
+        Effort e = begin(60);
+        e.add(e.began, LAT, LON, 4);
+        e.add(e.began + 20_000, north(60), LON, 4);
+        e.restart(e.began + 30_000);
+        check(e.points.isEmpty() && e.far == 0 && e.missing == 0 && e.lasted == 0, "on the way to the start nothing counts");
+        for (int s = 0; s <= 100; s += 2) e.add(e.began + s * 1000L, north(s * 3), LON, 4);
+        e.finish(e.began + 100_000);
+        Race r = new Race(new Course(e), 0);
+        for (int[] p : e.points) r.feed(p);
+        e.against = 50;
+        e.from = 35;
+        e.judge(r);
+        check(e.verdict == Effort.CLOSE && e.whole(), "against oneself nobody wins");
+        r.gap = 12.25;
+        e.judge(r);
+        byte[] head = e.head();
+        Effort back = Effort.read(head).getFirst();
+        check(back.verdict == Effort.WON && back.gap == 12_250 && back.against == 50 && back.from == 35 && back.unseen == 0, "won by twelve seconds");
+        r.unseen = 60;
+        e.judge(r);
+        check(e.verdict == Effort.OPEN && e.unseen == 60, "but not if part of the way is unseen");
+        r.unseen = 0;
+        r.gap = -9;
+        e.judge(r);
+        check(e.verdict == Effort.LOST, "or lost");
+        r.done = false;
+        e.judge(r);
+        check(e.verdict == Effort.LEFT, "or not finished");
+        byte[] first = Arrays.copyOf(head, head.length - 25);
+        first[0] = 1;
+        Effort old = Effort.read(first).getFirst();
+        check(old.id == 60 && old.far == back.far && old.verdict == Effort.NONE && Effort.read(Arrays.copyOf(head, 30)) == null && Effort.read(new byte[0]) == null, "one from before the races is read too");
+    }
+
+    /** Past the finish between two points: the times on the screen are those of the race. "From": metres beyond the start. */
+    private static void times(int from) throws Exception {
+        Effort then = begin(70);
+        for (int s = 0; s <= 40; s += 2) then.add(then.began + s * 1000L, north(s * 5), LON, 4);
+        then.finish(then.began + 40_000);
+        Effort e = begin(71);
+        for (int s = 0; s <= 38; s += 2) e.add(e.began + s * 1000L, north(from + s * (195 - from) / 38.), LON, 4);
+        e.add(e.began + 40_000, north(215), LON, 4);
+        Race r = new Race(new Course(then), from);
+        for (int[] p : e.points) r.feed(p);
+        e.finish(e.began + 40_000);
+        e.judge(r);
+        Effort back = Effort.read(e.head()).getFirst();
+        check(r.done && Math.abs(back.arrived - 38_500) < 100 && back.then() == 40 - from / 5 && back.now() == back.then() - Math.round(back.gap / 1000f) && back.lasted == 40_000, "both times of the race: " + back.now() + " and then " + back.then());
+    }
+
     private static void disk() throws Exception {
+        raced();
+        for (int gap : new int[]{-12_500, 12_500, -12_499, 9_500}) {
+            Effort half = begin(80);
+            half.verdict = gap < 0 ? Effort.LOST : Effort.WON;
+            half.gap = gap;
+            half.arrived = 100_000;
+            check(Math.abs(half.then() - half.now()) == Math.round(Math.abs(gap) / 1000.), "the times differ by what we say, also by a half: " + half.now() + " " + half.then());
+        }
+        times(0);
+        times(10);
         for (int kept : new int[]{1, 449, 450, 451, 899, 900, 901}) for (int more : new int[]{1, 2, 30, 460}) {
             tail(kept, kept + more, true);
             tail(kept, kept + more, false);

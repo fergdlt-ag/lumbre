@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -56,13 +57,13 @@ class ShadowPages(a: MainActivity) : Pages(a) {
     }
 
     override fun granted(what: Int) {
-        if (what == Allow.SHADOW) ready(again)
+        if (what == Allow.SHADOW) ready(again, rival)
     }
 
     /** Where one should be now: in the one that is going on, in the one that was cut, or among all of them. */
     fun open() {
         if (Tracker.on != null) live()
-        else if (at == At.READY) ready(again)
+        else if (at == At.READY) ready(again, rival)
         else list()
     }
 
@@ -114,7 +115,7 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         if (!Vault.own(a)) return
         for (e in Tracker.efforts(a).all()) {
             val b = a.button(R.string.shadow, false) { one(e.id) }
-            b.text = day(e) + "\n" + km(e.far) + "  ·  " + time(e.lasted) + (if (e.whole()) "" else "\n⚠ " + flaw(e))
+            b.text = day(e) + "\n" + km(e.far) + "  ·  " + time(e.lasted) + (if (e.whole()) "" else "\n⚠ " + flaw(e)) + (if (e.verdict == Effort.NONE) "" else "\n" + Tracker.verdict(a, e))
             page.addView(b, a.wide(10))
         }
     }
@@ -138,8 +139,11 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         val page = page(At.ONE)
         page.addView(a.words(R.string.shadow, 24, true))
         page.addView(text(day(e), 17f), a.wide(4))
-        page.addView(text(time(e.lasted), 44f), a.wide(12))
+        if (e.verdict != Effort.NONE) page.addView(text(Tracker.verdict(a, e), 28f).also { it.typeface = BLACK }, a.wide(16))
+        page.addView(text(time(e.now() * 1000), 44f), a.wide(12))
+        if (e.verdict in Effort.WON..Effort.OPEN) page.addView(text(a.getString(R.string.shadow_then, time(e.then() * 1000)), 20f))
         page.addView(text(km(e.far), 26f))
+        if (e.whole()) page.addView(a.button(R.string.shadow_race, true) { ready(false, e.id) }, a.wide(14))
         flaw(e)?.let { page.addView(text("⚠ $it", 16f), a.wide(10)) }
         val shape = TrackView(a, e.points)
         shape.contentDescription = a.getString(R.string.shadow_shape)
@@ -162,17 +166,20 @@ class ShadowPages(a: MainActivity) : Pages(a) {
 
     private var ear: LocationListener? = null
     private var fixed = 0L // when the satellites last knew well where we are
+    private var stood: IntArray? = null // and where that was
 
     private fun deaf() {
         ear?.let { a.getSystemService(LocationManager::class.java).removeUpdates(it) }
         ear = null
     }
 
+    private var rival = 0L    // the earlier one against which we want to race, or 0
     private var again = false // it is the one that was cut that we want to go on with
 
     /** It waits until the satellites know where we are: otherwise the first part would be missing. One that was cut goes on at once, if it may. */
-    private fun ready(again: Boolean) {
+    private fun ready(again: Boolean, rival: Long = 0) {
         this.again = again
+        this.rival = rival
         val broken = if (again) Tracker.broken(a) else null
         if (again && broken?.alive(SystemClock.elapsedRealtime(), Tracker.boots(a)) != true) return list()
         if (!Tracker.may(a)) {
@@ -190,10 +197,11 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             if (broken != null) keep(page, broken)
             return
         }
-        if (broken != null) return start(true)
+        if (broken != null) return start(true, 0, 0)
+        if (rival != 0L) return line(page, lm, rival)
         val how = text("", 20f)
-        val go = a.button(R.string.shadow_start, true) { start(false) }
-        val anyway = a.button(R.string.shadow_anyway, false) { start(false) }
+        val go = a.button(R.string.shadow_start, true) { start(false, 0, 0) }
+        val anyway = a.button(R.string.shadow_anyway, false) { start(false, 0, 0) }
         val warn = a.words(R.string.shadow_anyway_help, 15, false)
         page.addView(how, a.wide(28))
         page.addView(go, a.wide(20))
@@ -216,6 +224,70 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         tick.run()
     }
 
+    /** At the start of the way of an earlier one: which way it goes, how to get there, and when it may begin. */
+    private fun line(page: LinearLayout, lm: LocationManager, rival: Long) {
+        val then = Tracker.efforts(a).load(rival)?.takeIf { it.whole() } ?: return list()
+        val course = Course(then)
+        if (!course.real()) return list()
+        page.addView(text(a.getString(R.string.shadow_rival, day(then), km(then.far), time((course.lasted() * 1000).toInt())), 16f), a.wide(8))
+        val how = text("", 21f)
+        page.addView(how, a.wide(18))
+        var ticks = 0 // the seconds still to go
+        val go = a.button(R.string.shadow_start, true, null)
+        val shape = TrackView(a, then.points)
+        fun here() = stood?.takeIf { SystemClock.elapsedRealtime() - fixed < FRESH }
+        go.setOnClickListener {
+            val p = here() ?: return@setOnClickListener
+            if (ticks > 0) ticks = 0
+            else if (course.line(p) == Course.Line.HERE) ticks = 5
+            else if (course.line(p) == Course.Line.BEFORE) start(false, rival, -1, longArrayOf(fixed, p[1].toLong(), p[2].toLong()))
+        }
+        page.addView(go, a.wide(14))
+        shape.contentDescription = a.getString(R.string.shadow_shape)
+        shape.background = a.round(0x26FFF1D6, 16)
+        shape.names = arrayOf(a.getString(R.string.shadow_me), a.getString(R.string.shadow), "")
+        page.addView(shape, LinearLayout.LayoutParams(Screen.FILL, a.dp(220)).also { it.setMargins(0, a.dp(14), 0, 0) })
+        page.addView(a.words(R.string.shadow_clock, 15, false), a.wide(12))
+        fixed = 0
+        stood = null
+        listen(lm)
+        var next = 0L
+        draw = draw@{
+            val p = here()
+            val line = p?.let { course.line(it) }
+            shape.me = p?.let { intArrayOf(it[1], it[2]) }
+            shape.invalidate()
+            val may = line == Course.Line.HERE || line == Course.Line.BEFORE
+            go.isEnabled = may
+            go.alpha = if (may) 1f else .4f
+            val now = SystemClock.elapsedRealtime()
+            if (ticks > 0 && line != Course.Line.HERE) ticks = 0 // we have walked away
+            if (ticks == 0) next = now + 1000
+            else if (now >= next) {
+                next += 1000
+                ticks--
+                a.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                if (ticks == 0) {
+                    start(false, rival, (course.beyond(p!!).coerceIn(0.0, Course.AT) * 10).toInt())
+                    return@draw
+                }
+            }
+            go.setText(if (ticks > 0) android.R.string.cancel else R.string.shadow_start)
+            how.text = if (ticks > 0) "$ticks" else when (line) {
+                null -> a.getString(R.string.shadow_wait)
+                Course.Line.HERE -> a.getString(R.string.shadow_here)
+                Course.Line.BEFORE -> a.getString(R.string.shadow_before)
+                Course.Line.PAST -> a.getString(R.string.shadow_past, course.beyond(p!!).toInt())
+                Course.Line.FAR -> {
+                    val to = course.spot(0.0)
+                    val me = intArrayOf(p!![1], p[2])
+                    a.getString(R.string.shadow_far, Math.round(Spot.metres(me, to) / 10).toInt() * 10, a.resources.getStringArray(R.array.winds)[Math.round(Spot.way(me, to) / 45).toInt() % 8])
+                }
+            }
+        }
+        tick.run()
+    }
+
     private fun settings() = a.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
 
     private fun off() = !a.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
@@ -224,7 +296,9 @@ class ShadowPages(a: MainActivity) : Pages(a) {
     private fun listen(lm: LocationManager) {
         val mine = object : LocationListener {
             override fun onLocationChanged(l: Location) {
-                if (l.hasAccuracy() && l.accuracy <= GOOD) fixed = max(fixed, l.elapsedRealtimeNanos / 1_000_000)
+                if (!l.hasAccuracy() || l.accuracy > GOOD) return
+                fixed = max(fixed, l.elapsedRealtimeNanos / 1_000_000)
+                if (l.elapsedRealtimeNanos / 1_000_000 == fixed) stood = intArrayOf(0, Spot.millionths(l.latitude), Spot.millionths(l.longitude))
             }
 
             override fun onProviderEnabled(p: String) {}
@@ -243,8 +317,9 @@ class ShadowPages(a: MainActivity) : Pages(a) {
         }
     }
 
-    private fun start(again: Boolean) {
-        Tracker.start(a, again)
+    private fun start(again: Boolean, against: Long, from: Int, stood: LongArray? = null) {
+        timer.removeCallbacks(tick)
+        Tracker.start(a, again, against, from, stood)
         timer.postDelayed({ if (viewing) if (Tracker.on != null) live() else a.toast(R.string.shadow_none) }, 300)
     }
 
@@ -252,11 +327,15 @@ class ShadowPages(a: MainActivity) : Pages(a) {
 
     private fun live() {
         val page = page(At.LIVE)
+        val t = Tracker.on
+        val against = t?.effort?.against ?: 0L
+        val then = if (t?.race == null || against == 0L) null else Tracker.efforts(a).load(against)
+        if (t != null && then != null) return racing(page, t, then.points)
         page.addView(a.words(R.string.shadow, 24, true))
         page.addView(a.words(R.string.shadow_mine, 16, false), a.wide(4))
         if (Radio.on?.watchers() != null) page.addView(a.words(R.string.shadow_shared, 16, false), a.wide(10))
         val clock = text("", 64f)
-        clock.typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
+        clock.typeface = BLACK
         clock.maxLines = 1
         clock.setAutoSizeTextTypeUniformWithConfiguration(20, 64, 2, TypedValue.COMPLEX_UNIT_SP) // ten hours on a small screen with large letters
         val far = text("", 34f)
@@ -305,7 +384,52 @@ class ShadowPages(a: MainActivity) : Pages(a) {
             }.show()
     }
 
+    /** On the way against an earlier one. One line above all others: how far ahead, or behind. In words, and never only in a colour. */
+    private fun racing(page: LinearLayout, t: Tracker, then: List<IntArray>) {
+        if (Radio.on?.watchers() != null) page.addView(a.words(R.string.shadow_shared, 16, false), a.wide(4))
+        val word = text("", 40f)
+        word.typeface = BLACK
+        word.setAutoSizeTextTypeUniformWithConfiguration(18, 44, 2, TypedValue.COMPLEX_UNIT_SP)
+        page.addView(word, LinearLayout.LayoutParams(Screen.FILL, a.dp(104)).also { it.setMargins(0, a.dp(8), 0, 0) })
+        val clock = text("", 24f)
+        page.addView(clock, a.wide(4))
+        val stop = a.button(R.string.shadow_finish, false) { if (t.line != null) t.discard() else ask(SystemClock.elapsedRealtime()) }
+        val shape = TrackView(a, then)
+        shape.contentDescription = a.getString(R.string.shadow_shape)
+        shape.background = a.round(0x26FFF1D6, 16)
+        shape.names = arrayOf(a.getString(R.string.shadow_me), a.getString(R.string.shadow), a.getString(R.string.shadow_both))
+        page.addView(shape, LinearLayout.LayoutParams(Screen.FILL, a.dp(220)).also { it.setMargins(0, a.dp(10), 0, 0) })
+        page.addView(stop, a.wide(16))
+        val id = t.effort?.id ?: 0
+        draw = draw@{
+            val e = Tracker.on?.effort
+            val r = Tracker.on?.race
+            if (e == null || r == null) { // the finish, or we gave up on the way to the start
+                one(id)
+                return@draw
+            }
+            if (Tracker.on?.line != null) {
+                word.setText(if (t.missed) R.string.shadow_missed else R.string.shadow_cross)
+                clock.text = ""
+                stop.setText(android.R.string.cancel)
+                return@draw
+            }
+            stop.setText(R.string.shadow_finish)
+            val now = (SystemClock.elapsedRealtime() - e.began) / 1000.0
+            val ahead = r.ahead(now)
+            word.text = if (ahead != null) gap(ahead) else a.getString(if (off()) R.string.shadow_off else if (r.how(now) == Race.How.OFF) R.string.shadow_away else if (r.how(now) == Race.How.BLIND) R.string.shadow_blind else R.string.shadow_level)
+            clock.text = time((now * 1000).toInt()) + "  ·  " + a.getString(R.string.shadow_left, r.left() / 1000)
+            shape.me = e.points.lastOrNull()?.let { intArrayOf(it[1], it[2]) }
+            shape.shadow = r.course.spot(r.shadow(now))
+            shape.invalidate()
+        }
+        tick.run()
+    }
+
+    private fun gap(s: Double) = if (kotlin.math.abs(s) < 2) a.getString(R.string.shadow_level) else a.getString(if (s > 0) R.string.shadow_ahead else R.string.shadow_behind, Tracker.seconds(a, s))
+
     private companion object {
+        val BLACK: android.graphics.Typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
         const val GOOD = 20f         // metres
         const val FRESH = 5000L
         const val PATIENCE = 30_000L // then it may also begin without them

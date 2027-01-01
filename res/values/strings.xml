@@ -536,7 +536,7 @@
     <string name="pin_not">It could not be left there: it is no longer on this phone.</string>
     <string name="shadow">My shadow</string>
     <string name="shadow_mine">Only on this phone</string>
-    <string name="shadow_help">Record a walk or a run. Soon you will be able to race against yourself along the same way.</string>
+    <string name="shadow_help">Record a walk or a run. Then race against yourself along the same way.</string>
     <string name="shadow_record">Record a walk or run</string>
     <string name="shadow_km">%1$.2f km</string>
     <string name="shadow_wait">Looking for satellites… Best out in the open.</string>
@@ -570,4 +570,26 @@
     <string name="shadow_warns">My shadow: still recording</string>
     <string name="shadow_still">It is still recording. Have you finished?</string>
     <string name="shadow_ended">It stopped after 12 hours, and is saved.</string>
+    <string name="shadow_race">Race against this</string>
+    <string name="shadow_seconds">%1$d s</string>
+    <string name="shadow_ahead">▲ %1$s ahead</string>
+    <string name="shadow_behind">▼ %1$s behind</string>
+    <string name="shadow_level">Level</string>
+    <string name="shadow_left">%1$.2f km left</string>
+    <string name="shadow_me">Me</string>
+    <string name="shadow_both">Both</string>
+    <string name="shadow_rival">Against %1$s: %2$s in %3$s. Go the way of the arrow.</string>
+    <string name="shadow_far">Go to the start. It is %1$d m away, to the %2$s.</string>
+    <string name="shadow_past">You are %1$d m past the start. Go back a little.</string>
+    <string name="shadow_here">You are at the start. It counts five seconds, and off you go.</string>
+    <string name="shadow_before">Press Start, and then cross the start: the clock begins there.</string>
+    <string name="shadow_cross">Ready. Cross the start, and the clock begins.</string>
+    <string name="shadow_away">Off the way</string>
+    <string name="shadow_won">You won by %1$s</string>
+    <string name="shadow_lost">Your shadow won by %1$s</string>
+    <string name="shadow_close">Too close to call</string>
+    <string name="shadow_open">No winner: %1$d m of the way were not seen</string>
+    <string name="shadow_left_it">You did not reach the finish</string>
+    <string name="shadow_then">Then: %1$s</string>
+    <string name="shadow_missed">You are past the start, and nobody saw you cross it. Go back before it, and cross it again.</string>
 </resources>
