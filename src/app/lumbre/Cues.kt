@@ -119,7 +119,8 @@ class Mouth(private val sound: Sound, private val chosen: String?) { // chosen: 
 
         /**
          * What we remember an output by. With an address of its own, for good: without the permission for Bluetooth Android may show only the end of it,
-         * and then two are taken for one if they have the same name and the same end, which is one in 65 536. A cable has none, nor has Bluetooth in old Androids: what hangs on it next time may be a car, so those only until they are disconnected.
+         * and then two with the same name and the same end are taken for one. That is enough for a few words about a race, and for nothing else.
+         * A cable has none, nor has Bluetooth in old Androids: what hangs on it next time may be a car, so those only until they are disconnected.
          */
         @JvmStatic
         fun key(type: Int, name: String, address: String, id: Int, boots: Int): String {
