@@ -9,6 +9,7 @@ import json, re, subprocess, sys, urllib.request
 
 ours = {l.strip().replace('.', '/') + '.java' for l in open(sys.argv[1]) if l.strip()}
 version = sys.argv[2]
+HOME = 'https://github.com/bcgit/bc-java'
 
 
 def ask(body):
@@ -45,9 +46,9 @@ print(f'{version}: {len(found)} bulletins, {len(look)} to look at')
 
 if len(sys.argv) > 3:
     git = lambda *a: subprocess.run(['git', '-C', sys.argv[3], *a], capture_output=True, text=True, check=True).stdout
-    tags = re.findall(r'refs/tags/(r1rv(\d+)(?:v(\d+))?)$', git('ls-remote', '--tags', 'origin'), re.M)
+    tags = re.findall(r'refs/tags/(r1rv(\d+)(?:v(\d+))?)$', git('ls-remote', '--tags', HOME), re.M)
     last = max(tags, key=lambda t: (int(t[1]), int(t[2] or 0)))[0]
-    git('fetch', '-q', '--depth', '1', 'origin', 'refs/tags/' + last)
+    git('fetch', '-q', '--depth', '1', HOME, 'refs/tags/' + last)
     changed = [f for f in git('diff', '--name-only', 'HEAD', 'FETCH_HEAD').splitlines() if '/main/java/' in f and f.split('/main/java/')[1] in ours]
     print(f'their latest is {last}: {len(changed)} of our {len(ours)} files have changed', *changed[:20])
 sys.exit(1 if look else 0)
