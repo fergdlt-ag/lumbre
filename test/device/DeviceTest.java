@@ -385,8 +385,8 @@ public final class DeviceTest extends Instrumentation {
                 Thread.sleep(1500);
                 runOnMainSync(() -> bell.start(5000)); // and another one comes
                 Thread.sleep(3000);
-                check(rings() && shell("dumpsys power").contains("lumbre:ring"), "the end of the first is not that of the second");
-                until("it stops by itself", 5, () -> !rings() && !shell("dumpsys power").contains("lumbre:ring"));
+                check(rings() && awakeFor("lumbre:ring"), "the end of the first is not that of the second");
+                until("it stops by itself", 5, () -> !rings() && !awakeFor("lumbre:ring"));
                 home();
             } finally { // the next test finds the phone as it was, whatever happened
                 runOnMainSync(phone::close);
@@ -3438,6 +3438,11 @@ public final class DeviceTest extends Instrumentation {
         }
         android.util.Log.i("lumbretest", "sounds: " + all);
         return yes;
+    }
+
+    /** Does this keep the phone awake now? Android also writes down what did so before, in another way. */
+    private boolean awakeFor(String what) throws Exception {
+        return java.util.regex.Pattern.compile("PARTIAL_WAKE_LOCK\\s+'" + what + "'").matcher(shell("dumpsys power")).find();
     }
 
     /** How many microphones are open for a call. */
