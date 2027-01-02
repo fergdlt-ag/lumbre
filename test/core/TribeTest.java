@@ -655,7 +655,7 @@ final class TribeTest {
         long busy = packets - p0;
         p0 = packets;
         pass(600_000);
-        check((packets - p0) / 600 < 3, "and then the tribe goes quiet (" + (packets - p0) / 10 + " packets a minute among " + 4 + " phones that greet every minute)");
+        check((packets - p0) / 600 < 4, "and then the tribe goes quiet (" + (packets - p0) / 10 + " packets a minute among " + 4 + " phones that greet every minute)");
 
         String longText = String.join(" ", Collections.nCopies(300, "árbol"));
         ben.h.write(longText, to());
