@@ -24,7 +24,7 @@ Our own is not thrown away: it is `test/core/OwnKem.kt`, and both have to give t
 
 Those 380 are what `javac` opens to compile the few classes that `Kem.kt` and `CallKeys.kt` name, and not one more. R8 then leaves out of the app whatever nobody calls.
 
-**The one that is ours** is `CryptoServicesRegistrar.java`, 19 lines in the place of theirs. Theirs keeps the settings for all that Bouncy Castle can do, and for that it names elliptic curves, DSA and Diffie-Hellman: 98 files more.
+**The one that is ours** is `CryptoServicesRegistrar.java`, two short functions in the place of theirs. Theirs keeps the settings for all that Bouncy Castle can do, and for that it names elliptic curves, DSA and Diffie-Hellman: 98 files more.
 ML-KEM and SHA-3 ask it for two things only. Whether the settings forbid this: theirs says no as long as nobody has made any, and ours always. And for randomness if nobody gives any: ours refuses, because `Kem` always brings its own.
 `check.sh` makes sure that there is only this one. With a new version of theirs, look at what they ask it for.
 Only source. No compiled packages, and no Maven.
