@@ -159,7 +159,7 @@ def attempt(name, change=None):
             code = open(path, encoding='utf-8').read()
             if code.count(now) != 1: return 'BROKEN: the code has changed, bring this list up to date', ''
             open(path, 'w', encoding='utf-8').write(code.replace(now, without))
-        sources = [glob.glob(os.path.join(d, 'src/app/lumbre', f + '.*'))[0] for f in CORE] + sorted(glob.glob(os.path.join(d, 'test/core/*.java')))
+        sources = [glob.glob(os.path.join(d, 'src/app/lumbre', f + '.*'))[0] for f in CORE] + sorted(glob.glob(os.path.join(d, 'test/core/*.*')))
         kotlinc = [KOTLIN + '/bin/kotlinc', '-no-reflect', '-jvm-target', '1.8', '-d', d + '/out']
         if change and 'const val' not in change[1]: # only what a function does: the other files stay as they were compiled
             shutil.copytree(KEPT, d + '/out')

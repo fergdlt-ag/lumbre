@@ -1,22 +1,32 @@
-# Bouncy Castle, the part that speaks TLS 1.3
+# Bouncy Castle: ML-KEM, and the part that speaks TLS 1.3
 
-Two phones that call each other agree on fresh keys with TLS 1.3. Bouncy Castle speaks the protocol, and only that. What encrypts is Android (SHA-384, HMAC, AES-256-GCM) and our own `Kem` (ML-KEM-1024).
-`CallKeys.kt` is the only file of Lumbre that may use it, and `build.sh` makes sure of that. Everything about curves, certificates and signatures throws there.
+- **`Kem.kt`**: two phones agree on the keys of their messages with its ML-KEM-1024 and its SHA-3.
+- **`CallKeys.kt`**: two phones that call each other agree on fresh keys with TLS 1.3. It speaks the protocol, with the ML-KEM of `Kem`. The rest of the encryption is that of Android (SHA-384, HMAC, AES-256-GCM).
+
+Only these two files of Lumbre may use it, and `build.sh` makes sure of that. Everything about curves, certificates and signatures throws in `CallKeys`.
 
 The owner accepted it on 2 January 2027, as the exception to the rule of no code from others, with two conditions: treat it as a target of attacks on the supply chain, and update it only if a bulletin touches what we use.
 The discussion is in [#157](https://github.com/fergdlt-ag/lumbre/issues/157) and [#158](https://github.com/fergdlt-ag/lumbre/issues/158).
+
+On the same day he decided to take ML-KEM from it too, as the most critical part deserves the code that most people use and look at ([#180](https://github.com/fergdlt-ag/lumbre/issues/180)).
+Our own is not thrown away: it is `test/core/OwnKem.kt`, and both have to give the same before every version. It is also the way back: the keys that are saved and what goes over the air are the same.
 
 ## What is here
 
 | | |
 |---|---|
-| `core/`, `tls/`, `util/` | 345 source files of Bouncy Castle 1.87, unchanged, at the same paths as theirs |
+| `core/`, `tls/`, `util/` | 380 source files of Bouncy Castle 1.87, unchanged, at the same paths as theirs |
+| `lumbre/` | one file that is ours and not theirs, see below |
 | `LICENSE.md` | theirs, unchanged. It is also in the app, under `assets/bouncycastle` |
 | `COMMIT` | ours: the commit of [bcgit/bc-java](https://github.com/bcgit/bc-java) that they come from, and its name |
 | `SEEN` | ours: bulletins that somebody has looked at, and why they do not touch us |
 | `../check.sh`, `../watch.py`, `../watch_test.py` | ours, see below |
 
-Those 345 are what `javac` opens to compile the few classes that `CallKeys.kt` names, and not one more. R8 then leaves out of the app whatever nobody calls.
+Those 380 are what `javac` opens to compile the few classes that `Kem.kt` and `CallKeys.kt` name, and not one more. R8 then leaves out of the app whatever nobody calls.
+
+**The one that is ours** is `CryptoServicesRegistrar.java`, two short functions in the place of theirs. Theirs keeps the settings for all that Bouncy Castle can do, and for that it names elliptic curves, DSA and Diffie-Hellman: 98 files more.
+ML-KEM and SHA-3 ask it for two things only. Whether the settings forbid this: theirs says no as long as nobody has made any, and ours always. And for randomness if nobody gives any: ours refuses, because `Kem` always brings its own.
+`check.sh` makes sure that there is only this one. With a new version of theirs, look at what they ask it for.
 Only source. No compiled packages, and no Maven.
 
 ## What protects us, and from what
@@ -58,7 +68,7 @@ In the laboratory (branch `lab-bouncy` at `c5789d4`, `lab/bouncy/measure.sh`, [r
 | With the protocol only, as here | 625 KB | +162 KB |
 | With its own encryption too | 1,022 KB | +559 KB |
 
-Of 297 source files something was left after R8. Here are 345, because the compiler also opens those of which nothing is left. What the released app weighs has to be measured there.
+Of 297 source files something was left after R8. Here were 345 then, because the compiler also opens those of which nothing is left. What the released app weighs has to be measured there.
 
 Both ends together, on one emulated phone: 25 ms the first time and 9 ms afterwards with Android 8, 40 and 13 ms with Android 16. That is only the agreement on the keys, without any network.
 **Not measured:** a real phone, memory, battery, how often a call with mobile data works, and the delay from mouth to ear.

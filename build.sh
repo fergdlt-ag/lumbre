@@ -21,8 +21,8 @@ echo "1/5 checking the supply chain"
 sh sums.sh
 if find src res github play AndroidManifest.xml -type f ! -name '*.java' ! -name '*.kt' ! -name '*.xml' ! -path res/raw/harica.pem | grep .; then echo "unexpected file"; exit 1; fi
 if find vendor -type f ! -name '*.java' ! -path 'vendor/bouncycastle/[A-Z]*' ! -name check.sh ! -name 'watch*.py' | grep .; then echo "unexpected file"; exit 1; fi
-if grep -rl 'bouncycastle' src github play | grep -v '^src/app/lumbre/CallKeys.kt$'; then echo "only CallKeys may use it"; exit 1; fi
-if grep -rhE '^import ' src github play | sed -E 's/^import (static )?//' | grep -vE '^(org\.bouncycastle\.tls|android|java|kotlin|javax\.(crypto|net|xml\.parsers)|org\.(json|xml\.sax))\.'; then echo "unexpected import"; exit 1; fi
+if grep -rl 'bouncycastle' src github play | grep -vE '^src/app/lumbre/(CallKeys|Kem).kt$'; then echo "only CallKeys and Kem may use it"; exit 1; fi
+if grep -rhE '^import ' src github play | sed -E 's/^import (static )?//' | grep -vE '^(org\.bouncycastle\.(tls|crypto)|android|java|kotlin|javax\.(crypto|net|xml\.parsers)|org\.(json|xml\.sax))\.'; then echo "unexpected import"; exit 1; fi
 if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|WebView|java\.lang\.reflect|kotlin\.(reflect|script)|Class\.forName' src github play vendor --include='*.java' --include='*.kt' | grep -v 'Runtime\.getRuntime()\.maxMemory();$'; then echo "unexpected ability"; exit 1; fi
 if grep -rlE 'URLConnection|java\.net\.(URL\b|\*)' src github play vendor --include='*.java' --include='*.kt' | grep -v '^src/app/lumbre/Download.kt$'; then echo "only Download may fetch"; exit 1; fi
 if grep -rlE 'PackageInstaller|canRequestPackageInstalls|api\.github\.com' src play; then echo "only github/ may update Lumbre"; exit 1; fi
@@ -46,7 +46,7 @@ link --java $O/gen -o $O/raw.apk
 echo "3/5 code"
 JAVAC="-encoding UTF-8 -source 8 -target 8 -nowarn -Xlint:-options"
 OLD="$LIB:$BT/core-lambda-stubs.jar"
-mkdir $O/vendor; javac $JAVAC -bootclasspath "$OLD" -d $O/vendor $(find vendor/bouncycastle/*/src/main/java -name '*.java') # the protocol of the calls, see vendor/bouncycastle/README.md
+mkdir $O/vendor; javac $JAVAC -bootclasspath "$OLD" -d $O/vendor $(find vendor/bouncycastle/*/src/main/java -name '*.java') # ML-KEM and the protocol of the calls, see vendor/bouncycastle/README.md
 SRC=$(find src $WHO/app $O/gen -name '*.java')
 "$K/bin/kotlinc" -no-jdk -no-reflect -jvm-target 1.8 -cp "$LIB:$O/vendor" -d $O/classes $(find src $WHO/app -name '*.kt') $SRC
 javac $JAVAC -bootclasspath "$OLD" -cp "$O/classes:$O/vendor:$K/lib/kotlin-stdlib.jar" -d $O/classes $SRC

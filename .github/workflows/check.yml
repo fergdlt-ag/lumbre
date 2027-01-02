@@ -46,6 +46,8 @@ jobs:
         run: sh test/kotlin.sh
       - name: Is anything refused that nobody has looked at?
         run: sh test/sums.sh
+      - name: Is our ML-KEM the one that is published?
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh lab/kem/compare.sh
       - name: Decisions and attacks, ten times with other luck
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh 10
   protections:

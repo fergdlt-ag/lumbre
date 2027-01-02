@@ -1,7 +1,7 @@
 # Lumbre
 
 A walkie-talkie and message exchange for one family. Everyone sits around the same fire.
-No accounts, no phone numbers, no ads, no cloud, and almost no libraries: that of its own language, Kotlin, and for calls the part of Bouncy Castle that speaks TLS 1.3.
+No accounts, no phone numbers, no ads, no cloud, and almost no libraries: that of its own language, Kotlin, and of Bouncy Castle the parts that agree on keys: ML-KEM, and TLS 1.3 for calls.
 
 ## Use it
 
@@ -182,7 +182,7 @@ Then create the environment `play` in the settings of the repository, with yours
 | Part | Choice |
 |---|---|
 | Every message | Sealed separately for each person on its list, with a key that only those two phones know |
-| Those keys | Agreed with ML-KEM-1024 (NIST FIPS 203), the strongest standard against quantum computers. No elliptic curves |
+| Those keys | Agreed with ML-KEM-1024 (NIST FIPS 203), the strongest standard against quantum computers, with the code of Bouncy Castle. Our own of before has to give the same before every version. No elliptic curves |
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
 | Calls (a trial, switched off at first) | New keys for each call, thrown away at its end: TLS 1.3 with ML-KEM-1024 and the key that the two phones have already. Nobody else has reviewed this yet. Those who write TLS advise ML-KEM together with an elliptic curve, in case ML-KEM has a flaw; here the key of the two phones is the second lock |
 | Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
@@ -254,18 +254,18 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
 
 ## Supply chain
 
-- **In the app:** only two things from third parties, and of both only the parts that the code uses: the Kotlin library, and Bouncy Castle's TLS 1.3 for the keys of a call.
-  Their licences are in the app, under `assets/`. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
-- **Bouncy Castle:** 345 files of its source, unchanged. [Why, how it is watched, and what was measured](vendor/bouncycastle/README.md). CI compares them every day with the commit that we name. It never updates itself:
-  every day `vendor/watch.py` asks for security bulletins and tells them in a ticket, and then somebody looks. Only `CallKeys` may use it, and its own encryption is not there.
+- **In the app:** only two things from third parties, and of both only the parts that the code uses: the Kotlin library, and of Bouncy Castle ML-KEM and SHA-3, and TLS 1.3 for the keys of a call.
+  Their licences are in the app, under `assets/`. The QR reader, the MQTT client and the drawings are all here.
+- **Bouncy Castle:** 380 files of its source, unchanged, and one of ours in the place of theirs. [Why, how it is watched, and what was measured](vendor/bouncycastle/README.md). CI compares them every day with the commit that we name. It never updates itself:
+  every day `vendor/watch.py` asks for security bulletins and tells them in a ticket, and then somebody looks. Only `Kem` and `CallKeys` may use it. What else it knows about encryption is not there, and no elliptic curve.
 - **To build:** only a JDK, Google's Android SDK and the Kotlin compiler. `kotlin.sh` takes that from the releases of JetBrains,
   always the same version with the same SHA-256. No Gradle, no plugins, no GitHub actions by others.
 - **Before signing:** everything has to pass for that very commit, whoever asks for the version: all the tests, on Android 8, 11 and 16, and the look at Bouncy Castle. `test/gate.py` makes sure that no workflow goes around it.
 - **To sign:** a second machine that has compiled nothing. It gets the finished file, checks its hash, its name, its version and its permissions, and only then sees the key.
   That protects the key. It would not notice a compiler that puts something into the app: against that there is only its fixed hash.
-- `build.sh` stops if a file differs from `SHA256SUMS` or is not in it, if anything but Android, Java and Kotlin is imported, except by `CallKeys`,
+- `build.sh` stops if a file differs from `SHA256SUMS` or is not in it, if anything but Android, Java and Kotlin is imported, except by `Kem` and `CallKeys`,
   if the code could load other code, or if the APK asks for a permission that the manifest does not list.
-- Every pull request is tested: `test.sh` checks the encryption, compares ML-KEM with Java's own, and simulates a whole family;
+- Every pull request is tested: `test.sh` checks the encryption, compares ML-KEM with Java's and with our own of before, and simulates a whole family;
   then each feature is used on emulated phones with Android 8, 11 and 16. See [what is tested](test/FEATURES.md).
 
 After changing the code on purpose, refresh the list:
@@ -274,7 +274,7 @@ After changing the code on purpose, refresh the list:
 ## Where things are
 
 `Hearth` all the decisions · `Tapes` what is said, `Album` photos and videos, `Past` a history given back, `Door` coming in, and `Patience` when to ask again for them · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
-`Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
+`Peers` and `Kem` keys between two phones, `OwnKem` in `test/core` our own ML-KEM of before · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
 `Camp` one tribe on this phone · `Relay`, `Relays` internet · `Server` which one · `Lan` Wi-Fi · `Direct` Wi-Fi from phone to phone · `Blue` Bluetooth · `Nearby` both, `Reach` when, `Seeker` how hard · `Meter`, `Spent` what it costs · `Voice`, `Ear` sound · `Calls` who rings and when a microphone may be open, `CallKeys` with which keys, `Wire` and `Heard` how the sound travels, `Switchboard` all of it together, `Phone`, `CallSound`, `CallPages` on Android (a trial, switched off at first) · `Radio` background service, `Notices` what it says outside the screen · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
 `Effort`, `Efforts`, `Course`, `Race`, `Cues`, `Teller`, `Tracker`, `TrackView`, `ShadowPages` my shadow · `Pin`, `Pins`, `PinPages` messages that wait in a place · `Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Agenda`, `Shop`, `Costs`, `PlanPages`, `ShopTab`, `DaysTab`, `MoneyTab`, `Paper`, `Forms`, `Place` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Planning`, `OpenOuting`, `Locator`, `RedBar`, `BudsButton`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `MainActivity`, `Screen`, `Pages`, `Menu` the window and what every screen is made of · `FirePages`, `ChatPages`, `PhotoPages`, `PeoplePages`, `TribePages`, `JoinPages`, `MorePages`, `Volume`, `Talk` screens · `FireView`, `TribeMap`, `Face`, `RoundButton`, `Animal`, `Symbol`, `Bond`, `Days` what is drawn on them · `Download` the web · `Updates`, `Update` in `github/`, `Approval` updates · `Boot` start
 

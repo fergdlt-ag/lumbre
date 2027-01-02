@@ -32,7 +32,7 @@ jobs:
           echo "$TAG" | grep -qxE 'v1\.[1-9][0-9]{0,8}' || { echo "not a version: $TAG"; exit 1; }
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$TAG"
           git checkout -q FETCH_HEAD
-          test -d play && test -f test/gate.py || { echo "$TAG is from before every version had to pass everything, and cannot be tried like that. Choose a later one"; exit 1; }
+          test -d play && test -f test/gate.py && test -f lab/kem/compare.sh || { echo "$TAG is from before every version had to pass everything, and cannot be tried like that. Choose a later one"; exit 1; }
           echo "number=${TAG#v1.}" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Test, with a Java that can check our ML-KEM

@@ -9,7 +9,8 @@ git -C "$T" fetch -q --depth 1 https://github.com/bcgit/bc-java "$AT" # git itse
 git -C "$T" checkout -q FETCH_HEAD
 [ "$(git -C "$T" rev-parse HEAD)" = "$AT" ]
 n=0
-for f in $(find . -name '*.java' | sort) LICENSE.md; do
+[ "$(find lumbre -type f)" = lumbre/src/main/java/org/bouncycastle/crypto/CryptoServicesRegistrar.java ] # the only one that is ours, see README.md
+for f in $(find core tls util -name '*.java' | sort) LICENSE.md; do
     cmp "$f" "$T/$f" || { echo "not theirs: $f"; exit 1; }
     n=$((n + 1))
 done

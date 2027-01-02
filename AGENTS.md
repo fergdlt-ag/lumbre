@@ -15,7 +15,7 @@ Read README.md and test/FEATURES.md first. Check the latest main and relevant is
 ## Review and verification
 
 1. Reproduce a fault before fixing it. For user-facing changes, describe the behaviour in test/FEATURES.md and exercise it in test/device. Include the test name or manual evidence in the PR.
-2. Run sh test.sh with JDK 25 for core changes. Record the seed on failure. Repeat network-sensitive cases with varying arrival order and loss. Check the current workflows and test/what.sh for the applicable CI matrix.
+2. Run sh test.sh with JDK 25 for core changes. For Kem.kt or test/core/OwnKem.kt, also sh lab/kem/compare.sh. Record the seed on failure. Repeat network-sensitive cases with varying arrival order and loss. Check the current workflows and test/what.sh for the applicable CI matrix.
 3. Review the source diff before refreshing SHA256SUMS. sums.sh checks the full inventory as well as the hashes. For anything under vendor/, follow vendor/bouncycastle/README.md: pinned source only, no automatic update, and run vendor/check.sh.
 
        sh sums.sh new
