@@ -13,8 +13,6 @@ import android.os.Process
 import android.os.SystemClock
 import android.text.format.Formatter
 import android.widget.TextView
-import app.lumbre.Meter.Times
-import app.lumbre.Meter.While
 import java.util.Locale
 
 /** What the phone and Lumbre have spent since somebody began to count: in the evening one begins, and in the morning one looks. */
@@ -69,10 +67,10 @@ class Spent(private val a: MainActivity) {
         }
         s.append("\n").append(a.getString(R.string.spent_awake, time(now.awake - was.awake), time(long))).append("\n\nLumbre\n")
         s.append(a.getString(R.string.spent_work, time(now.work - was.work), Formatter.formatShortFileSize(a, maxOf(0, now.data - was.data)))).append("\n")
-        s.append(a.getString(R.string.spent_pulses, m.how(Times.PULSE), m.how(Times.CAME), m.how(Times.SENT))).append("\n")
-        s.append(a.getString(R.string.spent_linked, time(m.how(While.LINKED, now.time)), m.how(Times.CONNECTED))).append("\n")
-        s.append(a.getString(R.string.spent_blue, time(m.how(While.GENTLE, now.time)), time(m.how(While.EAGER, now.time)))).append("\n")
-        s.append(a.getString(R.string.spent_wifi, time(m.how(While.WIFI, now.time)), time(m.how(While.DIRECT, now.time)))).append("\n\n")
+        s.append(a.getString(R.string.spent_pulses, m.how(Meter.Times.PULSE), m.how(Meter.Times.CAME), m.how(Meter.Times.SENT))).append("\n")
+        s.append(a.getString(R.string.spent_linked, time(m.how(Meter.While.LINKED, now.time)), m.how(Meter.Times.CONNECTED))).append("\n")
+        s.append(a.getString(R.string.spent_blue, time(m.how(Meter.While.GENTLE, now.time)), time(m.how(Meter.While.EAGER, now.time)))).append("\n")
+        s.append(a.getString(R.string.spent_wifi, time(m.how(Meter.While.WIFI, now.time)), time(m.how(Meter.While.DIRECT, now.time)))).append("\n\n")
         return s.append("${Build.MODEL} · Android ${Build.VERSION.RELEASE} · Lumbre ${Vault.version(a)}").toString()
     }
 
