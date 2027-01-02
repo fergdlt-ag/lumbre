@@ -8,6 +8,12 @@ import concurrent.futures, glob, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
+('an old packet draws the sound away','Wire.kt','if (number > newest[road]) {','if (true) {'),
+('straight without knowing that it arrives','Wire.kt',' && world.now() - agreed < FRESH',''),
+('one key for both roads','Wire.kt','arrayOf("relay", "straight")','arrayOf("relay", "relay")'),
+('packets after the end','Wire.kt','if (over || topic == null || n == Int.MAX_VALUE) return','if (topic == null || n == Int.MAX_VALUE) return'),
+('it never notices that they are gone','Wire.kt','if (now - maxOf(heard, began) > GONE) up(false)',''),
+('sound that waits more and more','Heard.kt','            at++\n            least--\n',''),
 ('each call with the same key for both','CallKeys.kt','(if (fromCaller) "caller " else "called ")','"caller "'),
 ('keys after a broken message','CallKeys.kt','        key = null\n        null','        null'),
 ('every call with the same key','Peers.kt','Keys.hmac(Keys.hmac(key, about), "call".toByteArray())','Keys.hmac(key, "call".toByteArray())'),

@@ -129,6 +129,8 @@ final class TribeTest {
 
         public void asked(Tribe.Person by, Task t) { news.add("asked " + t.text()); }
 
+        public void live(long device, byte[] body) { news.add("live " + device + " " + Arrays.toString(body)); }
+
         boolean deaf; // the notifications are off
 
         public boolean canWarn() { return !deaf; }
