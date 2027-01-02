@@ -1,0 +1,37 @@
+# A laboratory, only on its own branch: what Bouncy Castle would weigh, and whether it works on Android. No secrets, nothing is published.
+name: Laboratory
+on:
+  push:
+    branches: [lab-bouncy]
+permissions:
+  contents: read
+jobs:
+  bouncy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 26, kind: default }
+          - { android: 36, kind: google_apis }
+    steps:
+      - name: Get exactly this commit
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Build Lumbre, without signing it
+        run: UNSIGNED=1 sh build.sh
+      - name: Measure
+        run: sh lab/bouncy/measure.sh
+      - name: Let this machine run an emulated phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Try it on a phone
+        run: |
+          sh test/device/emulator.sh ${{ matrix.android }} ${{ matrix.kind }}
+          A="$ANDROID_HOME/platform-tools/adb"
+          "$A" push build/lab/try.jar /data/local/tmp/try.jar
+          "$A" shell 'CLASSPATH=/data/local/tmp/try.jar app_process / lab.Main ours theirs; echo ended $?' | tee out.txt
+          grep -q "ALL WELL" out.txt
