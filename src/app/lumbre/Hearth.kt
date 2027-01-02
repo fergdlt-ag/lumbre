@@ -723,19 +723,19 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         dirtyMail = true
         send(n)
         keep()
-        later(5000) { again(n, 15_000) }
+        later(5000) { again(n, 0) }
         return n
     }
 
-    /** No receipt yet from somebody who should be there: the line may have broken just then. After two tries we wait for a greeting. */
-    private fun again(n: Note, next: Long) {
+    /** No receipt yet from somebody who should be there: the line may have broken just then. After these tries we wait for a greeting. */
+    private fun again(n: Note, tries: Int) {
         val p = tribe.byDevice(n.to)
         if (closed || p == null || !p.awake(world.now()) || !mail.all().contains(n)) return
         if (world.now() - n.heard > 4000) {
             n.heard = world.now()
             send(n)
         }
-        if (next > 0) later(next) { again(n, 0) }
+        if (tries < AGAIN.size) later(AGAIN[tries]) { again(n, tries + 1) }
     }
 
     /** An envelope for a phone that is right here. Nobody keeps it. */
@@ -1481,6 +1481,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         const val LATE = 5 * 60_000L
         private const val TURN = 11 * 60_000L // the pulse comes every four, so this is every twelve
         private const val SOON = 7 * 60_000L
+        private val AGAIN = longArrayOf(15_000, 60_000, 3 * 60_000)
 
         @JvmStatic
         fun inside(kind: Int, data: ByteArray): ByteArray = ByteBuffer.allocate(Note.INSIDE).put(kind.toByte()).put(data).array()
