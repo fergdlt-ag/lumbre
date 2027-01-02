@@ -4,10 +4,17 @@ name: Checks
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call: # before a version is signed: see build.yml and play.yml
+    inputs:
+      commit:
+        description: Which commit, if not that of whoever calls
+        type: string
 permissions:
   contents: read
+env:
+  COMMIT: ${{ inputs.commit }}
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
   what: # which tests can this change make fail? When in doubt, all
@@ -18,8 +25,10 @@ jobs:
     steps:
       - name: Get exactly this commit, and the one it wants to change
         run: |
-          git init -q . && git fetch -q --depth 2 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git init -q . && git fetch -q --depth 2 "https://github.com/$GITHUB_REPOSITORY" "${COMMIT:-$GITHUB_SHA}"
           git checkout -q FETCH_HEAD
+      - name: Is there a way to sign without passing everything?
+        run: python3 test/gate.py
       - id: what
         run: sh test/what.sh ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} | tee -a "$GITHUB_OUTPUT"
   decisions:
@@ -31,7 +40,7 @@ jobs:
       - &get
         name: Get exactly this commit
         run: |
-          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "${COMMIT:-$GITHUB_SHA}"
           git checkout -q FETCH_HEAD
       - name: Is the compiler the one that we know?
         run: sh test/kotlin.sh
@@ -61,6 +70,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { android: 36, kind: google_apis, part: calls }
+          - { android: 36, kind: google_apis, part: audio }
+          - { android: 36, kind: google_apis, part: trails }
           - { android: 36, kind: google_apis, part: day }
           - { android: 36, kind: google_apis, part: roads }
           - { android: 36, kind: google_apis, part: life }
@@ -85,8 +97,10 @@ jobs:
           WHAT: ${{ needs.what.result }}
           CORE: ${{ needs.what.outputs.core }} ${{ needs.decisions.result }} ${{ needs.protections.result }}
           PHONE: ${{ needs.what.outputs.phone }} ${{ needs.features.result }}
+          PULL: ${{ github.event_name == 'pull_request' }}
         run: |
           echo "$WHAT / $CORE / $PHONE"
+          if [ "$PULL" != true ]; then test "$WHAT / $CORE / $PHONE" = "success / true success success / true success"; exit; fi # before a version, nothing is left out
           test "$WHAT" = success
           test "$CORE" = "true success success" || test "$CORE" = "false skipped skipped"
           test "$PHONE" = "true success" || test "$PHONE" = "false skipped"

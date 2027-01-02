@@ -1,0 +1,27 @@
+# Every night the older Androids, without anybody asking. If something fails, it says so in a ticket. No secrets, no actions by others.
+name: Older phones, every night
+on:
+  schedule:
+    - cron: "23 2 * * *"
+permissions:
+  contents: read
+jobs:
+  older:
+    uses: ./.github/workflows/older.yml
+  tell:
+    if: failure()
+    needs: older
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: One ticket, not one each night
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          T="Older phones: a test fails on main"
+          N=$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" --jq ".[]|select(.title==\"$T\" and .user.login==\"github-actions[bot]\").number" | head -1)
+          if [ -n "$N" ]; then gh issue comment "$N" --body "Again at ${GITHUB_SHA:0:7}: $RUN"
+          else gh issue create --title "$T" --body "Commit ${GITHUB_SHA:0:7}: $RUN. Please look before approving a build."; fi

@@ -1,0 +1,44 @@
+# Is what we keep from others still theirs, and does a security bulletin touch it? No secrets, no actions by others.
+name: What we keep from others
+on:
+  pull_request:
+    paths: ["vendor/**", .github/workflows/vendored.yml]
+  workflow_dispatch:
+  workflow_call: # before a version is signed: see build.yml and play.yml
+    inputs:
+      commit:
+        description: Which commit, if not that of whoever calls
+        type: string
+    outputs:
+      says:
+        description: What somebody has to look at
+        value: ${{ jobs.look.outputs.says }}
+permissions:
+  contents: read
+env:
+  COMMIT: ${{ inputs.commit }}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      says: ${{ steps.ask.outputs.says }}
+    steps:
+      - name: Get exactly this commit
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "${COMMIT:-$GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+      - name: Is every file still theirs?
+        run: mkdir "$RUNNER_TEMP/theirs" && sh vendor/check.sh "$RUNNER_TEMP/theirs"
+      - name: Would we notice? With 1.84, which has known holes, it has to call us
+        run: |
+          python3 vendor/watch_test.py
+          python3 vendor/watch.py "" d716d7716a452bad283323aefd88ff21eba8deef 1.84 > old.txt && exit 1
+          grep "^LOOK FIRST .*CVE-2026-59646.*TlsProtocol.java" old.txt
+      - name: And ours?
+        id: ask
+        run: |
+          python3 vendor/watch.py "$RUNNER_TEMP/theirs" > now.txt && well=0 || well=$?
+          cat now.txt
+          { echo "says<<END_OF_IT"; head -c 50000 now.txt; echo; echo "END_OF_IT"; } >> "$GITHUB_OUTPUT"
+          exit $well

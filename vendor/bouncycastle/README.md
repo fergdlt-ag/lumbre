@@ -31,7 +31,8 @@ Only source. No compiled packages, and no Maven.
 
 ## Bulletins
 
-`.github/workflows/vendor.yml` runs every day at 05:47 UTC on `main`, and by hand from **Actions > What we keep from others > Run workflow**. Its last good run is there too. It may read the code and write tickets, and has no secrets.
+`.github/workflows/vendor.yml` runs every day at 05:47 UTC on `main`, and by hand from **Actions > What we keep from others, every day > Run workflow**. Its last good run is there too. It may read the code and write tickets, and has no secrets.
+The same look, without the ticket, comes before every version: with a bulletin that nobody has looked at, nothing is signed.
 It talks to `api.osv.dev` and `github.com`.
 
 - It asks [OSV](https://osv.dev) for our version, by commit and by the three names in Maven: some bulletins know only the one, some only the other. Asking only by name missed CVE-2026-59646 in version 1.84. So each run also tries 1.84, and fails if that one is not found.

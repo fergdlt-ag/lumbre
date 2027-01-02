@@ -27,10 +27,12 @@ jobs:
           WANTED: ${{ inputs.version }}
         run: |
           TAG="${WANTED:-$(gh release view --json tagName --jq .tagName)}"
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+          python3 test/gate.py # these workflows, those of today, are the ones that decide about the key
           echo "$TAG" | grep -qxE 'v1\.[1-9][0-9]{0,8}' || { echo "not a version: $TAG"; exit 1; }
-          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$TAG"
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$TAG"
           git checkout -q FETCH_HEAD
-          test -d play || { echo "$TAG is older than the version of Google Play. Choose a later one"; exit 1; }
+          test -d play && test -f test/gate.py || { echo "$TAG is from before every version had to pass everything, and cannot be tried like that. Choose a later one"; exit 1; }
           echo "number=${TAG#v1.}" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Test, with a Java that can check our ML-KEM
@@ -44,8 +46,21 @@ jobs:
           echo "sha256=$(sha256sum < Lumbre-play.aab | cut -c1-64)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: unsigned, path: Lumbre-play.aab, if-no-files-found: error, retention-days: 30 }
-  bundle:
+  # Nothing is signed before all of this has passed for that very version, whoever asks for it
+  checks:
     needs: build
+    uses: ./.github/workflows/check.yml
+    with: { commit: "${{ needs.build.outputs.commit }}" }
+  older:
+    needs: build
+    uses: ./.github/workflows/older.yml
+    with: { commit: "${{ needs.build.outputs.commit }}" }
+  vendor:
+    needs: build
+    uses: ./.github/workflows/vendored.yml
+    with: { commit: "${{ needs.build.outputs.commit }}" }
+  bundle:
+    needs: [build, checks, older, vendor]
     runs-on: ubuntu-24.04
     environment: play # holds the upload key, which is not the key of GitHub. Give it a required reviewer
     permissions:

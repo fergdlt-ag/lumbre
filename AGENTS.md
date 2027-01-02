@@ -23,4 +23,5 @@ Read README.md and test/FEATURES.md first. Check the latest main and relevant is
 
 4. With ANDROID_HOME set to an SDK including platform 36, run sh build.sh and sh build.sh play for shared Android changes. The builds share the build directory, so run them in sequence. Build the device tests immediately after the GitHub build. Device scripts may uninstall the app. Use disposable emulators.
 5. Check compact and large portrait screens, text scaling, the keyboard, system bars, and Spanish labels. Document which checks actually ran. Use physical devices for sleep, Bluetooth, audio quality, GPS and battery measurements.
-6. A push to main can start a release workflow. Keep ordinary changes on a separate branch and distinguish local builds, CI, merge and release in the handoff.
+6. While you work, run one part on a phone: after sh build.sh, test/device/try.sh 36 google_apis calls (or audio, trails, day, roads, life, scan, play), or test/device/run.sh calls on a connected one. A part that passes says nothing about the others. Before anything is signed, build.yml and play.yml run everything on that commit, and test/gate.py checks that they do.
+7. A push to main can start a release workflow. Keep ordinary changes on a separate branch and distinguish local builds, CI, merge and release in the handoff.

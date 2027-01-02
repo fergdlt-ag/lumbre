@@ -260,6 +260,7 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
   every day `vendor/watch.py` asks for security bulletins and tells them in a ticket, and then somebody looks. Only `CallKeys` may use it, and its own encryption is not there.
 - **To build:** only a JDK, Google's Android SDK and the Kotlin compiler. `kotlin.sh` takes that from the releases of JetBrains,
   always the same version with the same SHA-256. No Gradle, no plugins, no GitHub actions by others.
+- **Before signing:** everything has to pass for that very commit, whoever asks for the version: all the tests, on Android 8, 11 and 16, and the look at Bouncy Castle. `test/gate.py` makes sure that no workflow goes around it.
 - **To sign:** a second machine that has compiled nothing. It gets the finished file, checks its hash, its name, its version and its permissions, and only then sees the key.
   That protects the key. It would not notice a compiler that puts something into the app: against that there is only its fixed hash.
 - `build.sh` stops if a file differs from `SHA256SUMS` or is not in it, if anything but Android, Java and Kotlin is imported, except by `CallKeys`,
