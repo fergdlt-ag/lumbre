@@ -16,6 +16,8 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.ParcelUuid
+import android.os.SystemClock
+import android.util.Log
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.IOException
@@ -108,12 +110,31 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
     private val tried: MutableMap<Long, Long> = ConcurrentHashMap()
     private val caller = Executors.newSingleThreadExecutor()
     @Volatile private var open = true
-    private var searching = false
-    private var gentle = false
-    private var switched = 0L
+
+    private val seeker = Seeker(object : Seeker.Air {
+        override fun now() = SystemClock.elapsedRealtime()
+
+        override fun start(gently: Boolean, failed: Runnable): Runnable {
+            val seen = Seen(failed) // a new one each time, so that Android never takes one search for another
+            scanner.startScan(names.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() },
+                ScanSettings.Builder().setScanMode(if (gently) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED).build(), seen)
+            return Runnable { scanner.stopScan(seen) }
+        }
+
+        override fun on() = adapter.isEnabled
+
+        override fun later(ms: Long, what: Runnable) {
+            clock.schedule(what, ms, TimeUnit.MILLISECONDS)
+        }
+    })
 
     private val shown = object : AdvertiseCallback() {}
-    private val seen = object : ScanCallback() {
+    private inner class Seen(private val failed: Runnable) : ScanCallback() {
+        override fun onScanFailed(error: Int) {
+            Log.w("lumbre", "search: $error")
+            failed.run()
+        }
+
         override fun onScanResult(type: Int, r: ScanResult) {
             val record = r.scanRecord ?: return
             for (n in names) {
@@ -130,6 +151,15 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
         beacon = a.bluetoothLeAdvertiser ?: throw IOException("no Bluetooth LE")
         scanner = a.bluetoothLeScanner ?: throw IOException("no Bluetooth LE")
         door = a.listenUsingInsecureL2capChannel() // "insecure" means unpaired. Lumbre does the encryption
+        try {
+            begin(gently)
+        } catch (e: RuntimeException) {
+            close() // nobody would close it later
+            throw e
+        }
+    }
+
+    private fun begin(gently: Boolean) {
         Thread({ welcome() }, "blue-door").start()
 
         val name = ParcelUuid(names[0])
@@ -139,19 +169,16 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).build(),
             AdvertiseData.Builder().addServiceUuid(name).build(),
             AdvertiseData.Builder().addServiceData(name, card).build(), shown)
-        search(gently)
+        seeker.want(gently)
     }
 
     /** Searches gently, a tenth of the time, unless somebody is looking at the screen. Links that are open stay open. */
     fun search(gently: Boolean) {
-        val now = now()
-        if (searching && (gently == gentle || now - switched < 7000)) return // Android punishes those who switch too often
-        if (searching) scanner.stopScan(seen)
-        scanner.startScan(names.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() },
-            ScanSettings.Builder().setScanMode(if (gently) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED).build(), seen)
-        searching = true
-        gentle = gently
-        switched = now
+        try {
+            seeker.want(gently)
+        } catch (e: RuntimeException) {
+            Log.w("lumbre", "search", e) // switched off in this moment, or no longer allowed
+        }
     }
 
     private fun welcome() {
@@ -207,13 +234,12 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
     fun close() {
         open = false
         caller.shutdown()
-        clock.shutdownNow()
-        try {
-            beacon.stopAdvertising(shown)
-            scanner.stopScan(seen)
+        for (end in listOf({ seeker.close() }, { beacon.stopAdvertising(shown) })) try {
+            end()
         } catch (e: RuntimeException) {
             // Bluetooth is already off.
         }
+        clock.shutdownNow()
         shut(door)
         for (l in links) shut(l.socket)
     }
