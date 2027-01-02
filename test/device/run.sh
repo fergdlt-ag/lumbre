@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the functional tests on the phone or emulator that adb sees. Erases any Lumbre that is on it.
-#   ./build.sh && test/device/run.sh [calls|day|roads|life]
-#   calls: talking as on a telephone. day: what a family does with it. roads: other servers, no coverage, new phones, several tribes. life: updates, restarts, leaving and coming back.
+#   ./build.sh && test/device/run.sh [calls|audio|trails|day|roads|life]
+#   calls: talking as on a telephone. audio: the walkie. trails: outings, the map and my shadow. day: what else a family does with it. roads: other servers, no coverage, new phones, several tribes. life: updates, restarts, leaving and coming back.
 #   Nothing: all of it
 set -eu
 cd "$(dirname "$0")/../.."
@@ -9,6 +9,8 @@ test/device/build.sh .
 O=build/device; PART=${1:-all}; rm -f $O/*.txt
 LIFE="wakes-after-update wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
 CALLS="calls"
+AUDIO="talk sound listen talk-with-keys late-voice volume signs"
+TRAILS="late-route outing waits-in-a-place mountain-guide my-shadow stop-sharing"
 ROADS="server-move wifi-only no-coverage bluetooth-choice direct-wifi orders-from-other-apps rubbish not-confirmed new-phone remove several-tribes direct-expelled trip"
 adb() { "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null; }
 
@@ -37,7 +39,7 @@ allow
 case $PART in
     life) phase seed;;
     all) phase light;;
-    calls|day|roads) phase $PART;;
+    calls|audio|trails|day|roads) phase $PART;;
     *) echo "no such part: $PART"; exit 1;;
 esac
 if [ $PART = life ] || [ $PART = all ]; then
@@ -82,10 +84,12 @@ sed -n 's/^| `\([a-z-]*\)` .*/\1/p' test/FEATURES.md | grep -vE '^(scanner|insta
 printf '%s\n' $LIFE | sort > $O/life
 printf '%s\n' $ROADS | sort > $O/roads
 printf '%s\n' $CALLS | sort > $O/calls
+printf '%s\n' $AUDIO | sort > $O/audio
+printf '%s\n' $TRAILS | sort > $O/trails
 printf '%s\n' start-family alone-first invite-qr | sort > $O/first # each of these begins with them
 case $PART in # a new feature belongs to "day" until somebody says otherwise, so none can be forgotten
-    day) comm -23 $O/all $O/life | comm -23 - $O/roads | comm -23 - $O/calls > $O/wanted;;
-    calls|roads) sort $O/$PART $O/first > $O/wanted;;
+    day) comm -23 $O/all $O/life > $O/wanted; for other in roads calls audio trails; do comm -23 $O/wanted $O/$other > $O/rest; mv $O/rest $O/wanted; done;;
+    calls|audio|trails|roads) sort $O/$PART $O/first > $O/wanted;;
     life) cp $O/life $O/wanted; comm -12 $O/passed $O/life > $O/some; mv $O/some $O/passed;;
     *) cp $O/all $O/wanted;;
 esac

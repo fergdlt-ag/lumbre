@@ -62,6 +62,8 @@ jobs:
       matrix:
         include:
           - { android: 36, kind: google_apis, part: calls }
+          - { android: 36, kind: google_apis, part: audio }
+          - { android: 36, kind: google_apis, part: trails }
           - { android: 36, kind: google_apis, part: day }
           - { android: 36, kind: google_apis, part: roads }
           - { android: 36, kind: google_apis, part: life }

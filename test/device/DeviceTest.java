@@ -69,7 +69,7 @@ public final class DeviceTest extends Instrumentation {
             all.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(all);
             broker = new Broker();
-            if (Arrays.asList("light", "calls", "day", "roads").contains(phase)) light();
+            if (Arrays.asList("light", "calls", "audio", "trails", "day", "roads").contains(phase)) light();
             else if (phase.equals("seed")) seed();
             else if (phase.equals("off")) off();
             else if (phase.equals("again")) again();
@@ -182,6 +182,8 @@ public final class DeviceTest extends Instrumentation {
         begin();
         boolean all = phase.equals("light");
         if (all || phase.equals("calls")) calls();
+        if (all || phase.equals("audio")) audio();
+        if (all || phase.equals("trails")) trails();
         if (all || phase.equals("day")) day();
         if (all || phase.equals("roads")) roads();
     }
@@ -376,8 +378,494 @@ public final class DeviceTest extends Instrumentation {
         return all;
     }
 
-    /** What a family does with it. */
+    /** The walkie: to talk, to listen, and how loud. */
+    private void audio() throws Exception {
+        test("talk", () -> {
+            home();
+            View mic = viewOf(R.string.hold);
+            touch(mic, MotionEvent.ACTION_DOWN);
+            long press = SystemClock.elapsedRealtime();
+            until("it records while held", 5, () -> radio().recording);
+            until("the first words arrive", 30, () -> luna.latest(Item.VOICE) != null && luna.heard.get(luna.latest(Item.VOICE).id) != null);
+            long first = SystemClock.elapsedRealtime() - press;
+            Thread.sleep(3000);
+            touch(mic, MotionEvent.ACTION_UP);
+            say("   voice reaches the others " + first + " ms after the button is pressed");
+            until("it stops when let go", () -> !radio().recording);
+            until("both have all of it", () -> whole(luna) && whole(ben));
+            speech = luna.heard.get(luna.latest(Item.VOICE).id);
+            check(speech.size() >= 10 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
+        });
+        test("sound", () -> {
+            check(Squelch.TALK.length == 76 * 32 && Squelch.HEAR.length == 118 * 32, "short walkie cues");
+            for (byte[] cue : new byte[][]{Squelch.TALK, Squelch.HEAR}) {
+                int peak = 0;
+                for (int j = 0; j < cue.length; j += 2)
+                    peak = Math.max(peak, Math.abs((short) (cue[j] & 255 | cue[j + 1] << 8)));
+                check(peak > 1000 && peak < 16000, "audible static with headroom");
+                check(cue[0] == 0 && cue[1] == 0 && cue[cue.length-2] == 0 && cue[cue.length-1] == 0, "smooth edges");
+            }
+            ByteArrayOutputStream playback = new ByteArrayOutputStream();
+            Voice.Pcm speaker = Voice.withOpening((samples, count) -> {
+                playback.write(samples, 0, count);
+                return count;
+            });
+            speaker.move(new byte[0], 0);
+            check(playback.size() == 0, "no static for an empty turn");
+            speaker.move(new byte[]{1, 2}, 2);
+            speaker.move(new byte[]{3, 4}, 2);
+            byte[] expected = java.util.Arrays.copyOf(Squelch.HEAR, Squelch.HEAR.length + 4);
+            for (int j = 0; j < 4; j++) expected[Squelch.HEAR.length+j] = (byte) (j+1);
+            check(java.util.Arrays.equals(expected, playback.toByteArray()), "one opening, then all the speech unchanged");
+            int[] at = {0}; // a clear note of 440 Hz, two seconds long, through both codecs as a voice would go
+            Ear ear = new Ear(null);
+            int[] n = {0};
+            Voice.encode((raw, k) -> {
+                if (at[0] >= 32_000) return 0;
+                for (int i = 0; i + 1 < k; i += 2) {
+                    int v = (int) (9000 * Math.sin(2 * Math.PI * 440 * at[0]++ / 16_000));
+                    raw[i] = (byte) v;
+                    raw[i + 1] = (byte) (v >> 8);
+                }
+                return k;
+            }, () -> true, c -> ear.offer(n[0]++, c));
+            ear.over(n[0]);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Voice.decode(ear, () -> false, () -> false, (raw, k) -> {
+                out.write(raw, 0, k);
+                return k;
+            });
+            byte[] raw = out.toByteArray();
+            double re = 0, im = 0, all = 0;
+            for (int i = 4000; i < 28_000; i++) {
+                double v = (short) (raw[2 * i] & 255 | raw[2 * i + 1] << 8);
+                re += v * Math.cos(2 * Math.PI * 440 * i / 16_000);
+                im += v * Math.sin(2 * Math.PI * 440 * i / 16_000);
+                all += v * v;
+            }
+            double share = 2 * (re * re + im * im) / 24_000 / all, loud = Math.sqrt(all / 24_000);
+            check(raw.length >= 60_000 && loud > 3000 && share > .9, "the note comes out as it went in: " + raw.length + " bytes, " + (int) loud + " loud, " + (int) (share * 100) + "% pure");
+            home();
+            click(R.string.more);
+            click(R.string.sound);
+            until("the check ends", 40, () -> find(root(), "decoded", 1) != null);
+            String report = text(find(root(), "decoded", 1));
+            say("   " + report.substring(report.lastIndexOf('\n') + 1));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)/(\\d+)").matcher(report.substring(report.indexOf("notes")));
+            int played = 0;
+            while (m.find()) if (Integer.parseInt(m.group(1)) >= Integer.parseInt(m.group(2)) * 9 / 10 && Integer.parseInt(m.group(2)) > 0) played++;
+            check(played == 3, "the loudspeaker really played all three times");
+            click(android.R.string.ok);
+        });
+        test("listen", () -> {
+            click(R.string.rest);
+            until("at rest", () -> !radio().listening);
+            away();
+            say(luna, 25);
+            until("it rings", () -> notified(3).contains("Luna"));
+            check(radio().speaking == null, "but stays silent");
+            until("and waits like any message", () -> notified(2).contains(app.getString(R.string.voice_note)));
+            open();
+            home();
+            click(R.string.listen);
+            until("what was said is played", () -> radio().speaking != null);
+            until("to the end", () -> radio().speaking == null);
+            say(ben, 15);
+            until("and the next one by itself", () -> radio().speaking != null && radio().speaking.item.author == ben.h.me);
+            until("to the end", () -> radio().speaking == null);
+            click(R.string.more);
+            click(R.string.replay);
+            until("and again if asked", () -> radio().speaking != null);
+            until("to the end", () -> radio().speaking == null);
+        });
+        test("talk-with-keys", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            until("at rest", () -> !radio().listening);
+            int loud = Loud.get(app);
+            keys(true, android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            Thread.sleep(1500);
+            check(!radio().recording && !radio().listening, "at rest the keys do not open the microphone");
+            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP);
+            click(R.string.listen);
+            until("listening", () -> radio().listening && radio().speaking == null);
+            Item before = luna.latest(Item.VOICE);
+            keys(true, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP);
+            until("both keys talk", 5, () -> radio().recording);
+            Thread.sleep(2000);
+            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_UP);
+            until("until one is let go", 5, () -> !radio().recording);
+            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            until("Luna hears it", () -> luna.latest(Item.VOICE) != before && whole(luna));
+            Thread.sleep(500);
+            check(Loud.get(app) == loud, "and the volume is what it was");
+        });
+        test("late-voice", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            chat();
+            home();
+            away();
+            Item late = luna.h.speak(Hearth.nobody());
+            java.lang.reflect.Field time = Item.class.getDeclaredField("time");
+            time.setAccessible(true);
+            time.setLong(late, late.time - 5 * 60_000); // what she says takes five minutes to arrive
+            byte[] stream = Keys.random(16);
+            for (int n = 0; n < 25; n++) luna.h.piece(late, n, speech.get(n % speech.size()), stream);
+            luna.h.over(late, 25, stream);
+            until("a voice that comes late is not lost", () -> notified(2).contains(app.getString(R.string.voice_note)));
+            open();
+            chat();
+            until("until somebody looks", () -> notified(2).isEmpty());
+        });
+        test("volume", () -> {
+            home();
+            android.media.AudioManager a = app.getSystemService(android.media.AudioManager.class);
+            int music = android.media.AudioManager.STREAM_MUSIC, most = a.getStreamMaxVolume(music), phone = most / 5;
+            a.setStreamVolume(music, phone, 0);
+            Loud.set(app, 9);
+            if (!radio().listening) click(R.string.listen);
+            until("listening", () -> radio().listening && radio().speaking == null);
+            Thread talk = new Thread(() -> {
+                try {
+                    say(luna, 40);
+                } catch (Exception e) {
+                    android.util.Log.e("lumbretest", "say", e);
+                }
+            });
+            talk.start();
+            until("a voice sounds as loud as Lumbre says", () -> radio().speaking != null && a.getStreamVolume(music) == Math.round(9 * most / 10f));
+            talk.join();
+            until("to the end", () -> radio().speaking == null);
+            until("and the phone has its own volume again", 5, () -> a.getStreamVolume(music) == phone);
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            until("the keys move the volume of Lumbre", 5, () -> Loud.get(app) == 8);
+            sees(R.string.loud);
+            check(a.getStreamVolume(music) == phone, "and not that of the phone");
+            until("the slider goes away by itself", 15, () -> find(app.getString(R.string.loud)) == null);
+        });
+        test("signs", () -> {
+            home();
+            if (radio().listening) click(R.string.rest);
+            until("at rest", () -> !radio().listening && radio().speaking == null);
+            luna.h.ears = true;
+            luna.h.hello();
+            until("an ear and the internet above Luna", () -> sign(luna, Symbol.EAR) == 1 && sign(luna, Symbol.NET) > 0 && sign(luna, Symbol.BLUE) == 0);
+            luna.h.ears = false;
+            luna.h.hello();
+            until("no ear when she rests", () -> sign(luna, Symbol.EAR) == 0);
+            int voices = sign(luna, Symbol.VOICE), notes = sign(ben, Symbol.NOTE);
+            say(luna, 10);
+            until("one more voice above Luna", () -> sign(luna, Symbol.VOICE) == voices + 1);
+            ben.h.write("¿estás?", Hearth.nobody());
+            until("one more message above Ben", () -> sign(ben, Symbol.NOTE) == notes + 1);
+            chat();
+            home();
+            until("nothing, once it is read", () -> sign(ben, Symbol.NOTE) == 0);
+            click(R.string.listen);
+            until("and Luna sees that we listen", () -> luna.h.tribe.get(radio().hearth.me).ears);
+            click(R.string.more);
+            click(R.string.signs);
+            sees(app.getResources().getStringArray(R.array.signs)[2]);
+            shot("signs");
+            click(android.R.string.ok);
+        });
+    }
+
+    /** Outside: outings, the map, and my shadow. */
+    private void trails() throws Exception {
+        test("late-route", () -> {
+            chat();
+            click(R.string.plus);
+            click(R.string.personal_map);
+            sees(R.string.personal_hint);
+            File slow = slowRoute();
+            click(R.string.navigate_back);
+            sees(R.string.write);
+            arrives(slow, "nothing that one can read");
+            check(find(app.getString(R.string.gpx_bad)) == null, "whoever has gone elsewhere is not told about it");
+            click(R.string.plus);
+            click(R.string.personal_map);
+            sees(R.string.personal_hint);
+            File last = slowRoute();
+            Activity gone = screen;
+            runOnMainSync(gone::finish);
+            until("Lumbre is closed", () -> gone.isDestroyed() && !Radio.screen);
+            arrives(last, "nothing that one can read");
+            check(radio() != null, "and it bothers nobody");
+        });
+        test("outing", () -> {
+            android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
+            shell("appops set app.lumbre android:mock_location allow");
+            try {
+                lm.removeTestProvider("gps");
+            } catch (RuntimeException e) {
+                // There was none.
+            }
+            lm.addTestProvider("gps", false, true, false, false, true, true, true, android.location.Criteria.POWER_LOW, android.location.Criteria.ACCURACY_FINE);
+            lm.setTestProviderEnabled("gps", true);
+            chat();
+            click(R.string.plus);
+            try { // only to know: the tests do not depend on somebody else's server
+                StringBuilder names = new StringBuilder();
+                for (String peak : new String[]{"santis", "matterhorn"}) for (Tiles.Place p : Tiles.find(peak, new int[]{47_370_000, 8_540_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
+                names.append(Tiles.web.get(Tiles.address(14, 8622, 5754)).length).append("; ");
+                for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
+                for (int[] at : new int[][]{{40_850_000, -3_956_000}, {46_560_000, 7_970_000}}) {
+                    java.util.List<Spot> real = Spots.fetch(Spot.cells(java.util.Collections.singletonList(at), 0, 1).get(0));
+                    int[] many = new int[4];
+                    for (Spot x : real) many[x.kind]++;
+                    names.append("around ").append(at[0]).append(" peaks, passes, huts, water: ").append(java.util.Arrays.toString(many));
+                    for (Spot x : real) if (x.kind == Spot.HUT || x.kind == Spot.WATER && many[3]-- % 40 == 0) names.append(", ").append(x.name);
+                    names.append("; ");
+                }
+                say("the real names: " + names + "the real map: "
+                        + Tiles.web.get("https://www.ign.es/wmts/mapa-raster?layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix=15&TileCol=16024&TileRow=12303").length);
+            } catch (Exception e) {
+                say("the real map: " + e);
+            }
+            Bitmap one = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
+            one.eraseColor(0xFFFF00FF);
+            java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
+            one.compress(Bitmap.CompressFormat.PNG, 90, pink);
+            Tiles.web = url -> {
+                SystemClock.sleep(url.contains("namedplace") && !url.contains("filter=") ? 2500 : 300); // what is around us comes after the first word of the satellites
+                if (url.contains("namedplace") && url.contains("filter=")) {
+                    String filter = android.net.Uri.parse(url).getQueryParameter("filter");
+                    if (filter.contains("pedro")) {
+                        check(filter.equals("etiqueta ILIKE '%cerro%sa_%pedro%'"), "search by name without sending our position");
+                        return ("{\"features\":[" + spot("Montaña", "Cerro San Pedro", 42.131531, -3.712891) + ","
+                                + spot("Montaña", "Cerro de San Pedro", 40.729492, -3.710327) + "]}").getBytes("UTF-8");
+                    }
+                    return "{\"features\":[]}".getBytes("UTF-8");
+                }
+                if (url.contains("namedplace")) return ("{\"numberMatched\":4,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Fría", 40.8525, -3.95) + "," + spot("Edificación", "Refugio Zabala", 40.858, -3.95)
+                        + "," + spot("Montaña", "Peñalara", 40.86, -3.95) + "," + spot("Paraje", "El Refugio", 40.8501, -3.95) : "") + "]}").getBytes("UTF-8");
+                return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
+            };
+            int[] colmenar = {40_659_000, -3_767_000};
+            for (String query : new String[]{"cerro san pedro", "Cerro de San Pedro"}) {
+                Tiles.Place first = Tiles.find(query, colmenar).get(0);
+                check(first.lat == 40_729_492 && first.lon == -3_710_327 && first.distance < 10_000, "the summit by Colmenar Viejo");
+            }
+            click(R.string.personal_map);
+            sees(R.string.personal_hint);
+            runOnMainSync(() -> ((MapView) viewOf(R.string.pick_place)).go(40.659, -3.767, 12));
+            type(R.string.where_to, "cerro san pedro");
+            click("Cerro de San Pedro", 1);
+            click(R.string.garmin);
+            sees("40.729492, -3.710327");
+            click(app.getString(android.R.string.cancel));
+            check(find(app.getString(R.string.set_off)) == null, "no start button on the personal map");
+            type(R.string.where_to, "alto");
+            click("El Alto", 1);
+            pointLink();
+            click(R.string.navigate_back);
+            sees(R.string.write);
+            check(radio().hearth.outings.outing() == null && luna.latest(Item.OUTING) == null, "no outing for anyone");
+            click(R.string.plus);
+            click(R.string.outing);
+            sees(R.string.pick_place);
+            type(R.string.where_to, "alto");
+            click("El Alto", 1);
+            click(R.string.garmin);
+            sees("40.850000, -3.956000");
+            sees(R.string.point_maps_help);
+            click(R.string.point_gpx);
+            sees(R.string.waypoint_help);
+            type(R.string.waypoint_name, "Peña & <Sol>");
+            Instrumentation.ActivityMonitor picker = new Instrumentation.ActivityMonitor() {
+                @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                    if (!Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())) return null;
+                    return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+                }
+            };
+            addMonitor(picker);
+            try {
+                click(R.string.save);
+                until("asked for a file", () -> picker.getHits() == 1);
+            } finally {
+                removeMonitor(picker);
+            }
+            check(radio().hearth.outings.outing() == null, "copying a point never starts tracking");
+            String xml = Waypoint.gpx(new int[]{-1, 7_000_001}, "Peña & <Sol>");
+            check(xml.contains("<wpt lat=\"-0.000001\" lon=\"7.000001\"><name>Peña &amp; &lt;Sol&gt;</name></wpt>"), "one GPX waypoint");
+            check(!xml.contains("<trk") && Waypoint.gpx(new int[]{0, 0}, "").contains("<name>Lumbre</name>"), "no track or implicit name");
+            click(R.string.pin_end);
+            click(R.string.set_off);
+            sees(app.getString(R.string.outing_help).split("\n")[0]);
+            click(app.getString(android.R.string.cancel));
+            type(R.string.where_to, "Al monte");
+            StringBuilder gpx = new StringBuilder("<gpx><trk><name>Otro</name><trkseg>");
+            for (int n = 0; n <= 80; n++) gpx.append("<trkpt lat='").append(40.85 + n / 2000.).append("' lon='").append(-3.95 + n / 3000.).append("'><ele>").append(1800 + Math.round(600 * Math.sin(n / 80. * Math.PI) + 40 * Math.sin(n / 4.))).append("</ele></trkpt>");
+            File file = new File(app.getCacheDir(), "way.gpx");
+            Files.write(file.toPath(), gpx.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8"));
+            File slow = slowRoute(); // chosen first, and read last
+            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
+            until("the route is on the map", () -> find(root(), "5.0 km", 1) != null);
+            file.delete();
+            arrives(slow, "<gpx><trk><name>Lejos</name><trkseg><trkpt lat='41.85' lon='-3.95'/><trkpt lat='41.95' lon='-3.85'/></trkseg></trk></gpx>");
+            click(R.string.garmin);
+            clickStart(app.getString(R.string.pin_end));
+            sees("40.890000, -3.923333");
+            click(app.getString(android.R.string.cancel));
+            click(R.string.set_off);
+            sees(app.getString(R.string.outing_help).split("\n")[0]);
+            click(R.string.set_off);
+            until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
+            Item trip = luna.latest(Item.OUTING);
+            until("to which place", () -> luna.h.outings.walk(trip).goal != null && luna.h.outings.walk(trip).goal[0] > 40_860_000);
+            until("and she could be warned", () -> Boolean.TRUE.equals(radio().hearth.outings.walk(radio().hearth.outings.outing()).guards.get(luna.h.me)));
+            until("and by which way", () -> luna.h.outings.walk(trip).plan != null && luna.h.outings.walk(trip).plan.steep());
+            until("and where we are", () -> {
+                android.location.Location l = new android.location.Location("gps");
+                l.setLatitude(40.85);
+                l.setLongitude(-3.95);
+                l.setAccuracy(5);
+                l.setTime(System.currentTimeMillis());
+                l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                lm.setTestProviderLocation("gps", l);
+                Thread.sleep(1000);
+                return luna.h.outings.walk(trip).points.size() > 0;
+            });
+            check(luna.h.outings.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
+            test("waits-in-a-place", () -> {
+                luna.h.write("mind the dog", java.util.Collections.singleton(radio().hearth.me));
+                Item dog = luna.h.story.all().stream().filter(i -> i.text.equals("mind the dog")).findFirst().get();
+                until("her words are here", () -> radio().hearth.story.get(dog.id) != null);
+                check(luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 100), "Luna leaves them 44 m from here");
+                until("and we know where", () -> radio().hearth.pins.list().size() == 1);
+                away();
+                NotificationManager nm = app.getSystemService(NotificationManager.class);
+                android.service.notification.StatusBarNotification[] notice = {null};
+                until("it is said when we are there", () -> {
+                    android.location.Location l = new android.location.Location("gps");
+                    l.setLatitude(40.85);
+                    l.setLongitude(-3.95);
+                    l.setAccuracy(5);
+                    l.setTime(System.currentTimeMillis());
+                    l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                    lm.setTestProviderLocation("gps", l);
+                    Thread.sleep(500);
+                    for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (n.getId() == 13 && n.getTag() != null && n.getTag().endsWith(" " + dog.id)) notice[0] = n;
+                    return notice[0] != null;
+                });
+                String all = "" + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE) + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
+                check(all.contains("Luna") && !all.contains("dog"), "who, but not what: it was only for us");
+                notice[0].getNotification().contentIntent.send();
+                sees("mind the dog");
+                sees(R.string.pin_talk);
+                shot("waits");
+                nm.notify(notice[0].getTag(), 13, notice[0].getNotification()); // as if nobody had tapped it
+                until("the notice is there", () -> java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 13));
+                luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 0);
+                until("and goes away when she takes it back", () -> java.util.Arrays.stream(nm.getActiveNotifications()).noneMatch(n -> n.getId() == 13));
+                back();
+                home();
+            });
+            guide(lm);
+            for (int n = 1; n < 40; n++) radio().hearth.outings.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
+            until("the whole way", () -> luna.h.outings.walk(trip).points.size() > 38);
+            wait("Al monte", 2);
+            until("the mountain is over the conversation", () -> find(root(), "of 5.0 km", 1) != null);
+            click(R.string.strip_off);
+            until("until we put it away", () -> find(root(), "of 5.0 km", 1) == null);
+            until("the map is in the bubble", () -> {
+                Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+                int seen = 0;
+                for (int y = 0; y < b.getHeight(); y += 8) for (int x = 0; x < b.getWidth(); x += 8) if (b.getPixel(x, y) == 0xFFFF00FF) seen++;
+                return seen > 200;
+            });
+            clickStart("Al monte");
+            click(R.string.details);
+            sees(R.string.on_map);
+            if (Build.VERSION.SDK_INT >= 31) {
+                check(radio().headset == null, "an outing alone cannot arm the microphone");
+                sees(R.string.buds);
+                headsetKeys();
+                if (Headset.find(app.getSystemService(android.media.AudioManager.class)) == null) {
+                    click(R.string.buds);
+                    click(R.string.buds_test);
+                    sees(R.string.buds_test_help);
+                    check(!radio().recording && radio().headset == null, "button test never arms the microphone");
+                    click(app.getString(android.R.string.ok));
+                    click(R.string.buds);
+                    click(R.string.buds_arm);
+                    sees(R.string.buds_missing);
+                    click(app.getString(android.R.string.ok));
+                    check(!radio().recording && radio().headset == null, "no fallback to phone microphone");
+                }
+            }
+            click(R.string.strip_on);
+            back();
+            until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
+            test("my-shadow", () -> shadow(lm, trip));
+            chat();
+            wait("Al monte", 2);
+            clickStart("Al monte");
+            click(R.string.im_back);
+            until("Luna knows that we are back", () -> luna.h.outings.walk(trip).over && radio().hearth.outings.outing() == null);
+            sees(app.getString(R.string.back_since, "").trim());
+            back();
+            lm.removeTestProvider("gps");
+        });
+        test("stop-sharing", () -> {
+            home();
+            Item trip = radio().hearth.outings.go("a wrong person", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+            radio().hearth.outings.here(System.currentTimeMillis() + 1000, 40.85, -3.95);
+            Radio.walk(app);
+            String seen = app.getString(R.string.share_on, "Luna");
+            sees(seen);
+            until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.outings.walk(luna.latest(Item.OUTING)).points.size() > 0);
+            until("the notification says it too", () -> { // Android 16 adds one of its own for the group, which may have the same number
+                for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
+                    if (seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3) return true;
+                return false;
+            });
+            chat();
+            sees(seen);
+            click(R.string.share_off);
+            click(R.string.share_yes);
+            until("it is gone from her phone", () -> luna.latest(Item.OUTING) == null || luna.latest(Item.OUTING).id != trip.id);
+            check(radio().hearth.outings.outing() == null, "nobody follows us any more");
+            until("and nothing says so", () -> find(root(), seen, 1) == null);
+            home();
+            Tiles.Web real = Tiles.web; // what is around one outing arrives when we are already on another
+            java.util.concurrent.CountDownLatch late = new java.util.concurrent.CountDownLatch(1);
+            NotificationManager nm = app.getSystemService(NotificationManager.class);
+            nm.cancel(10);
+            try {
+                Tiles.web = url -> {
+                    if (!url.contains("namedplace")) return real.get(url);
+                    try {
+                        late.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        throw new java.io.IOException(e);
+                    }
+                    return ("{\"numberMatched\":1,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Lejana", 42.002, -4) : "") + "]}").getBytes("UTF-8");
+                };
+                int[] far = {42_000_000, -4_000_000};
+                Item one = radio().hearth.outings.go("one", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+                radio().nearby(far);
+                radio().hearth.outings.back(one, System.currentTimeMillis() + 3_600_000, true);
+                Item two = radio().hearth.outings.go("two", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
+                check(two != null, "one is over, and the other begins");
+                late.countDown();
+                Thread.sleep(3000);
+                check(!notified(10).contains("Fuente Lejana"), "it does not know yet where it is");
+                radio().nearby(far);
+                until("now it does", () -> notified(10).contains("Fuente Lejana"));
+                radio().hearth.outings.back(two, System.currentTimeMillis() + 3_600_000, true);
+            } finally {
+                Tiles.web = real;
+                nm.cancel(10);
+            }
+        });
+    }
+
+    /** What a family does with it, besides the parts above. */
     private void day() throws Exception {
+        Tiles.web = url -> { throw new java.io.IOException("offline"); }; // no test needs the server of somebody else
         test("family-first", () -> {
             open();
             sees(R.string.everybody);
@@ -709,196 +1197,6 @@ public final class DeviceTest extends Instrumentation {
             until("they pay together", () -> Tasks.purses(ben.h.tasks.of(0), all.list).size() == 1);
             shut();
         });
-        test("talk", () -> {
-            home();
-            View mic = viewOf(R.string.hold);
-            touch(mic, MotionEvent.ACTION_DOWN);
-            long press = SystemClock.elapsedRealtime();
-            until("it records while held", 5, () -> radio().recording);
-            until("the first words arrive", 30, () -> luna.latest(Item.VOICE) != null && luna.heard.get(luna.latest(Item.VOICE).id) != null);
-            long first = SystemClock.elapsedRealtime() - press;
-            Thread.sleep(3000);
-            touch(mic, MotionEvent.ACTION_UP);
-            say("   voice reaches the others " + first + " ms after the button is pressed");
-            until("it stops when let go", () -> !radio().recording);
-            until("both have all of it", () -> whole(luna) && whole(ben));
-            speech = luna.heard.get(luna.latest(Item.VOICE).id);
-            check(speech.size() >= 10 && (speech.get(3)[0] >> 3 & 15) == 8, "real speech frames, " + speech.size() + " tenths of a second, " + voices(luna) + " recordings");
-        });
-        test("sound", () -> {
-            check(Squelch.TALK.length == 76 * 32 && Squelch.HEAR.length == 118 * 32, "short walkie cues");
-            for (byte[] cue : new byte[][]{Squelch.TALK, Squelch.HEAR}) {
-                int peak = 0;
-                for (int j = 0; j < cue.length; j += 2)
-                    peak = Math.max(peak, Math.abs((short) (cue[j] & 255 | cue[j + 1] << 8)));
-                check(peak > 1000 && peak < 16000, "audible static with headroom");
-                check(cue[0] == 0 && cue[1] == 0 && cue[cue.length-2] == 0 && cue[cue.length-1] == 0, "smooth edges");
-            }
-            ByteArrayOutputStream playback = new ByteArrayOutputStream();
-            Voice.Pcm speaker = Voice.withOpening((samples, count) -> {
-                playback.write(samples, 0, count);
-                return count;
-            });
-            speaker.move(new byte[0], 0);
-            check(playback.size() == 0, "no static for an empty turn");
-            speaker.move(new byte[]{1, 2}, 2);
-            speaker.move(new byte[]{3, 4}, 2);
-            byte[] expected = java.util.Arrays.copyOf(Squelch.HEAR, Squelch.HEAR.length + 4);
-            for (int j = 0; j < 4; j++) expected[Squelch.HEAR.length+j] = (byte) (j+1);
-            check(java.util.Arrays.equals(expected, playback.toByteArray()), "one opening, then all the speech unchanged");
-            int[] at = {0}; // a clear note of 440 Hz, two seconds long, through both codecs as a voice would go
-            Ear ear = new Ear(null);
-            int[] n = {0};
-            Voice.encode((raw, k) -> {
-                if (at[0] >= 32_000) return 0;
-                for (int i = 0; i + 1 < k; i += 2) {
-                    int v = (int) (9000 * Math.sin(2 * Math.PI * 440 * at[0]++ / 16_000));
-                    raw[i] = (byte) v;
-                    raw[i + 1] = (byte) (v >> 8);
-                }
-                return k;
-            }, () -> true, c -> ear.offer(n[0]++, c));
-            ear.over(n[0]);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            Voice.decode(ear, () -> false, () -> false, (raw, k) -> {
-                out.write(raw, 0, k);
-                return k;
-            });
-            byte[] raw = out.toByteArray();
-            double re = 0, im = 0, all = 0;
-            for (int i = 4000; i < 28_000; i++) {
-                double v = (short) (raw[2 * i] & 255 | raw[2 * i + 1] << 8);
-                re += v * Math.cos(2 * Math.PI * 440 * i / 16_000);
-                im += v * Math.sin(2 * Math.PI * 440 * i / 16_000);
-                all += v * v;
-            }
-            double share = 2 * (re * re + im * im) / 24_000 / all, loud = Math.sqrt(all / 24_000);
-            check(raw.length >= 60_000 && loud > 3000 && share > .9, "the note comes out as it went in: " + raw.length + " bytes, " + (int) loud + " loud, " + (int) (share * 100) + "% pure");
-            home();
-            click(R.string.more);
-            click(R.string.sound);
-            until("the check ends", 40, () -> find(root(), "decoded", 1) != null);
-            String report = text(find(root(), "decoded", 1));
-            say("   " + report.substring(report.lastIndexOf('\n') + 1));
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)/(\\d+)").matcher(report.substring(report.indexOf("notes")));
-            int played = 0;
-            while (m.find()) if (Integer.parseInt(m.group(1)) >= Integer.parseInt(m.group(2)) * 9 / 10 && Integer.parseInt(m.group(2)) > 0) played++;
-            check(played == 3, "the loudspeaker really played all three times");
-            click(android.R.string.ok);
-        });
-        test("listen", () -> {
-            click(R.string.rest);
-            until("at rest", () -> !radio().listening);
-            away();
-            say(luna, 25);
-            until("it rings", () -> notified(3).contains("Luna"));
-            check(radio().speaking == null, "but stays silent");
-            until("and waits like any message", () -> notified(2).contains(app.getString(R.string.voice_note)));
-            open();
-            home();
-            click(R.string.listen);
-            until("what was said is played", () -> radio().speaking != null);
-            until("to the end", () -> radio().speaking == null);
-            say(ben, 15);
-            until("and the next one by itself", () -> radio().speaking != null && radio().speaking.item.author == ben.h.me);
-            until("to the end", () -> radio().speaking == null);
-            click(R.string.more);
-            click(R.string.replay);
-            until("and again if asked", () -> radio().speaking != null);
-            until("to the end", () -> radio().speaking == null);
-        });
-        test("talk-with-keys", () -> {
-            home();
-            if (radio().listening) click(R.string.rest);
-            until("at rest", () -> !radio().listening);
-            int loud = Loud.get(app);
-            keys(true, android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
-            Thread.sleep(1500);
-            check(!radio().recording && !radio().listening, "at rest the keys do not open the microphone");
-            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP);
-            click(R.string.listen);
-            until("listening", () -> radio().listening && radio().speaking == null);
-            Item before = luna.latest(Item.VOICE);
-            keys(true, android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP);
-            until("both keys talk", 5, () -> radio().recording);
-            Thread.sleep(2000);
-            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_UP);
-            until("until one is let go", 5, () -> !radio().recording);
-            keys(false, android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
-            until("Luna hears it", () -> luna.latest(Item.VOICE) != before && whole(luna));
-            Thread.sleep(500);
-            check(Loud.get(app) == loud, "and the volume is what it was");
-        });
-        test("late-voice", () -> {
-            home();
-            if (radio().listening) click(R.string.rest);
-            chat();
-            home();
-            away();
-            Item late = luna.h.speak(Hearth.nobody());
-            java.lang.reflect.Field time = Item.class.getDeclaredField("time");
-            time.setAccessible(true);
-            time.setLong(late, late.time - 5 * 60_000); // what she says takes five minutes to arrive
-            byte[] stream = Keys.random(16);
-            for (int n = 0; n < 25; n++) luna.h.piece(late, n, speech.get(n % speech.size()), stream);
-            luna.h.over(late, 25, stream);
-            until("a voice that comes late is not lost", () -> notified(2).contains(app.getString(R.string.voice_note)));
-            open();
-            chat();
-            until("until somebody looks", () -> notified(2).isEmpty());
-        });
-        test("volume", () -> {
-            home();
-            android.media.AudioManager a = app.getSystemService(android.media.AudioManager.class);
-            int music = android.media.AudioManager.STREAM_MUSIC, most = a.getStreamMaxVolume(music), phone = most / 5;
-            a.setStreamVolume(music, phone, 0);
-            Loud.set(app, 9);
-            if (!radio().listening) click(R.string.listen);
-            until("listening", () -> radio().listening && radio().speaking == null);
-            Thread talk = new Thread(() -> {
-                try {
-                    say(luna, 40);
-                } catch (Exception e) {
-                    android.util.Log.e("lumbretest", "say", e);
-                }
-            });
-            talk.start();
-            until("a voice sounds as loud as Lumbre says", () -> radio().speaking != null && a.getStreamVolume(music) == Math.round(9 * most / 10f));
-            talk.join();
-            until("to the end", () -> radio().speaking == null);
-            until("and the phone has its own volume again", 5, () -> a.getStreamVolume(music) == phone);
-            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
-            until("the keys move the volume of Lumbre", 5, () -> Loud.get(app) == 8);
-            sees(R.string.loud);
-            check(a.getStreamVolume(music) == phone, "and not that of the phone");
-            until("the slider goes away by itself", 15, () -> find(app.getString(R.string.loud)) == null);
-        });
-        test("signs", () -> {
-            home();
-            if (radio().listening) click(R.string.rest);
-            until("at rest", () -> !radio().listening && radio().speaking == null);
-            luna.h.ears = true;
-            luna.h.hello();
-            until("an ear and the internet above Luna", () -> sign(luna, Symbol.EAR) == 1 && sign(luna, Symbol.NET) > 0 && sign(luna, Symbol.BLUE) == 0);
-            luna.h.ears = false;
-            luna.h.hello();
-            until("no ear when she rests", () -> sign(luna, Symbol.EAR) == 0);
-            int voices = sign(luna, Symbol.VOICE), notes = sign(ben, Symbol.NOTE);
-            say(luna, 10);
-            until("one more voice above Luna", () -> sign(luna, Symbol.VOICE) == voices + 1);
-            ben.h.write("¿estás?", Hearth.nobody());
-            until("one more message above Ben", () -> sign(ben, Symbol.NOTE) == notes + 1);
-            chat();
-            home();
-            until("nothing, once it is read", () -> sign(ben, Symbol.NOTE) == 0);
-            click(R.string.listen);
-            until("and Luna sees that we listen", () -> luna.h.tribe.get(radio().hearth.me).ears);
-            click(R.string.more);
-            click(R.string.signs);
-            sees(app.getResources().getStringArray(R.array.signs)[2]);
-            shot("signs");
-            click(android.R.string.ok);
-        });
         test("spent", () -> {
             home();
             Meter m = Radio.meter;
@@ -1100,242 +1398,9 @@ public final class DeviceTest extends Instrumentation {
             back();
             until("and at the fire, the conversation", () -> gone(chat));
         });
-        test("late-route", () -> {
-            chat();
-            click(R.string.plus);
-            click(R.string.personal_map);
-            sees(R.string.personal_hint);
-            File slow = slowRoute();
-            click(R.string.navigate_back);
-            sees(R.string.write);
-            arrives(slow, "nothing that one can read");
-            check(find(app.getString(R.string.gpx_bad)) == null, "whoever has gone elsewhere is not told about it");
-            click(R.string.plus);
-            click(R.string.personal_map);
-            sees(R.string.personal_hint);
-            File last = slowRoute();
-            Activity gone = screen;
-            runOnMainSync(gone::finish);
-            until("Lumbre is closed", () -> gone.isDestroyed() && !Radio.screen);
-            arrives(last, "nothing that one can read");
-            check(radio() != null, "and it bothers nobody");
-        });
-        test("outing", () -> {
-            android.location.LocationManager lm = app.getSystemService(android.location.LocationManager.class);
-            shell("appops set app.lumbre android:mock_location allow");
-            try {
-                lm.removeTestProvider("gps");
-            } catch (RuntimeException e) {
-                // There was none.
-            }
-            lm.addTestProvider("gps", false, true, false, false, true, true, true, android.location.Criteria.POWER_LOW, android.location.Criteria.ACCURACY_FINE);
-            lm.setTestProviderEnabled("gps", true);
-            chat();
-            click(R.string.plus);
-            try { // only to know: the tests do not depend on somebody else's server
-                StringBuilder names = new StringBuilder();
-                for (String peak : new String[]{"santis", "matterhorn"}) for (Tiles.Place p : Tiles.find(peak, new int[]{47_370_000, 8_540_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
-                names.append(Tiles.web.get(Tiles.address(14, 8622, 5754)).length).append("; ");
-                for (Tiles.Place p : Tiles.find("penalara", new int[]{40_420_000, -3_700_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
-                for (int[] at : new int[][]{{40_850_000, -3_956_000}, {46_560_000, 7_970_000}}) {
-                    java.util.List<Spot> real = Spots.fetch(Spot.cells(java.util.Collections.singletonList(at), 0, 1).get(0));
-                    int[] many = new int[4];
-                    for (Spot x : real) many[x.kind]++;
-                    names.append("around ").append(at[0]).append(" peaks, passes, huts, water: ").append(java.util.Arrays.toString(many));
-                    for (Spot x : real) if (x.kind == Spot.HUT || x.kind == Spot.WATER && many[3]-- % 40 == 0) names.append(", ").append(x.name);
-                    names.append("; ");
-                }
-                say("the real names: " + names + "the real map: "
-                        + Tiles.web.get("https://www.ign.es/wmts/mapa-raster?layer=MTN&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix=15&TileCol=16024&TileRow=12303").length);
-            } catch (Exception e) {
-                say("the real map: " + e);
-            }
-            Bitmap one = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
-            one.eraseColor(0xFFFF00FF);
-            java.io.ByteArrayOutputStream pink = new java.io.ByteArrayOutputStream();
-            one.compress(Bitmap.CompressFormat.PNG, 90, pink);
-            Tiles.web = url -> {
-                SystemClock.sleep(url.contains("namedplace") && !url.contains("filter=") ? 2500 : 300); // what is around us comes after the first word of the satellites
-                if (url.contains("namedplace") && url.contains("filter=")) {
-                    String filter = android.net.Uri.parse(url).getQueryParameter("filter");
-                    if (filter.contains("pedro")) {
-                        check(filter.equals("etiqueta ILIKE '%cerro%sa_%pedro%'"), "search by name without sending our position");
-                        return ("{\"features\":[" + spot("Montaña", "Cerro San Pedro", 42.131531, -3.712891) + ","
-                                + spot("Montaña", "Cerro de San Pedro", 40.729492, -3.710327) + "]}").getBytes("UTF-8");
-                    }
-                    return "{\"features\":[]}".getBytes("UTF-8");
-                }
-                if (url.contains("namedplace")) return ("{\"numberMatched\":4,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Fría", 40.8525, -3.95) + "," + spot("Edificación", "Refugio Zabala", 40.858, -3.95)
-                        + "," + spot("Montaña", "Peñalara", 40.86, -3.95) + "," + spot("Paraje", "El Refugio", 40.8501, -3.95) : "") + "]}").getBytes("UTF-8");
-                return url.contains("candidates") ? "[{\"address\":\"El Alto\",\"muni\":\"Rascafría\",\"province\":\"Madrid\",\"lat\":40.85,\"lng\":-3.956},{\"address\":null}]".getBytes("UTF-8") : pink.toByteArray();
-            };
-            int[] colmenar = {40_659_000, -3_767_000};
-            for (String query : new String[]{"cerro san pedro", "Cerro de San Pedro"}) {
-                Tiles.Place first = Tiles.find(query, colmenar).get(0);
-                check(first.lat == 40_729_492 && first.lon == -3_710_327 && first.distance < 10_000, "the summit by Colmenar Viejo");
-            }
-            click(R.string.personal_map);
-            sees(R.string.personal_hint);
-            runOnMainSync(() -> ((MapView) viewOf(R.string.pick_place)).go(40.659, -3.767, 12));
-            type(R.string.where_to, "cerro san pedro");
-            click("Cerro de San Pedro", 1);
-            click(R.string.garmin);
-            sees("40.729492, -3.710327");
-            click(app.getString(android.R.string.cancel));
-            check(find(app.getString(R.string.set_off)) == null, "no start button on the personal map");
-            type(R.string.where_to, "alto");
-            click("El Alto", 1);
-            pointLink();
-            click(R.string.navigate_back);
-            sees(R.string.write);
-            check(radio().hearth.outings.outing() == null && luna.latest(Item.OUTING) == null, "no outing for anyone");
-            click(R.string.plus);
-            click(R.string.outing);
-            sees(R.string.pick_place);
-            type(R.string.where_to, "alto");
-            click("El Alto", 1);
-            click(R.string.garmin);
-            sees("40.850000, -3.956000");
-            sees(R.string.point_maps_help);
-            click(R.string.point_gpx);
-            sees(R.string.waypoint_help);
-            type(R.string.waypoint_name, "Peña & <Sol>");
-            Instrumentation.ActivityMonitor picker = new Instrumentation.ActivityMonitor() {
-                @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
-                    if (!Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())) return null;
-                    return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
-                }
-            };
-            addMonitor(picker);
-            try {
-                click(R.string.save);
-                until("asked for a file", () -> picker.getHits() == 1);
-            } finally {
-                removeMonitor(picker);
-            }
-            check(radio().hearth.outings.outing() == null, "copying a point never starts tracking");
-            String xml = Waypoint.gpx(new int[]{-1, 7_000_001}, "Peña & <Sol>");
-            check(xml.contains("<wpt lat=\"-0.000001\" lon=\"7.000001\"><name>Peña &amp; &lt;Sol&gt;</name></wpt>"), "one GPX waypoint");
-            check(!xml.contains("<trk") && Waypoint.gpx(new int[]{0, 0}, "").contains("<name>Lumbre</name>"), "no track or implicit name");
-            click(R.string.pin_end);
-            click(R.string.set_off);
-            sees(app.getString(R.string.outing_help).split("\n")[0]);
-            click(app.getString(android.R.string.cancel));
-            type(R.string.where_to, "Al monte");
-            StringBuilder gpx = new StringBuilder("<gpx><trk><name>Otro</name><trkseg>");
-            for (int n = 0; n <= 80; n++) gpx.append("<trkpt lat='").append(40.85 + n / 2000.).append("' lon='").append(-3.95 + n / 3000.).append("'><ele>").append(1800 + Math.round(600 * Math.sin(n / 80. * Math.PI) + 40 * Math.sin(n / 4.))).append("</ele></trkpt>");
-            File file = new File(app.getCacheDir(), "way.gpx");
-            Files.write(file.toPath(), gpx.append("</trkseg></trk></gpx>").toString().getBytes("UTF-8"));
-            File slow = slowRoute(); // chosen first, and read last
-            runOnMainSync(() -> ((MainActivity) screen).onActivityResult(4, Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(file))));
-            until("the route is on the map", () -> find(root(), "5.0 km", 1) != null);
-            file.delete();
-            arrives(slow, "<gpx><trk><name>Lejos</name><trkseg><trkpt lat='41.85' lon='-3.95'/><trkpt lat='41.95' lon='-3.85'/></trkseg></trk></gpx>");
-            click(R.string.garmin);
-            clickStart(app.getString(R.string.pin_end));
-            sees("40.890000, -3.923333");
-            click(app.getString(android.R.string.cancel));
-            click(R.string.set_off);
-            sees(app.getString(R.string.outing_help).split("\n")[0]);
-            click(R.string.set_off);
-            until("Luna knows where we are going", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).text.equals("Al monte"));
-            Item trip = luna.latest(Item.OUTING);
-            until("to which place", () -> luna.h.outings.walk(trip).goal != null && luna.h.outings.walk(trip).goal[0] > 40_860_000);
-            until("and she could be warned", () -> Boolean.TRUE.equals(radio().hearth.outings.walk(radio().hearth.outings.outing()).guards.get(luna.h.me)));
-            until("and by which way", () -> luna.h.outings.walk(trip).plan != null && luna.h.outings.walk(trip).plan.steep());
-            until("and where we are", () -> {
-                android.location.Location l = new android.location.Location("gps");
-                l.setLatitude(40.85);
-                l.setLongitude(-3.95);
-                l.setAccuracy(5);
-                l.setTime(System.currentTimeMillis());
-                l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
-                lm.setTestProviderLocation("gps", l);
-                Thread.sleep(1000);
-                return luna.h.outings.walk(trip).points.size() > 0;
-            });
-            check(luna.h.outings.walk(trip).points.firstEntry().getValue()[0] == 40_850_000, "the very place");
-            test("waits-in-a-place", () -> {
-                luna.h.write("mind the dog", java.util.Collections.singleton(radio().hearth.me));
-                Item dog = luna.h.story.all().stream().filter(i -> i.text.equals("mind the dog")).findFirst().get();
-                until("her words are here", () -> radio().hearth.story.get(dog.id) != null);
-                check(luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 100), "Luna leaves them 44 m from here");
-                until("and we know where", () -> radio().hearth.pins.list().size() == 1);
-                away();
-                NotificationManager nm = app.getSystemService(NotificationManager.class);
-                android.service.notification.StatusBarNotification[] notice = {null};
-                until("it is said when we are there", () -> {
-                    android.location.Location l = new android.location.Location("gps");
-                    l.setLatitude(40.85);
-                    l.setLongitude(-3.95);
-                    l.setAccuracy(5);
-                    l.setTime(System.currentTimeMillis());
-                    l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
-                    lm.setTestProviderLocation("gps", l);
-                    Thread.sleep(500);
-                    for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) if (n.getId() == 13 && n.getTag() != null && n.getTag().endsWith(" " + dog.id)) notice[0] = n;
-                    return notice[0] != null;
-                });
-                String all = "" + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE) + notice[0].getNotification().extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
-                check(all.contains("Luna") && !all.contains("dog"), "who, but not what: it was only for us");
-                notice[0].getNotification().contentIntent.send();
-                sees("mind the dog");
-                sees(R.string.pin_talk);
-                shot("waits");
-                nm.notify(notice[0].getTag(), 13, notice[0].getNotification()); // as if nobody had tapped it
-                until("the notice is there", () -> java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(n -> n.getId() == 13));
-                luna.h.pins.put(dog, new int[]{40_850_400, -3_950_000}, 0);
-                until("and goes away when she takes it back", () -> java.util.Arrays.stream(nm.getActiveNotifications()).noneMatch(n -> n.getId() == 13));
-                back();
-                home();
-            });
-            guide(lm);
-            for (int n = 1; n < 40; n++) radio().hearth.outings.here(trip.time + 100_000 + n * 1000, 40.85 + n / 2000., -3.95 + n / 3000. + (n % 7) / 4000.);
-            until("the whole way", () -> luna.h.outings.walk(trip).points.size() > 38);
-            wait("Al monte", 2);
-            until("the mountain is over the conversation", () -> find(root(), "of 5.0 km", 1) != null);
-            click(R.string.strip_off);
-            until("until we put it away", () -> find(root(), "of 5.0 km", 1) == null);
-            until("the map is in the bubble", () -> {
-                Bitmap b = ui.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
-                int seen = 0;
-                for (int y = 0; y < b.getHeight(); y += 8) for (int x = 0; x < b.getWidth(); x += 8) if (b.getPixel(x, y) == 0xFFFF00FF) seen++;
-                return seen > 200;
-            });
-            clickStart("Al monte");
-            click(R.string.details);
-            sees(R.string.on_map);
-            if (Build.VERSION.SDK_INT >= 31) {
-                check(radio().headset == null, "an outing alone cannot arm the microphone");
-                sees(R.string.buds);
-                headsetKeys();
-                if (Headset.find(app.getSystemService(android.media.AudioManager.class)) == null) {
-                    click(R.string.buds);
-                    click(R.string.buds_test);
-                    sees(R.string.buds_test_help);
-                    check(!radio().recording && radio().headset == null, "button test never arms the microphone");
-                    click(app.getString(android.R.string.ok));
-                    click(R.string.buds);
-                    click(R.string.buds_arm);
-                    sees(R.string.buds_missing);
-                    click(app.getString(android.R.string.ok));
-                    check(!radio().recording && radio().headset == null, "no fallback to phone microphone");
-                }
-            }
-            click(R.string.strip_on);
-            back();
-            until("and it comes back", () -> find(root(), "of 5.0 km", 1) != null);
-            test("my-shadow", () -> shadow(lm, trip));
-            chat();
-            wait("Al monte", 2);
-            clickStart("Al monte");
-            click(R.string.im_back);
-            until("Luna knows that we are back", () -> luna.h.outings.walk(trip).over && radio().hearth.outings.outing() == null);
-            sees(app.getString(R.string.back_since, "").trim());
-            back();
-            lm.removeTestProvider("gps");
-        });
         test("export", () -> {
+            say(luna, 25);
+            until("her voice is here", () -> radio().hearth.story.all().stream().anyMatch(i -> i.kind == Item.VOICE && i.whole));
             home();
             shell("rm -rf /sdcard/Pictures/Lumbre");
             click(R.string.more);
@@ -1351,58 +1416,6 @@ public final class DeviceTest extends Instrumentation {
                 export(luna);
             } finally {
                 shell("locksettings clear --old 1234");
-            }
-        });
-        test("stop-sharing", () -> {
-            home();
-            Item trip = radio().hearth.outings.go("a wrong person", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
-            radio().hearth.outings.here(System.currentTimeMillis() + 1000, 40.85, -3.95);
-            Radio.walk(app);
-            String seen = app.getString(R.string.share_on, "Luna");
-            sees(seen);
-            until("Luna sees us", () -> luna.latest(Item.OUTING) != null && luna.latest(Item.OUTING).id == trip.id && luna.h.outings.walk(luna.latest(Item.OUTING)).points.size() > 0);
-            until("the notification says it too", () -> { // Android 16 adds one of its own for the group, which may have the same number
-                for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications())
-                    if (seen.equals(String.valueOf(n.getNotification().extras.get(android.app.Notification.EXTRA_TITLE))) && n.getNotification().actions.length == 3) return true;
-                return false;
-            });
-            chat();
-            sees(seen);
-            click(R.string.share_off);
-            click(R.string.share_yes);
-            until("it is gone from her phone", () -> luna.latest(Item.OUTING) == null || luna.latest(Item.OUTING).id != trip.id);
-            check(radio().hearth.outings.outing() == null, "nobody follows us any more");
-            until("and nothing says so", () -> find(root(), seen, 1) == null);
-            home();
-            Tiles.Web real = Tiles.web; // what is around one outing arrives when we are already on another
-            java.util.concurrent.CountDownLatch late = new java.util.concurrent.CountDownLatch(1);
-            NotificationManager nm = app.getSystemService(NotificationManager.class);
-            nm.cancel(10);
-            try {
-                Tiles.web = url -> {
-                    if (!url.contains("namedplace")) return real.get(url);
-                    try {
-                        late.await(30, java.util.concurrent.TimeUnit.SECONDS);
-                    } catch (InterruptedException e) {
-                        throw new java.io.IOException(e);
-                    }
-                    return ("{\"numberMatched\":1,\"features\":[" + (url.contains("offset=0&") ? spot("Hidrónimo puntual", "Fuente Lejana", 42.002, -4) : "") + "]}").getBytes("UTF-8");
-                };
-                int[] far = {42_000_000, -4_000_000};
-                Item one = radio().hearth.outings.go("one", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
-                radio().nearby(far);
-                radio().hearth.outings.back(one, System.currentTimeMillis() + 3_600_000, true);
-                Item two = radio().hearth.outings.go("two", System.currentTimeMillis() + 3_600_000, java.util.Collections.singleton(luna.h.me));
-                check(two != null, "one is over, and the other begins");
-                late.countDown();
-                Thread.sleep(3000);
-                check(!notified(10).contains("Fuente Lejana"), "it does not know yet where it is");
-                radio().nearby(far);
-                until("now it does", () -> notified(10).contains("Fuente Lejana"));
-                radio().hearth.outings.back(two, System.currentTimeMillis() + 3_600_000, true);
-            } finally {
-                Tiles.web = real;
-                nm.cancel(10);
             }
         });
         test("installer", () -> {
@@ -2588,6 +2601,7 @@ public final class DeviceTest extends Instrumentation {
     }
 
     private void say(Pal who, int tenths) throws Exception {
+        if (speech == null) speech = words();
         Item i = who.h.speak(Hearth.nobody());
         byte[] stream = Keys.random(16);
         for (int n = 0; n < tenths; n++) {
