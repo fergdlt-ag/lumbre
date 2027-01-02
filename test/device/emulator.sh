@@ -28,7 +28,7 @@ fi
 # Draw inside Android for the instrumented family tests. The virtual scene uses the host GPU.
 GPU=swiftshader_indirect
 case "$API-${3:-}" in
-    36-day|36-life|36-roads) GPU=off;;
+    36-calls|36-day|36-life|36-roads) GPU=off;;
 esac
 nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
     -gpu "$GPU" -camera-back $CAMERA -camera-front emulated > emulator.log 2>&1 &
