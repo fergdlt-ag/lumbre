@@ -711,10 +711,10 @@ public final class DeviceTest extends Instrumentation {
             Meter m = Radio.meter;
             check(m.how(Meter.Times.PULSE) > 0 && m.how(Meter.Times.CAME) > 0 && m.how(Meter.Times.SENT) > 0 && m.how(Meter.Times.CONNECTED) > 0, "it has counted all this time");
             click(R.string.more);
-            click(R.string.spent);
-            until("the battery, and what Lumbre did", () -> find(app.getString(R.string.spent_again)) != null);
+            click(R.string.drain);
+            until("the battery, and what Lumbre did", () -> find(app.getString(R.string.drain_again)) != null);
             shot("spent");
-            click(R.string.spent_again);
+            click(R.string.drain_again);
             until("from zero", () -> SystemClock.elapsedRealtime() - m.getSince() < 20_000);
             check(m.how(Meter.While.LINKED, SystemClock.elapsedRealtime()) < 20_000, "also what goes on");
         });

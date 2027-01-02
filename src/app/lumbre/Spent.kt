@@ -44,15 +44,15 @@ class Spent(private val a: MainActivity) {
         t.textSize = 16f
         t.setTextIsSelectable(true)
         t.setPadding(a.dp(24), a.dp(16), a.dp(24), 0)
-        AlertDialog.Builder(a).setTitle(R.string.spent).setView(android.widget.ScrollView(a).also { it.addView(t) })
+        AlertDialog.Builder(a).setTitle(R.string.drain).setView(android.widget.ScrollView(a).also { it.addView(t) })
             .setPositiveButton(android.R.string.ok, null)
-            .setNeutralButton(R.string.spent_copy) { _, _ ->
+            .setNeutralButton(R.string.drain_copy) { _, _ ->
                 a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Lumbre", says))
             }
-            .setNegativeButton(R.string.spent_again) { _, _ ->
+            .setNegativeButton(R.string.drain_again) { _, _ ->
                 start = State(a).also { charged = it.plugged }
                 Radio.meter.again(SystemClock.elapsedRealtime())
-                a.toast(R.string.spent_begun)
+                a.toast(R.string.drain_begun)
             }.show()
     }
 
@@ -60,17 +60,17 @@ class Spent(private val a: MainActivity) {
         val m = Radio.meter
         val long = now.time - was.time
         if (now.plugged || now.level > was.level) charged = true
-        val s = StringBuilder(a.getString(R.string.spent_since, time(long))).append("\n\n")
-        s.append(a.getString(R.string.spent_level, was.level, now.level))
-        if (charged) s.append("\n").append(a.getString(R.string.spent_plugged))
+        val s = StringBuilder(a.getString(R.string.drain_since, time(long))).append("\n\n")
+        s.append(a.getString(R.string.drain_level, was.level, now.level))
+        if (charged) s.append("\n").append(a.getString(R.string.drain_plugged))
         Meter.drain(was.level, now.level, long, charged)?.let { s.append(String.format(Locale.getDefault(), " · %.1f %%/h", it)) }
         Meter.used(was.charge, now.charge, charged)?.let { s.append(" · $it mAh") }
-        s.append("\n").append(a.getString(R.string.spent_awake, time(now.awake - was.awake), time(long))).append("\n\nLumbre\n")
-        s.append(a.getString(R.string.spent_work, time(now.work - was.work), Formatter.formatShortFileSize(a, maxOf(0, now.data - was.data)))).append("\n")
-        s.append(a.getString(R.string.spent_pulses, m.how(Meter.Times.PULSE), m.how(Meter.Times.CAME), m.how(Meter.Times.SENT))).append("\n")
-        s.append(a.getString(R.string.spent_linked, time(m.how(Meter.While.LINKED, now.time)), m.how(Meter.Times.CONNECTED))).append("\n")
-        s.append(a.getString(R.string.spent_blue, time(m.how(Meter.While.GENTLE, now.time)), time(m.how(Meter.While.EAGER, now.time)))).append("\n")
-        s.append(a.getString(R.string.spent_wifi, time(m.how(Meter.While.WIFI, now.time)), time(m.how(Meter.While.DIRECT, now.time)))).append("\n\n")
+        s.append("\n").append(a.getString(R.string.drain_awake, time(now.awake - was.awake), time(long))).append("\n\nLumbre\n")
+        s.append(a.getString(R.string.drain_work, time(now.work - was.work), Formatter.formatShortFileSize(a, maxOf(0, now.data - was.data)))).append("\n")
+        s.append(a.getString(R.string.drain_pulses, m.how(Meter.Times.PULSE), m.how(Meter.Times.CAME), m.how(Meter.Times.SENT))).append("\n")
+        s.append(a.getString(R.string.drain_linked, time(m.how(Meter.While.LINKED, now.time)), m.how(Meter.Times.CONNECTED))).append("\n")
+        s.append(a.getString(R.string.drain_blue, time(m.how(Meter.While.GENTLE, now.time)), time(m.how(Meter.While.EAGER, now.time)))).append("\n")
+        s.append(a.getString(R.string.drain_wifi, time(m.how(Meter.While.WIFI, now.time)), time(m.how(Meter.While.DIRECT, now.time)))).append("\n\n")
         return s.append("${Build.MODEL} · Android ${Build.VERSION.RELEASE} · Lumbre ${Vault.version(a)}").toString()
     }
 
