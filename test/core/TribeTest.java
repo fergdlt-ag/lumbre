@@ -82,6 +82,7 @@ final class TribeTest {
             if (p.type == Packet.HERE) return; // see "near"
             said.merge(p.type, 1, Integer::sum);
             if (!on) return;
+            if (old && p.type == Packet.HELLO) p.voice[2] = 0;
             byte[] raw = p.pack();
             String where = topic(key);
             Set<String> here = at();
@@ -90,6 +91,8 @@ final class TribeTest {
                 plans.add(new Object[]{now + 20 + luck.nextInt(60), count++, (Runnable) () -> o.receive(raw, where)});
             }
         }
+
+        boolean old;     // a version that knows nothing of calm greetings
 
         int woken;       // how often it has to get up: what comes within ten seconds is once
         long awake;
@@ -100,6 +103,7 @@ final class TribeTest {
             awake = TribeTest.now + 10_000;
             if (on) for (Keys k : h.ring()) if (topic(k).equals(where)) {
                 Packet p = Packet.unpack(raw);
+                if (p != null && old && p.type == Packet.HELLO) p.voice[2] = 0;
                 if (p != null) h.hear(p, k);
                 return;
             }
@@ -327,6 +331,15 @@ final class TribeTest {
             for (Phone o : all) if (o != all.get(n)) check(now - all.get(n).h.tribe.byDevice(o.h.peers.me).heard < 17 * 60_000, "and nobody seems to be missing");
         }
         check((packets - came) / 6 / 6 <= 30, "what wakes a phone in an hour: " + (packets - came) / 6 / 6);
+
+        // One that has not updated answers as always, but it cannot start the others off
+        all.get(5).old = true;
+        night(all, 1);
+        came = packets;
+        night(all, 6);
+        check((packets - came) / 6 / 6 <= 100, "with an older version among them: " + (packets - came) / 6 / 6);
+        all.get(5).old = false;
+        night(all, 1);
 
         // Whoever comes back asks, and everybody answers once
         Phone eva = all.get(4), ana = all.get(0);

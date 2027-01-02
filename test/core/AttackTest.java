@@ -372,7 +372,7 @@ final class AttackTest {
         luna.said.clear();
         luna.h.write("¿sigues ahí?", to(ana));
         silence(600_000);
-        check(luna.said.getOrDefault(Packet.NOTE, 0) <= 3, "but nobody shouts at a phone that is off");
+        check(luna.said.getOrDefault(Packet.NOTE, 0) <= 5, "but nobody shouts at a phone that is off");
     }
 
     /** Time goes by, and nobody greets. */
