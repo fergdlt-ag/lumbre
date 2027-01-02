@@ -18,17 +18,21 @@ BT=$(newest build-tools '[0-9]*'); LIB=$(newest platforms 'android-[0-9]*')/andr
 O=build; rm -rf $O; mkdir -p $O/classes $O/gen
 
 echo "1/5 checking the supply chain"
-sha256sum --quiet -c SHA256SUMS
+sh sums.sh
 if find src res github play AndroidManifest.xml -type f ! -name '*.java' ! -name '*.kt' ! -name '*.xml' ! -path res/raw/harica.pem | grep .; then echo "unexpected file"; exit 1; fi
-if grep -rhE '^import ' src github play | sed -E 's/^import (static )?//' | grep -vE '^(android|java|kotlin|javax\.(crypto|net|xml\.parsers)|org\.(json|xml\.sax))\.'; then echo "unexpected import"; exit 1; fi
-if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|WebView|java\.lang\.reflect|kotlin\.(reflect|script)' src github play; then echo "unexpected ability"; exit 1; fi
-if grep -rlE 'URLConnection|java\.net\.(URL\b|\*)' src github play | grep -v '^src/app/lumbre/Download.kt$'; then echo "only Download may fetch"; exit 1; fi
+if find vendor -type f ! -name '*.java' ! -path 'vendor/bouncycastle/[A-Z]*' ! -name check.sh ! -name 'watch*.py' | grep .; then echo "unexpected file"; exit 1; fi
+if grep -rl 'bouncycastle' src github play | grep -v '^src/app/lumbre/CallKeys.kt$'; then echo "only CallKeys may use it"; exit 1; fi
+if grep -rhE '^import ' src github play | sed -E 's/^import (static )?//' | grep -vE '^(org\.bouncycastle\.tls|android|java|kotlin|javax\.(crypto|net|xml\.parsers)|org\.(json|xml\.sax))\.'; then echo "unexpected import"; exit 1; fi
+if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|WebView|java\.lang\.reflect|kotlin\.(reflect|script)|Class\.forName' src github play vendor --include='*.java' --include='*.kt' | grep -v 'Runtime\.getRuntime()\.maxMemory();$'; then echo "unexpected ability"; exit 1; fi
+if grep -rlE 'URLConnection|java\.net\.(URL\b|\*)' src github play vendor --include='*.java' --include='*.kt' | grep -v '^src/app/lumbre/Download.kt$'; then echo "only Download may fetch"; exit 1; fi
 if grep -rlE 'PackageInstaller|canRequestPackageInstalls|api\.github\.com' src play; then echo "only github/ may update Lumbre"; exit 1; fi
 grep -v "$([ $WHO = play ] && echo REQUEST_INSTALL_PACKAGES || echo '^$')" AndroidManifest.xml > $O/AndroidManifest.xml
 
 K=$(sh kotlin.sh "$PWD/$O/kotlin")
 mkdir -p $O/assets/kotlin # parts of its library go into the app, and with them its licence, and those that its README names for that library on Java
 (cd "$K/license" && cp LICENSE.txt NOTICE.txt COPYRIGHT.txt third_party/gwt_license.txt third_party/guava_license.txt third_party/threetenbp_license.txt third_party/boost_LICENSE.txt "$OLDPWD/$O/assets/kotlin/")
+
+mkdir $O/assets/bouncycastle; cp vendor/bouncycastle/LICENSE.md $O/assets/bouncycastle/
 
 echo "2/5 resources"
 "$BT/aapt2" compile --dir res -o $O/res.zip
@@ -42,16 +46,18 @@ link --java $O/gen -o $O/raw.apk
 echo "3/5 code"
 JAVAC="-encoding UTF-8 -source 8 -target 8 -nowarn -Xlint:-options"
 OLD="$LIB:$BT/core-lambda-stubs.jar"
+mkdir $O/vendor; javac $JAVAC -bootclasspath "$OLD" -d $O/vendor $(find vendor/bouncycastle/*/src/main/java -name '*.java') # the protocol of the calls, see vendor/bouncycastle/README.md
 SRC=$(find src $WHO/app $O/gen -name '*.java')
-"$K/bin/kotlinc" -no-jdk -no-reflect -jvm-target 1.8 -cp "$LIB" -d $O/classes $(find src $WHO/app -name '*.kt') $SRC
-javac $JAVAC -bootclasspath "$OLD" -cp "$O/classes:$K/lib/kotlin-stdlib.jar" -d $O/classes $SRC
-find $O/classes -name '*.class' -print0 | sort -z | xargs -0 java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 \
+"$K/bin/kotlinc" -no-jdk -no-reflect -jvm-target 1.8 -cp "$LIB:$O/vendor" -d $O/classes $(find src $WHO/app -name '*.kt') $SRC
+javac $JAVAC -bootclasspath "$OLD" -cp "$O/classes:$O/vendor:$K/lib/kotlin-stdlib.jar" -d $O/classes $SRC
+find $O/classes $O/vendor -name '*.class' -print0 | sort -z | xargs -0 java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 \
     --release --min-api 26 --lib "$LIB" --pg-conf keep.pro --output $O "$K/lib/kotlin-stdlib.jar"
 [ ! -f $O/classes2.dex ]
 touch -t 202601010000 $O/classes.dex            # same source, same bytes
 (cd $O && zip -qX raw.apk classes.dex)
 "$BT/zipalign" -f 4 $O/raw.apk $O/unsigned.apk
 [ "$(unzip -l $O/unsigned.apk "assets/kotlin/*" | grep -c "\.txt$")" = 7 ]
+unzip -l $O/unsigned.apk | grep -q "assets/bouncycastle/LICENSE.md"
 echo "unsigned (same for everyone with the same SDK): $(sha256sum < $O/unsigned.apk) $(wc -c < $O/classes.dex) bytes of code"
 if [ $WHO = play ]; then # what Google Play takes is a bundle: the same pieces, in other folders and with the resources in another format
     B=$O/bundle; mkdir -p $B/base/dex

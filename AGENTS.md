@@ -16,10 +16,10 @@ Read README.md and test/FEATURES.md first. Check the latest main and relevant is
 
 1. Reproduce a fault before fixing it. For user-facing changes, describe the behaviour in test/FEATURES.md and exercise it in test/device. Include the test name or manual evidence in the PR.
 2. Run sh test.sh with JDK 25 for core changes. Record the seed on failure. Repeat network-sensitive cases with varying arrival order and loss. Check the current workflows and test/what.sh for the applicable CI matrix.
-3. Review the source diff before refreshing SHA256SUMS. Check the full inventory as well as the hashes.
+3. Review the source diff before refreshing SHA256SUMS. sums.sh checks the full inventory as well as the hashes. For anything under vendor/, follow vendor/bouncycastle/README.md: pinned source only, no automatic update, and run vendor/check.sh.
 
-       find src res github play AndroidManifest.xml -type f | sort | xargs sha256sum > SHA256SUMS
-       sha256sum --quiet -c SHA256SUMS
+       sh sums.sh new
+       sh sums.sh
 
 4. With ANDROID_HOME set to an SDK including platform 36, run sh build.sh and sh build.sh play for shared Android changes. The builds share the build directory, so run them in sequence. Build the device tests immediately after the GitHub build. Device scripts may uninstall the app. Use disposable emulators.
 5. Check compact and large portrait screens, text scaling, the keyboard, system bars, and Spanish labels. Document which checks actually ran. Use physical devices for sleep, Bluetooth, audio quality, GPS and battery measurements.

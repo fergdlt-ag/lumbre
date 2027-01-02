@@ -1,0 +1,3 @@
+# What watch.py has found and somebody has looked at: the twelve letters that it says, the name of the bulletin, and why it does not touch us.
+# It counts only as long as the bulletin says the same and we keep the same files. For example:
+# 0123456789ab CVE-2026-00000 only for RSA certificates, and our code for them is never called

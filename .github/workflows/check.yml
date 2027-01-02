@@ -35,6 +35,8 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: Is the compiler the one that we know?
         run: sh test/kotlin.sh
+      - name: Is anything refused that nobody has looked at?
+        run: sh test/sums.sh
       - name: Decisions and attacks, ten times with other luck
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh test.sh 10
   protections:

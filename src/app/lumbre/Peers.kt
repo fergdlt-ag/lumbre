@@ -214,6 +214,10 @@ class Peers(saved: ByteArray?) {
         return Keys.hmac(Keys.hmac(key, about), "opened".toByteArray()).copyOf(16)
     }
 
+    /** What only these two phones know about one call. "About" says which, and who calls. */
+    @Synchronized
+    fun call(with: Long, about: ByteArray): ByteArray? = key(with)?.let { key -> Keys.hmac(Keys.hmac(key, about), "call".toByteArray()) }
+
     /** Thirty digits that match on both phones only if nobody stands in between. */
     @Synchronized
     fun code(id: Long): String? {
