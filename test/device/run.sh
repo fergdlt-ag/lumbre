@@ -64,16 +64,35 @@ listens() { adb shell dumpsys activity services app.lumbre | grep -q 'isForegrou
 says() { adb shell dumpsys notification --noredact | grep -A60 'pkg=app.lumbre.* id=15 ' | grep -q 'Messages are not arriving'; }
 wait_for() { for i in $(seq 1 45); do "$@" && return; sleep 2; done; return 1; }
 either() { listens || says; }
+exempt() { # may it go on with the screen off? yes or no, and it has to be so
+    if [ $1 = yes ]; then adb shell dumpsys deviceidle whitelist +app.lumbre; else adb shell dumpsys deviceidle whitelist -app.lumbre; fi > /dev/null
+    if adb shell dumpsys deviceidle whitelist | grep -q ',app.lumbre,'; then [ $1 = yes ]; else [ $1 = no ]; fi
+}
+asks() { adb shell uiautomator dump /sdcard/window.xml > /dev/null 2>&1; adb shell cat /sdcard/window.xml | grep -q 'With the screen off'; }
+closed() {
+    exempt no || { echo "FAILED says-when-closed: the permission is still there"; return; }
+    closes; sleep 3
+    wait_for either || { echo "FAILED says-when-closed"; return; }
+    if listens; then echo "   it listens again"; echo "ok says-when-closed"; return; fi
+    echo "   it says that it cannot"
+    adb shell am start -W -n app.lumbre/.MainActivity > /dev/null
+    wait_for listens && ! says || { echo "FAILED says-when-closed: opened, and it still says so"; return; }
+    adb shell input keyevent BACK; sleep 2 # from the conversation to the fire
+    wait_for asks || { echo "FAILED says-when-closed: it does not ask"; return; }
+    adb shell input keyevent BACK; sleep 1
+    echo "ok says-when-closed"
+}
+awake() {
+    exempt yes || { echo "FAILED wakes-after-kill: no permission"; return; }
+    adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 4
+    closes; sleep 3
+    wait_for listens && ! says || { exempt no; echo "FAILED wakes-after-kill"; return; }
+    exempt no || { echo "FAILED wakes-after-kill: the permission stays"; return; } # what comes next is for everybody, who does not have it
+    echo "ok wakes-after-kill"
+}
 echo "== closed"
-adb shell dumpsys deviceidle whitelist -app.lumbre || true
-closes; sleep 3
-if wait_for either; then echo "ok says-when-closed"; else echo "FAILED says-when-closed"; fi | tee -a $O/update.txt
-listens && echo "   it listens again" || echo "   it says that it cannot"
-adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 4
-adb shell dumpsys deviceidle whitelist +app.lumbre || true
-closes; sleep 3
-if wait_for listens && ! says; then echo "ok wakes-after-kill"; else echo "FAILED wakes-after-kill"; fi | tee -a $O/update.txt
-adb logcat -d | grep -E 'ForegroundService|lumbre.*foreground|Scheduling restart.*lumbre|Background start not allowed.*lumbre' | tail -12 || true
+closed | tee -a $O/update.txt
+awake | tee -a $O/update.txt
 restart() { # the phone goes off and on again
     adb reboot; sleep 5
     adb wait-for-device

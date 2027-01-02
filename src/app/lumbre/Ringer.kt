@@ -1,6 +1,5 @@
 package app.lumbre
 
-import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -30,11 +29,13 @@ class Ringer(private val c: Context) {
         }
     }
 
-    /** From the main thread, like "stop". */
-    fun start() {
+    private val enough = Runnable { stop() }
+
+    /** From the main thread, like "stop". After the longest that a call can ring it stops by itself, whatever else has got stuck. */
+    fun start(most: Long = Calls.RING + 5000) {
         stop()
-        if (!c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return // nobody would see who it is
-        wake.acquire(Calls.RING + 5000)
+        wake.acquire(most + 1000)
+        main.postDelayed(enough, most)
         val mode = c.getSystemService(AudioManager::class.java).ringerMode // "do not disturb" is kept by Android itself
         try {
             if (mode == AudioManager.RINGER_MODE_NORMAL) {
@@ -50,6 +51,7 @@ class Ringer(private val c: Context) {
 
     fun stop() {
         main.removeCallbacks(again)
+        main.removeCallbacks(enough)
         melody?.stop()
         melody = null
         vibrator?.cancel()

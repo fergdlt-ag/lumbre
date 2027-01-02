@@ -29,7 +29,7 @@
     <string name="more">More</string>
     <string name="rename">My name and animal</string>
     <string name="shut_title">Messages are not arriving</string>
-    <string name="shut_text">Android has closed Lumbre and does not let it begin by itself. Tap to open it. So that it does not happen again, allow it to go on with the screen off.</string>
+    <string name="shut_text">Lumbre was closed and could not begin again by itself. Tap to open it, and they arrive again. If it happens often, look at More > Listen while the phone sleeps.</string>
     <string name="version_of">Version 1.%1$d</string>
     <string name="version_unknown">Version not known. Perhaps an old one</string>
     <string name="sleep_ok">Listen while the phone sleeps</string>

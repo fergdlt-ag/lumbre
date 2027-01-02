@@ -208,7 +208,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
         if (incoming && rings != c.number) {
             rings = c.number
             radio.notices.rings(name(c))
-            ringer.start()
+            if (radio.notices.canRing()) ringer.start()
         } else if (!incoming && rings != 0L) {
             rings = 0
             radio.notices.ringsNoMore()

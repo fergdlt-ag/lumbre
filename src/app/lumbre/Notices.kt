@@ -17,6 +17,7 @@ import android.text.format.DateFormat
 import android.util.Log
 import java.util.Date
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -48,13 +49,21 @@ class Notices(private val radio: Radio) {
         Updates.channels(radio, nm)
         add(NEAR, R.string.ch_near, NotificationManager.IMPORTANCE_DEFAULT, false)
         add(NOTES, R.string.messages, NotificationManager.IMPORTANCE_HIGH, true)
-        nm.deleteNotificationChannel("calls") // in 1.100 it had the sound, and was not heard: see Ringer
-        val calls = NotificationChannel(CALLS, says(R.string.calls), NotificationManager.IMPORTANCE_HIGH)
+        val before = nm.getNotificationChannel("calls") // in 1.100 it had the sound, and was not heard: see Ringer
+        val calls = NotificationChannel(CALLS, says(R.string.calls), wanted(before))
         calls.setSound(null, null)
         calls.enableVibration(false)
         calls.setShowBadge(false)
         nm.createNotificationChannel(calls)
+        if (before != null) nm.deleteNotificationChannel("calls")
     }
+
+    /** Whoever has silenced calls, or does not want to see them, has said so for the new kind too. */
+    fun wanted(before: NotificationChannel?) = if (before == null) NotificationManager.IMPORTANCE_HIGH else min(before.importance, NotificationManager.IMPORTANCE_HIGH)
+
+    /** May a call be heard? Only where it is also seen who it is: nobody can answer or decline what is nowhere. A test puts another kind here. */
+    @JvmField var ringsIn = CALLS
+    fun canRing() = all().areNotificationsEnabled() && (all().getNotificationChannel(ringsIn)?.importance ?: 0) >= NotificationManager.IMPORTANCE_DEFAULT
 
     /** Would a warning be seen? */
     fun canWarn(): Boolean {
@@ -94,8 +103,8 @@ class Notices(private val radio: Radio) {
     }
 
     /**
-     * Android has closed Lumbre and does not let it begin again by itself: nothing arrives until somebody opens it. That must not go unnoticed.
-     * It happens where Lumbre may not go on with the screen off, and the next time it is open it asks for that.
+     * Lumbre was closed and cannot begin again by itself: nothing arrives until somebody opens it. That must not go unnoticed.
+     * Most often Android does not let it, where it may not go on with the screen off. So the next time it is open, it asks for that.
      */
     fun shut(yes: Boolean = true) {
         if (!yes) return all().cancel(SHUT)
@@ -156,7 +165,7 @@ class Notices(private val radio: Radio) {
     }
 
     /** Somebody calls. It stays until somebody does something, or they stop. What is heard meanwhile comes from Ringer. */
-    fun rings(name: String) = all().notify(CALL, begin(CALLS).setContentTitle(says(R.string.call_in, name)).setContentText(says(R.string.call_tap)).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
+    fun rings(name: String) = all().notify(CALL, begin(ringsIn).setContentTitle(says(R.string.call_in, name)).setContentText(says(R.string.call_tap)).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
             .setContentIntent(screen(22, "call")).build())
 
     fun ringsNoMore() = all().cancel(CALL)

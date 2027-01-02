@@ -362,6 +362,31 @@ public final class DeviceTest extends Instrumentation {
                 l.end();
                 until("a call that nobody took leaves a note", () -> notified(14).contains(app.getString(R.string.call_missed)) && !notified(14).contains(app.getString(R.string.call_in, "Luna")));
                 app.getSystemService(NotificationManager.class).cancelAll();
+
+                android.app.NotificationChannel none = new android.app.NotificationChannel("calls-blocked", "test", NotificationManager.IMPORTANCE_NONE);
+                NotificationManager nm = app.getSystemService(NotificationManager.class);
+                nm.createNotificationChannel(none);
+                String usual = radio().notices.ringsIn;
+                try { // somebody does not want to see calls, and nothing else is switched off
+                    radio().notices.ringsIn = "calls-blocked";
+                    l.call(radio().hearth.peers.me);
+                    until("Luna hears that it rings", 30, () -> l.is(Call.State.RINGING));
+                    Thread.sleep(2000);
+                    check(!rings() && notified(14).isEmpty(), "what is not seen is not heard");
+                    l.end();
+                } finally {
+                    radio().notices.ringsIn = usual;
+                    nm.deleteNotificationChannel("calls-blocked");
+                }
+                check(radio().notices.canRing() && radio().notices.wanted(null) == NotificationManager.IMPORTANCE_HIGH && radio().notices.wanted(none) == NotificationManager.IMPORTANCE_NONE, "and whoever had switched them off keeps them so");
+                Ringer bell = new Ringer(app); // nobody tells it that the call is over
+                runOnMainSync(() -> bell.start(3000));
+                until("it rings", 3, () -> rings());
+                Thread.sleep(1500);
+                runOnMainSync(() -> bell.start(5000)); // and another one comes
+                Thread.sleep(3000);
+                check(rings() && shell("dumpsys power").contains("lumbre:ring"), "the end of the first is not that of the second");
+                until("it stops by itself", 5, () -> !rings() && !shell("dumpsys power").contains("lumbre:ring"));
                 home();
             } finally { // the next test finds the phone as it was, whatever happened
                 runOnMainSync(phone::close);

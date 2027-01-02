@@ -28,7 +28,7 @@
     <string name="more">Más</string>
     <string name="rename">Mi nombre y mi animal</string>
     <string name="shut_title">No te están llegando los mensajes</string>
-    <string name="shut_text">Android ha cerrado Lumbre y no la deja arrancar sola. Toca para abrirla. Para que no vuelva a pasar, permite que siga con la pantalla apagada.</string>
+    <string name="shut_text">Lumbre se ha cerrado y no ha podido arrancar sola. Toca para abrirla y volverán a llegar. Si te pasa a menudo, mira Más > Escuchar con el móvil dormido.</string>
     <string name="version_of">Versión 1.%1$d</string>
     <string name="version_unknown">Versión desconocida. Quizá sea antigua</string>
     <string name="sleep_ok">Escuchar con el móvil dormido</string>
