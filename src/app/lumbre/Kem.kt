@@ -1,7 +1,5 @@
 package app.lumbre
 
-import java.security.MessageDigest
-
 /**
  * ML-KEM-1024 (NIST FIPS 203), the strongest standard way to agree on a secret that a quantum computer cannot undo.
  * No elliptic curves. Written to follow the standard step by step; the tests compare it with Java's own version.
@@ -61,7 +59,9 @@ object Kem {
         val g = sha3(512, m, sha3(256, pub))
         val junk = shake(256, 32, seed.copyOfRange(32, 64), cipher)
         val again = encrypt(pub, m, g.copyOfRange(32, 64))
-        val mask = if (MessageDigest.isEqual(again, cipher)) 0xff else 0
+        var other = 0
+        for (i in 0 until CIPHER) other = other or (again[i].toInt() xor cipher[i].toInt())
+        val mask = ((other and 255) - 1) shr 8 // all ones if it is the same, or else all zeros
         return ByteArray(32) { ((g[it].toInt() and mask) or (junk[it].toInt() and mask.inv())).toByte() }
     }
 
@@ -90,6 +90,11 @@ object Kem {
     }
 
     // ---------------------------------------------------------------- polynomials
+
+    /** How many times Q fits into x, and what is left, with one multiplication. Right for every x from 0 on. */
+    private fun parts(x: Int) = (x * 2642262849L ushr 43).toInt() // 2^43 / Q, rounded up
+
+    private fun rest(x: Int) = x - parts(x) * Q
 
     private fun secret(sigma: ByteArray) = Array(K) { ntt(noise(sigma, it)) }
 
@@ -121,7 +126,7 @@ object Kem {
         val b = shake(256, 128, key, byteArrayOf(n.toByte()))
         return IntArray(N) { i ->
             val x = b[i / 2].toInt() shr 4 * (i % 2)
-            ((x and 1) + ((x shr 1) and 1) - ((x shr 2) and 1) - ((x shr 3) and 1) + Q) % Q
+            rest((x and 1) + ((x shr 1) and 1) - ((x shr 2) and 1) - ((x shr 3) and 1) + Q)
         }
     }
 
@@ -133,9 +138,9 @@ object Kem {
             for (s in 0 until N step 2 * len) {
                 val z = ZETA[k++]
                 for (j in s until s + len) {
-                    val t = z * a[j + len] % Q
-                    a[j + len] = (a[j] - t + Q) % Q
-                    a[j] = (a[j] + t) % Q
+                    val t = rest(z * a[j + len])
+                    a[j + len] = rest(a[j] - t + Q)
+                    a[j] = rest(a[j] + t)
                 }
             }
             len /= 2
@@ -151,30 +156,30 @@ object Kem {
                 val z = ZETA[k--]
                 for (j in s until s + len) {
                     val t = a[j]
-                    a[j] = (t + a[j + len]) % Q
-                    a[j + len] = z * (a[j + len] - t + Q) % Q
+                    a[j] = rest(t + a[j + len])
+                    a[j + len] = rest(z * (a[j + len] - t + Q))
                 }
             }
             len *= 2
         }
-        for (i in 0 until N) a[i] = a[i] * 3303 % Q
+        for (i in 0 until N) a[i] = rest(a[i] * 3303)
     }
 
     private fun times(a: IntArray, b: IntArray): IntArray {
         val c = IntArray(N)
         for (i in 0 until N step 2) {
             val z = ZETA[64 + i / 4].let { if (i % 4 == 2) Q - it else it }
-            c[i] = (a[i] * b[i] + a[i + 1] * b[i + 1] % Q * z) % Q
-            c[i + 1] = (a[i] * b[i + 1] + a[i + 1] * b[i]) % Q
+            c[i] = rest(a[i] * b[i] + rest(a[i + 1] * b[i + 1]) * z)
+            c[i + 1] = rest(a[i] * b[i + 1] + a[i + 1] * b[i])
         }
         return c
     }
 
     private fun add(a: IntArray, b: IntArray) {
-        for (i in 0 until N) a[i] = (a[i] + b[i]) % Q
+        for (i in 0 until N) a[i] = rest(a[i] + b[i])
     }
 
-    private fun shrink(a: IntArray, d: Int) = IntArray(N) { (((a[it] % Q shl d) + Q / 2) / Q) and ((1 shl d) - 1) }
+    private fun shrink(a: IntArray, d: Int) = IntArray(N) { parts((rest(a[it]) shl d) + Q / 2) and ((1 shl d) - 1) }
 
     /** Changes what it gets, and gives it back. */
     private fun expand(a: IntArray, d: Int): IntArray {
