@@ -8,6 +8,9 @@ import concurrent.futures, glob, os, re, shutil, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
+('each call with the same key for both','CallKeys.kt','(if (fromCaller) "caller " else "called ")','"caller "'),
+('keys after a broken message','CallKeys.kt','        key = null\n        null','        null'),
+('every call with the same key','Peers.kt','Keys.hmac(Keys.hmac(key, about), "call".toByteArray())','Keys.hmac(key, "call".toByteArray())'),
 ('eager all night','Seeker.kt','            air.later(left) { again() }\n',''),
 ('a closed search opens again','Seeker.kt','if (closed || end','if (end'),
 ('a refused search is taken for one that runs','Seeker.kt','if (which == attempt) finish()',''),
@@ -151,11 +154,11 @@ def attempt(name, change=None):
         kotlinc = [KOTLIN + '/bin/kotlinc', '-no-reflect', '-jvm-target', '1.8', '-d', d + '/out']
         if change and 'const val' not in change[1]: # only what a function does: the other files stay as they were compiled
             shutil.copytree(KEPT, d + '/out')
-            build = subprocess.run([*kotlinc, '-cp', KEPT, '-Xfriend-paths=' + KEPT, path], capture_output=True, text=True)
-        else: build = subprocess.run([*kotlinc, *sources], capture_output=True, text=True)
+            build = subprocess.run([*kotlinc, '-cp', KEPT + os.pathsep + VENDOR, '-Xfriend-paths=' + KEPT, path], capture_output=True, text=True)
+        else: build = subprocess.run([*kotlinc, '-cp', VENDOR, *sources], capture_output=True, text=True)
         if build.returncode: return 'BROKEN: does not compile', build.stderr
         if not change: shutil.copytree(d + '/out', KEPT)
-        lib = d + '/out' + os.pathsep + KOTLIN + '/lib/kotlin-stdlib.jar'
+        lib = d + '/out' + os.pathsep + VENDOR + os.pathsep + KOTLIN + '/lib/kotlin-stdlib.jar'
         build = subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', lib, '-d', d + '/out', *[s for s in sources if s.endswith('.java')]], capture_output=True, text=True)
         if build.returncode: return 'BROKEN: does not compile', build.stderr
         try: run = subprocess.run(['java', '-ea', '-Dseed=' + SEED, '-cp', lib, 'app.lumbre.CoreTest', 'attacks'], capture_output=True, text=True, timeout=240)
@@ -172,6 +175,9 @@ print('SEED=' + SEED)
 TEMP = tempfile.TemporaryDirectory()
 KOTLIN = subprocess.run(['sh', os.path.join(HERE, 'kotlin.sh'), TEMP.name + '/compiler'], capture_output=True, text=True, check=True).stdout.strip()
 KEPT = TEMP.name + '/kotlin'
+VENDOR = TEMP.name + '/vendor'
+os.mkdir(VENDOR)
+subprocess.run(['javac', '--release', '8', '-encoding', 'UTF-8', '-nowarn', '-Xlint:-options', '-d', VENDOR, *glob.glob(os.path.join(HERE, 'vendor/**/*.java'), recursive=True)], capture_output=True, check=True)
 result, log = attempt('nothing')
 print('nothing taken away:', result, flush=True)
 if result != 'passes': sys.exit(log or 1)

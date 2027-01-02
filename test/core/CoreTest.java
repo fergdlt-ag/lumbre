@@ -47,6 +47,7 @@ public final class CoreTest {
             RaceTest.run();
             CuesTest.run();
             CallsTest.run();
+            CallKeysTest.run();
             AttackTest.run();
             return;
         }
@@ -71,6 +72,7 @@ public final class CoreTest {
         RaceTest.run();
         CuesTest.run();
         CallsTest.run();
+        CallKeysTest.run();
         AttackTest.run();
         gate();
         near();

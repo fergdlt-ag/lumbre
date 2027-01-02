@@ -1,0 +1,52 @@
+# Every day: does a security bulletin touch what we keep from others? It opens a ticket, and changes nothing. No secrets, no actions by others.
+name: What we keep from others
+on:
+  schedule:
+    - cron: "47 5 * * *"
+  pull_request:
+    paths: ["vendor/**", .github/workflows/vendor.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      says: ${{ steps.ask.outputs.says }}
+    steps:
+      - name: Get exactly this commit
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Is every file still theirs?
+        run: mkdir "$RUNNER_TEMP/theirs" && sh vendor/check.sh "$RUNNER_TEMP/theirs"
+      - name: Would we notice? With 1.84, which has known holes, it has to call us
+        run: |
+          python3 vendor/watch.py "" d716d7716a452bad283323aefd88ff21eba8deef 1.84 > old.txt && exit 1
+          grep -q "LOOK: .*TlsProtocol.java.*CVE-2026-59646" old.txt
+      - name: And ours?
+        id: ask
+        run: |
+          python3 vendor/watch.py "$RUNNER_TEMP/theirs" > now.txt && well=0 || well=$?
+          cat now.txt
+          { echo "says<<END_OF_IT"; grep -v "^not ours" now.txt | head -40; echo "END_OF_IT"; } >> "$GITHUB_OUTPUT"
+          exit $well
+  tell:
+    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: look
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: One ticket, not one each day
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SAYS: ${{ needs.look.outputs.says }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          T="Bouncy Castle: somebody has to look at a bulletin"
+          printf 'Seen by %s\n\n```\n%s\n```\n\nDoes it touch what we use? vendor/bouncycastle/README.md says how to update. If it does not, say here why.\n' "$RUN" "${SAYS:-It could not ask, or a file is not theirs.}" > body.md
+          N=$(gh issue list --state open --json number,title --jq ".[]|select(.title==\"$T\").number" | head -1)
+          if [ -z "$N" ]; then gh issue create --title "$T" --body-file body.md; fi
