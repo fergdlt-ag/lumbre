@@ -10,8 +10,8 @@ No other file of Lumbre may use it, and `build.sh` makes sure of that.
 
 ## When do we update?
 
-Only if a security bulletin touches what is here. `watch.py` asks every day, and opens a ticket if one may do so, or if
-a new version has changed these files, in case a repair came without a bulletin. Nothing updates itself. Whoever finds that it does not touch us writes that into `SEEN`.
+Only if a security bulletin touches what we use. `watch.py` asks every day, and all that it finds goes to one ticket, also when a new version has changed these files,
+in case a repair came without a bulletin. Somebody looks at each. Nothing updates itself. Whoever finds that it does not touch us writes that into `SEEN`.
 
 To update: read what changed in these files between both versions (`git diff OLD NEW -- FILES` in a clone of theirs), copy them, write the new commit into `COMMIT`, run `vendor/check.sh`, all the tests and `SHA256SUMS`.
 

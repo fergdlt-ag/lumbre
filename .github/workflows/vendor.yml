@@ -23,30 +23,41 @@ jobs:
         run: mkdir "$RUNNER_TEMP/theirs" && sh vendor/check.sh "$RUNNER_TEMP/theirs"
       - name: Would we notice? With 1.84, which has known holes, it has to call us
         run: |
+          python3 vendor/watch_test.py
           python3 vendor/watch.py "" d716d7716a452bad283323aefd88ff21eba8deef 1.84 > old.txt && exit 1
-          grep -q "LOOK: .*TlsProtocol.java.*CVE-2026-59646" old.txt
+          grep "^LOOK FIRST .*CVE-2026-59646.*TlsProtocol.java" old.txt
       - name: And ours?
         id: ask
         run: |
           python3 vendor/watch.py "$RUNNER_TEMP/theirs" > now.txt && well=0 || well=$?
           cat now.txt
-          { echo "says<<END_OF_IT"; grep -v "^not ours" now.txt | head -40; echo "END_OF_IT"; } >> "$GITHUB_OUTPUT"
+          { echo "says<<END_OF_IT"; head -c 50000 now.txt; echo; echo "END_OF_IT"; } >> "$GITHUB_OUTPUT"
           exit $well
   tell:
     if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: look
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       issues: write
     steps:
-      - name: One ticket, not one each day
+      - name: Get exactly this commit
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: One ticket for all, and each finding once
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SAYS: ${{ needs.look.outputs.says }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          T="Bouncy Castle: somebody has to look at a bulletin"
-          printf 'Seen by %s\n\n```\n%s\n```\n\nDoes it touch what we use? vendor/bouncycastle/README.md says how to update. If it does not, say here why.\n' "$RUN" "${SAYS:-It could not ask, or a file is not theirs.}" > body.md
-          N=$(gh issue list --state open --json number,title --jq ".[]|select(.title==\"$T\").number" | head -1)
-          if [ -z "$N" ]; then gh issue create --title "$T" --body-file body.md; fi
+          T="Bouncy Castle: somebody has to look"
+          printf '%s\n' "${SAYS:-could not ask: a file is not theirs, or the check itself failed}" > now.txt
+          N=$(gh issue list --state open --limit 1000 --json number,title --jq ".[]|select(.title==\"$T\").number" | head -1)
+          touch said.txt
+          if [ -n "$N" ]; then gh issue view "$N" --json body,comments --jq '.body, .comments[].body' > said.txt; fi
+          python3 vendor/watch.py news said.txt now.txt > new.txt
+          [ -s new.txt ] || exit 0
+          { printf 'Seen by %s\n\n```\n' "$RUN"; cat new.txt; printf '\n```\n\nDoes it touch what we use? If so, vendor/bouncycastle/README.md says how to update. If not, write the twelve letters and the reason into SEEN.\n'; } > body.md
+          if [ -n "$N" ]; then gh issue comment "$N" --body-file body.md; else gh issue create --title "$T" --body-file body.md; fi

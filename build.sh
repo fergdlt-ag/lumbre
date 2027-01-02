@@ -20,7 +20,7 @@ O=build; rm -rf $O; mkdir -p $O/classes $O/gen
 echo "1/5 checking the supply chain"
 sha256sum --quiet -c SHA256SUMS
 if find src res github play AndroidManifest.xml -type f ! -name '*.java' ! -name '*.kt' ! -name '*.xml' ! -path res/raw/harica.pem | grep .; then echo "unexpected file"; exit 1; fi
-if find vendor -type f ! -name '*.java' ! -path 'vendor/bouncycastle/[A-Z]*' ! -name check.sh ! -name watch.py | grep .; then echo "unexpected file"; exit 1; fi
+if find vendor -type f ! -name '*.java' ! -path 'vendor/bouncycastle/[A-Z]*' ! -name check.sh ! -name 'watch*.py' | grep .; then echo "unexpected file"; exit 1; fi
 if grep -rl 'bouncycastle' src github play | grep -v '^src/app/lumbre/CallKeys.kt$'; then echo "only CallKeys may use it"; exit 1; fi
 if grep -rhE '^import ' src github play | sed -E 's/^import (static )?//' | grep -vE '^(org\.bouncycastle\.tls|android|java|kotlin|javax\.(crypto|net|xml\.parsers)|org\.(json|xml\.sax))\.'; then echo "unexpected import"; exit 1; fi
 if grep -rnE 'DexClassLoader|System\.load|Runtime\.getRuntime|ProcessBuilder|WebView|java\.lang\.reflect|kotlin\.(reflect|script)|Class\.forName' src github play vendor --include='*.java' --include='*.kt' | grep -v 'Runtime\.getRuntime()\.maxMemory();$'; then echo "unexpected ability"; exit 1; fi

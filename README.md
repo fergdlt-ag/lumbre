@@ -257,7 +257,7 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
 - **In the app:** only two things from third parties, and of both only the parts that the code uses: the Kotlin library, and Bouncy Castle's TLS 1.3 for the keys of a call.
   Their licences are in the app, under `assets/`. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
 - **Bouncy Castle:** 345 files of its source, unchanged, in [vendor/bouncycastle](vendor/bouncycastle/README.md). CI compares them every day with the commit that we name. It never updates itself:
-  every day `vendor/watch.py` asks for security bulletins and opens a ticket if one may touch these files, and then somebody looks. Only `CallKeys` may use it, and its own encryption is not there.
+  every day `vendor/watch.py` asks for security bulletins and tells them in a ticket, and then somebody looks. Only `CallKeys` may use it, and its own encryption is not there.
 - **To build:** only a JDK, Google's Android SDK and the Kotlin compiler. `kotlin.sh` takes that from the releases of JetBrains,
   always the same version with the same SHA-256. No Gradle, no plugins, no GitHub actions by others.
 - **To sign:** a second machine that has compiled nothing. It gets the finished file, checks its hash, its name, its version and its permissions, and only then sees the key.
