@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 test/device/build.sh .
 O=build/device; PART=${1:-all}; rm -f $O/*.txt
-LIFE="wakes-after-update wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
+LIFE="wakes-after-update says-when-closed wakes-after-kill wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
 CALLS="calls"
 AUDIO="talk sound listen talk-with-keys late-voice volume signs"
 TRAILS="late-route outing waits-in-a-place mountain-guide my-shadow stop-sharing"
@@ -58,6 +58,48 @@ adb shell input keyevent HOME; sleep 2
 adb install --no-incremental -r Lumbre.apk
 await 8
 if running; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
+# Android closes an app when it needs the memory. Afterwards Lumbre listens again, or says that it cannot.
+# Not right after it was on the screen: for some seconds Android still allows everything
+closes() { adb shell input keyevent HOME; sleep 20; adb shell su 0 kill -9 $(adb shell pidof app.lumbre | tr -d '\r'); }
+listens() { # a service that waits for its turn to begin again still looks as it was, so its process has to be there too
+    [ -n "$(adb shell pidof app.lumbre | tr -d '\r')" ] && adb shell dumpsys activity services app.lumbre | grep -q 'isForeground=true'
+}
+says() { adb shell dumpsys notification --noredact | grep -A60 'pkg=app.lumbre.* id=15 ' | grep -q 'Messages are not arriving'; }
+wait_for() { for i in $(seq 1 45); do "$@" && return; sleep 2; done; return 1; }
+either() { listens || says; }
+exempt() { # may it go on with the screen off? yes or no, and it has to be so
+    if [ $1 = yes ]; then adb shell dumpsys deviceidle whitelist +app.lumbre; else adb shell dumpsys deviceidle whitelist -app.lumbre; fi > /dev/null
+    if adb shell dumpsys deviceidle whitelist | grep -q ',app.lumbre,'; then [ $1 = yes ]; else [ $1 = no ]; fi
+}
+asks() { adb shell uiautomator dump /sdcard/window.xml > /dev/null 2>&1; adb shell cat /sdcard/window.xml | grep -q 'With the screen off'; }
+closed() {
+    exempt no || { echo "FAILED says-when-closed: the permission is still there"; return; }
+    closes; sleep 12
+    wait_for either || { echo "FAILED says-when-closed"; return; }
+    if listens; then
+        adb logcat -d | grep -E 'FGS: .*app.lumbre|ForegroundServiceStartNotAllowed' | tail -4 | cut -c1-600 || true # since Android 12 it depends on more than we know. If it may not, see asks-after-closing
+        echo "   it listens again"; echo "ok says-when-closed"; return
+    fi
+    echo "   it says that it cannot"
+    adb logcat -d | grep -E 'FGS: .*app.lumbre|ForegroundServiceStartNotAllowed' | tail -4 | cut -c1-600 || true
+    adb shell am start -W -n app.lumbre/.MainActivity > /dev/null
+    wait_for listens && ! says || { echo "FAILED says-when-closed: opened, and it still says so"; return; }
+    adb shell input keyevent BACK; sleep 2 # from the conversation to the fire
+    wait_for asks || { echo "FAILED says-when-closed: it does not ask"; return; }
+    adb shell input keyevent BACK; sleep 1
+    echo "ok says-when-closed"
+}
+awake() {
+    exempt yes || { echo "FAILED wakes-after-kill: no permission"; return; }
+    adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 4
+    closes; sleep 12
+    wait_for listens && ! says || { exempt no; echo "FAILED wakes-after-kill"; return; }
+    exempt no || { echo "FAILED wakes-after-kill: the permission stays"; return; } # what comes next is for everybody, who does not have it
+    echo "ok wakes-after-kill"
+}
+echo "== closed"
+closed | tee -a $O/update.txt
+awake | tee -a $O/update.txt
 restart() { # the phone goes off and on again
     adb reboot; sleep 5
     adb wait-for-device

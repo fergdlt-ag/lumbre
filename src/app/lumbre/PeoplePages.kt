@@ -56,7 +56,7 @@ class PeoplePages(a: MainActivity) : Pages(a) {
     fun family(r: Radio) {
         val h = r.hearth
         val menu = Menu(a)
-        for (p in h.others()) menu.add("👤", r.called(p.id) + (if (p.admin) "  \u2605" else "") + "\n" + heard(p)) { person(r, h, p) }
+        for (p in h.others()) menu.add("👤", r.called(p.id) + (if (p.admin) "  \u2605" else "") + "\n" + heard(p) + (if (h.admin()) "\n" + version(h, p) else "")) { person(r, h, p) }
         if (h.admin()) {
             menu.add("➕", R.string.invite) { invite(0) }
             menu.add("🚚", R.string.move) { a.tribes.move() }
@@ -67,6 +67,9 @@ class PeoplePages(a: MainActivity) : Pages(a) {
     /** The last sign of life from their phone. It is not a promise that they are there now. */
     fun heard(p: Tribe.Person): String = if (p.heard == 0L) a.getString(R.string.not_heard) else a.getString(R.string.heard,
         DateUtils.getRelativeTimeSpanString(p.heard, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE))
+
+    /** Only the admins are told. Who does not say it may have one from before that. */
+    private fun version(h: Hearth, p: Tribe.Person): String = h.version(p.id).let { if (it == 0) a.getString(R.string.version_unknown) else a.getString(R.string.version_of, it) }
 
     private fun person(r: Radio, h: Hearth, p: Tribe.Person) {
         val menu = Menu(a)

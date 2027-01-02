@@ -17,6 +17,7 @@ import android.text.format.DateFormat
 import android.util.Log
 import java.util.Date
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -48,13 +49,21 @@ class Notices(private val radio: Radio) {
         Updates.channels(radio, nm)
         add(NEAR, R.string.ch_near, NotificationManager.IMPORTANCE_DEFAULT, false)
         add(NOTES, R.string.messages, NotificationManager.IMPORTANCE_HIGH, true)
-        val calls = NotificationChannel(CALLS, says(R.string.calls), NotificationManager.IMPORTANCE_HIGH)
-        calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-        calls.enableVibration(true)
+        val before = nm.getNotificationChannel("calls") // in 1.100 it had the sound, and was not heard: see Ringer
+        val calls = NotificationChannel(CALLS, says(R.string.calls), wanted(before))
+        calls.setSound(null, null)
+        calls.enableVibration(false)
         calls.setShowBadge(false)
         nm.createNotificationChannel(calls)
+        if (before != null) nm.deleteNotificationChannel("calls")
     }
+
+    /** Whoever has silenced calls, or does not want to see them, has said so for the new kind too. */
+    fun wanted(before: NotificationChannel?) = if (before == null) NotificationManager.IMPORTANCE_HIGH else min(before.importance, NotificationManager.IMPORTANCE_HIGH)
+
+    /** May a call be heard? Only where it is also seen who it is: nobody can answer or decline what is nowhere. A test puts another kind here. */
+    @JvmField var ringsIn = CALLS
+    fun canRing() = all().areNotificationsEnabled() && (all().getNotificationChannel(ringsIn)?.importance ?: 0) >= NotificationManager.IMPORTANCE_DEFAULT
 
     /** Would a warning be seen? */
     fun canWarn(): Boolean {
@@ -91,6 +100,16 @@ class Notices(private val radio: Radio) {
             Log.w("lumbre", "foreground", e)
             return false
         }
+    }
+
+    /**
+     * Lumbre was closed and cannot begin again by itself: nothing arrives until somebody opens it. That must not go unnoticed.
+     * Most often Android does not let it, where it may not go on with the screen off. So the next time it is open, it asks for that.
+     */
+    fun shut(yes: Boolean = true) {
+        if (!yes) return all().cancel(SHUT)
+        Vault.prefs(radio).edit().putBoolean("shut", true).apply()
+        all().notify(SHUT, long(NOTES, says(R.string.shut_title), says(R.string.shut_text)).setContentIntent(screen(24, "open")).build())
     }
 
     // ---------------------------------------------------------------- conversations
@@ -145,13 +164,9 @@ class Notices(private val radio: Radio) {
             .setContentIntent(screen(6, "listen@${c.id}")).addAction(button(R.string.listen, 4, "listen@${c.id}")).build())
     }
 
-    /** Somebody calls. It goes on sounding until somebody does something, or they stop. */
-    fun rings(name: String) {
-        val n = begin(CALLS).setContentTitle(says(R.string.call_in, name)).setContentText(says(R.string.call_tap)).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
-            .setContentIntent(screen(22, "call")).build()
-        n.flags = n.flags or Notification.FLAG_INSISTENT
-        all().notify(CALL, n)
-    }
+    /** Somebody calls. It stays until somebody does something, or they stop. What is heard meanwhile comes from Ringer. */
+    fun rings(name: String) = all().notify(CALL, begin(ringsIn).setContentTitle(says(R.string.call_in, name)).setContentText(says(R.string.call_tap)).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
+            .setContentIntent(screen(22, "call")).build())
 
     fun ringsNoMore() = all().cancel(CALL)
 
@@ -278,7 +293,7 @@ class Notices(private val radio: Radio) {
         private const val AIR = "air"
         private const val NEAR = "near"
         private const val NOTES = "notes"
-        private const val CALLS = "calls"
+        private const val CALLS = "rings"
 
         // One of each at a time, except those that also have a tag: conversations, who is late, and what waits in a place
         private const val STAY = 1
@@ -294,5 +309,6 @@ class Notices(private val radio: Radio) {
         private const val RETURNED = 12
         private const val WAITS = 13
         private const val CALL = 14
+        private const val SHUT = 15
     }
 }

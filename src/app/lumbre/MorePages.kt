@@ -279,7 +279,9 @@ class MorePages(a: MainActivity) : Pages(a) {
         val asked = a.prefs.getLong("asked.sleep", 0)
         val now = System.currentTimeMillis()
         if (asked == 0L) a.prefs.edit().putLong("asked.sleep", now - 6 * Keys.DAY).apply() // tomorrow, not on the first day
-        if (r == null || r.hearth.me == 0 || r.recording || asked == 0L || now - asked < 7 * Keys.DAY) return
+        val shut = a.prefs.getBoolean("shut", false) // it has just happened: that does not wait for a week
+        if (r == null || r.hearth.me == 0 || r.recording || !shut && (asked == 0L || now - asked < 7 * Keys.DAY)) return
+        a.prefs.edit().remove("shut").apply()
         if (!a.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
             a.prefs.edit().putLong("asked.sleep", now).apply()
             AlertDialog.Builder(a).setMessage(R.string.notices_off).setNegativeButton(R.string.later, null)

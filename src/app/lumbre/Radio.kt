@@ -81,6 +81,7 @@ class Radio : Service() {
     override fun onCreate() {
         notices.channels()
         if (!notices.stay() || !Vault.any(this)) { // Android would not let us start from the background, or there is no tribe
+            if (Vault.any(this) && !Vault.prefs(this).getBoolean("off", false)) notices.shut()
             stopSelf()
             return
         }
@@ -92,6 +93,7 @@ class Radio : Service() {
         Spent.begin(this)
         nearby.begin()
         on = this
+        notices.shut(false)
         Loud.restore(this)
         val connections = getSystemService(ConnectivityManager::class.java)
         if (connections.activeNetwork == null) relays.network(false) // before the tribes ask for their places

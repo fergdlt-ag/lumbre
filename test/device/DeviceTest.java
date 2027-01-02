@@ -325,6 +325,11 @@ public final class DeviceTest extends Instrumentation {
                 l.call(radio().hearth.peers.me);
                 until("it rings here", 30, () -> notified(14).contains(app.getString(R.string.call_in, "Luna")));
                 shot("call-rings");
+                say("   melody " + shell("settings get system ringtone").trim() + ", volume " + app.getSystemService(android.media.AudioManager.class).getStreamVolume(android.media.AudioManager.STREAM_RING)
+                        + ", mode " + app.getSystemService(android.media.AudioManager.class).getRingerMode());
+                until("and it can be heard", 10, () -> rings());
+                Thread.sleep(6000);
+                check(rings(), "and goes on");
                 android.app.PendingIntent tap = null;
                 for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications()) if (n.getId() == 14) tap = n.getNotification().contentIntent;
                 open();
@@ -332,6 +337,7 @@ public final class DeviceTest extends Instrumentation {
                 check(recordings() == 0, "no microphone while it rings");
                 phone.there = () -> loudOnly; // on a tablet
                 click(R.string.call_answer);
+                until("it stops at once", 5, () -> !rings());
                 until("Luna hears that somebody is there", 30, () -> l.is(Call.State.TALKING));
                 if (Build.VERSION.SDK_INT >= 31) {
                     sees(R.string.call_no_ear);
@@ -356,6 +362,31 @@ public final class DeviceTest extends Instrumentation {
                 l.end();
                 until("a call that nobody took leaves a note", () -> notified(14).contains(app.getString(R.string.call_missed)) && !notified(14).contains(app.getString(R.string.call_in, "Luna")));
                 app.getSystemService(NotificationManager.class).cancelAll();
+
+                android.app.NotificationChannel none = new android.app.NotificationChannel("calls-blocked", "test", NotificationManager.IMPORTANCE_NONE);
+                NotificationManager nm = app.getSystemService(NotificationManager.class);
+                nm.createNotificationChannel(none);
+                String usual = radio().notices.ringsIn;
+                try { // somebody does not want to see calls, and nothing else is switched off
+                    radio().notices.ringsIn = "calls-blocked";
+                    l.call(radio().hearth.peers.me);
+                    until("Luna hears that it rings", 30, () -> l.is(Call.State.RINGING));
+                    Thread.sleep(2000);
+                    check(!rings() && notified(14).isEmpty(), "what is not seen is not heard");
+                    l.end();
+                } finally {
+                    radio().notices.ringsIn = usual;
+                    nm.deleteNotificationChannel("calls-blocked");
+                }
+                check(radio().notices.canRing() && radio().notices.wanted(null) == NotificationManager.IMPORTANCE_HIGH && radio().notices.wanted(none) == NotificationManager.IMPORTANCE_NONE, "and whoever had switched them off keeps them so");
+                Ringer bell = new Ringer(app); // nobody tells it that the call is over
+                runOnMainSync(() -> bell.start(3000));
+                until("it rings", 3, () -> rings());
+                Thread.sleep(1500);
+                runOnMainSync(() -> bell.start(5000)); // and another one comes
+                Thread.sleep(3000);
+                check(rings() && awakeFor("lumbre:ring"), "the end of the first is not that of the second");
+                until("it stops by itself", 5, () -> !rings() && !awakeFor("lumbre:ring"));
                 home();
             } finally { // the next test finds the phone as it was, whatever happened
                 runOnMainSync(phone::close);
@@ -1629,8 +1660,40 @@ public final class DeviceTest extends Instrumentation {
             check(!radio().listening && radio().speaking == null, "in silence");
             open();
         });
+        test("asks-after-closing", () -> {
+            home();
+            shell("dumpsys deviceidle whitelist -app.lumbre");
+            away();
+            radio().notices.shut(true); // as when Android has not let it begin again
+            until("it says that nothing arrives", () -> notified(15).contains(app.getString(R.string.shut_title)));
+            open();
+            home(); // answers "later" to whatever is asked
+            check(!Vault.prefs(app).getBoolean("shut", false), "it has asked at once, and only once");
+            radio().notices.shut(true);
+            runOnMainSync(() -> ((MainActivity) screen).getMore().arrive());
+            until("about the screen off", () -> find(root(), app.getString(R.string.battery_help), 1) != null);
+            until("later", () -> { answer(""); return find(root(), app.getString(R.string.battery_help), 1) == null; });
+            runOnMainSync(() -> ((MainActivity) screen).getMore().arrive());
+            Thread.sleep(1500);
+            check(find(root(), app.getString(R.string.battery_help), 1) == null, "and not again for a week");
+            runOnMainSync(() -> radio().notices.shut(false));
+            until("and the notice goes once it listens", () -> notified(15).isEmpty());
+        });
         test("last-heard", () -> {
             home();
+            if (radio().hearth.version(ben.h.me) == 0) {
+                click(R.string.more);
+                click(R.string.family);
+                sees(R.string.version_unknown); // his does not say it
+                ben.h.version = 84;
+                radio().hearth.hello();
+                until("Ben's version is known", 90, () -> radio().hearth.version(ben.h.me) == 84);
+                back();
+                click(R.string.more);
+                click(R.string.family);
+                sees(app.getString(R.string.version_of, 84));
+                back();
+            }
             pick(luna);
             sees(app.getString(R.string.heard, ""));
             check(System.currentTimeMillis() - radio().hearth.tribe.get(luna.h.me).heard < 60_000, "a moment ago");
@@ -3382,6 +3445,23 @@ public final class DeviceTest extends Instrumentation {
             }
         }
         return false;
+    }
+
+    /** Does the phone ring, as for a telephone call? What Android plays at this moment, and for what. */
+    private boolean rings() {
+        StringBuilder all = new StringBuilder();
+        boolean yes = false;
+        for (android.media.AudioPlaybackConfiguration c : app.getSystemService(android.media.AudioManager.class).getActivePlaybackConfigurations()) {
+            all.append(c.getAudioAttributes().getUsage()).append(' ');
+            yes |= c.getAudioAttributes().getUsage() == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE;
+        }
+        android.util.Log.i("lumbretest", "sounds: " + all);
+        return yes;
+    }
+
+    /** Does this keep the phone awake now? Android also writes down what did so before, in another way. */
+    private boolean awakeFor(String what) throws Exception {
+        return java.util.regex.Pattern.compile("PARTIAL_WAKE_LOCK\\s+'" + what + "'").matcher(shell("dumpsys power")).find();
     }
 
     /** How many microphones are open for a call. */
