@@ -61,7 +61,9 @@ if running; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-upd
 # Android closes an app when it needs the memory. Afterwards Lumbre listens again, or says that it cannot.
 # Not right after it was on the screen: for some seconds Android still allows everything
 closes() { adb shell input keyevent HOME; sleep 20; adb shell su 0 kill -9 $(adb shell pidof app.lumbre | tr -d '\r'); }
-listens() { adb shell dumpsys activity services app.lumbre | grep -q 'isForeground=true'; }
+listens() { # a service that waits for its turn to begin again still looks as it was, so its process has to be there too
+    [ -n "$(adb shell pidof app.lumbre | tr -d '\r')" ] && adb shell dumpsys activity services app.lumbre | grep -q 'isForeground=true'
+}
 says() { adb shell dumpsys notification --noredact | grep -A60 'pkg=app.lumbre.* id=15 ' | grep -q 'Messages are not arriving'; }
 wait_for() { for i in $(seq 1 45); do "$@" && return; sleep 2; done; return 1; }
 either() { listens || says; }
@@ -72,7 +74,7 @@ exempt() { # may it go on with the screen off? yes or no, and it has to be so
 asks() { adb shell uiautomator dump /sdcard/window.xml > /dev/null 2>&1; adb shell cat /sdcard/window.xml | grep -q 'With the screen off'; }
 closed() {
     exempt no || { echo "FAILED says-when-closed: the permission is still there"; return; }
-    closes; sleep 3
+    closes; sleep 12
     wait_for either || { echo "FAILED says-when-closed"; return; }
     if listens; then
         [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 31 ] || { echo "FAILED says-when-closed: Android let it begin again, so this was not tried"; return; }
@@ -89,7 +91,7 @@ closed() {
 awake() {
     exempt yes || { echo "FAILED wakes-after-kill: no permission"; return; }
     adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 4
-    closes; sleep 3
+    closes; sleep 12
     wait_for listens && ! says || { exempt no; echo "FAILED wakes-after-kill"; return; }
     exempt no || { echo "FAILED wakes-after-kill: the permission stays"; return; } # what comes next is for everybody, who does not have it
     echo "ok wakes-after-kill"
