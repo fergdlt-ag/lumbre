@@ -683,16 +683,33 @@ public final class DeviceTest extends Instrumentation {
             phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET)); // somebody pulls the headphones out
             sees(R.string.call_waits);
             until("nothing goes in or out", () -> recordings() == 0);
-            java.util.function.BooleanSupplier well = phone.place;
-            for (int n = 0; n < 2; n++) {
-                boolean breaks = n == 1;
-                phone.place = () -> { if (breaks) throw new IllegalStateException("no such device"); return false; };
+            java.util.function.Predicate<android.media.AudioDeviceInfo> well = phone.take;
+            if (Build.VERSION.SDK_INT >= 31) {
+                for (boolean breaks : new boolean[]{false, true}) {
+                    phone.take = to -> { if (breaks) throw new IllegalStateException("no such device"); return false; };
+                    click(R.string.call_resume);
+                    Thread.sleep(1500);
+                    check(recordings() == 0 && phone.getCalls().getNow().getHeld(), "not while the sound would come out somewhere else");
+                }
+                phone.take = well;
                 click(R.string.call_resume);
-                Thread.sleep(1500);
-                check(recordings() == 0 && phone.getCalls().getNow().getHeld(), "not while the sound would come out somewhere else");
-            }
-            phone.place = well;
-            click(R.string.call_resume);
+                until("until the person goes on", () -> recordings() == 1);
+                if (!phone.getLoud()) click(R.string.call_loud);
+                until("on the loudspeaker", () -> phone.getLoud());
+                click(R.string.call_mute);
+                phone.take = to -> false; // Android does not give the sound back to the ear
+                click(R.string.call_ear);
+                sees(R.string.call_waits);
+                check(recordings() == 0 && phone.silent(), "then nothing more comes out of the loudspeaker");
+                click(R.string.call_resume);
+                Thread.sleep(1000);
+                check(phone.silent() && phone.getCalls().getNow().getHeld(), "nor after trying again, as long as it does not");
+                phone.take = well;
+                click(R.string.call_resume);
+                until("until it does", () -> !phone.silent());
+                check(recordings() == 0 && phone.getCalls().getNow().getMuted(), "and a closed microphone stays closed");
+                click(R.string.call_unmute);
+            } else click(R.string.call_resume);
             until("until the person goes on", () -> recordings() == 1);
             android.media.AudioManager audio = app.getSystemService(android.media.AudioManager.class);
             android.media.AudioFocusRequest other = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).build();

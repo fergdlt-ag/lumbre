@@ -21,7 +21,7 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.util.Collections
-import java.util.function.BooleanSupplier
+import java.util.function.Predicate
 
 /** Calls on this phone: what Switchboard needs of Android. The sound of it is in CallSound, the screen in CallPages. */
 class Phone(private val radio: Radio) : Switchboard.World {
@@ -86,6 +86,9 @@ class Phone(private val radio: Radio) : Switchboard.World {
     fun person(c: Call) = radio.camp(c.peer.tribe)?.hearth?.tribe?.byDevice(c.peer.device)
 
     fun straight() = board.wire?.straight() == true
+
+    /** Does nothing of the call come out of this phone? */
+    fun silent() = sound?.play != true
 
     /** How much of what they said waits to be heard. */
     fun waiting() = board.wire?.sound?.waiting() ?: 0
@@ -275,7 +278,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
     private fun route(): Boolean {
         if (!busy) return true
         val well = try {
-            place.asBoolean
+            place()
         } catch (e: RuntimeException) {
             Log.w("lumbre", "audio route", e)
             false
@@ -284,21 +287,29 @@ class Phone(private val radio: Radio) : Switchboard.World {
         return well
     }
 
-    /** Headphones if there are any, or else the ear. Or the loudspeaker, if somebody wants it. False if what was for the ears would come out in the room. A test puts another here. */
-    @JvmField var place = BooleanSupplier { choose() }
+    /** Headphones if there are any, or else the ear. Or the loudspeaker, if somebody wants it, or if the phone has nothing else. False if it cannot be there. */
+    private fun place(): Boolean {
+        if (Build.VERSION.SDK_INT < 31) {
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = loud // with headphones, Android takes those
+            near(!loud && !Loud.outside(radio))
+            return true
+        }
+        val there = audio.availableCommunicationDevices
+        val to = (if (loud) there.firstOrNull { it.type == SPEAKER } else there.firstOrNull { it.type in OWN } ?: there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }) ?: there.firstOrNull { it.type == SPEAKER } ?: return false
+        if (!take.test(to)) return false
+        loud = to.type == SPEAKER // a tablet has no ear, and the button says so
+        near(to.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        return true
+    }
 
-    private fun choose(): Boolean {
-        var own: AudioDeviceInfo? = null
-        var well = true
-        if (Build.VERSION.SDK_INT >= 31) {
-            val there = audio.availableCommunicationDevices
-            own = there.firstOrNull { it.type in OWN }
-            val to = if (loud) there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } else own ?: there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-            if (to != null) well = audio.setCommunicationDevice(to) || to !== own
-        } else @Suppress("DEPRECATION") { audio.isSpeakerphoneOn = loud }
-        if (!loud && own == null) ear.acquire(4 * 3_600_000L)
+    /** Asks Android for it. A test puts another here. */
+    @JvmField var take = Predicate<AudioDeviceInfo> { Build.VERSION.SDK_INT >= 31 && audio.setCommunicationDevice(it) }
+
+    /** At the ear the screen goes off, so that the cheek presses nothing. */
+    private fun near(yes: Boolean) {
+        if (yes) ear.acquire(4 * 3_600_000L)
         else if (ear.isHeld) ear.release()
-        return well
     }
 
     private val devices = object : AudioDeviceCallback() {
@@ -331,6 +342,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
     }
 
     companion object {
+        private const val SPEAKER = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         private val OWN = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 26, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 22) // 26: Bluetooth LE, 22: USB
 
         // For now only for those who want to try them: More > Calls
