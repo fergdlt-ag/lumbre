@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 test/device/build.sh .
 O=build/device; PART=${1:-all}; rm -f $O/*.txt
-LIFE="wakes-after-update wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
+LIFE="wakes-after-update says-when-closed wakes-after-kill wakes-after-restart stays-off survives-update sealed-files switch-off leave join is-it-really scan-photo used-qr removed come-back"
 CALLS="calls"
 AUDIO="talk sound listen talk-with-keys late-voice volume signs"
 TRAILS="late-route outing waits-in-a-place mountain-guide my-shadow stop-sharing"
@@ -58,6 +58,22 @@ adb shell input keyevent HOME; sleep 2
 adb install --no-incremental -r Lumbre.apk
 await 8
 if running; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
+# Android closes an app when it needs the memory. Afterwards Lumbre listens again, or says that it cannot
+closes() { adb shell input keyevent HOME; sleep 2; adb shell su 0 kill -9 $(adb shell pidof app.lumbre | tr -d '\r'); }
+listens() { adb shell dumpsys activity services app.lumbre | grep -q 'isForeground=true'; }
+says() { adb shell dumpsys notification --noredact | grep -A60 'pkg=app.lumbre.* id=15 ' | grep -q 'Messages are not arriving'; }
+wait_for() { for i in $(seq 1 45); do "$@" && return; sleep 2; done; return 1; }
+either() { listens || says; }
+echo "== closed"
+adb shell dumpsys deviceidle whitelist -app.lumbre || true
+closes; sleep 3
+if wait_for either; then echo "ok says-when-closed"; else echo "FAILED says-when-closed"; fi | tee -a $O/update.txt
+listens && echo "   it listens again" || echo "   it says that it cannot"
+adb shell am start -W -n app.lumbre/.MainActivity > /dev/null; sleep 4
+adb shell dumpsys deviceidle whitelist +app.lumbre || true
+closes; sleep 3
+if wait_for listens && ! says; then echo "ok wakes-after-kill"; else echo "FAILED wakes-after-kill"; fi | tee -a $O/update.txt
+adb logcat -d | grep -E 'ForegroundService|lumbre.*foreground|Scheduling restart.*lumbre|Background start not allowed.*lumbre' | tail -12 || true
 restart() { # the phone goes off and on again
     adb reboot; sleep 5
     adb wait-for-device

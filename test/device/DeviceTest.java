@@ -1631,6 +1631,19 @@ public final class DeviceTest extends Instrumentation {
         });
         test("last-heard", () -> {
             home();
+            if (radio().hearth.version(ben.h.me) == 0) {
+                click(R.string.more);
+                click(R.string.family);
+                sees(R.string.version_unknown); // his does not say it
+                ben.h.version = 84;
+                radio().hearth.hello();
+                until("Ben's version is known", 90, () -> radio().hearth.version(ben.h.me) == 84);
+                back();
+                click(R.string.more);
+                click(R.string.family);
+                sees(app.getString(R.string.version_of, 84));
+                back();
+            }
             pick(luna);
             sees(app.getString(R.string.heard, ""));
             check(System.currentTimeMillis() - radio().hearth.tribe.get(luna.h.me).heard < 60_000, "a moment ago");

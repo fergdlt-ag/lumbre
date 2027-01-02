@@ -93,6 +93,16 @@ class Notices(private val radio: Radio) {
         }
     }
 
+    /**
+     * Android has closed Lumbre and does not let it begin again by itself: nothing arrives until somebody opens it. That must not go unnoticed.
+     * It happens where Lumbre may not go on with the screen off, and the next time it is open it asks for that.
+     */
+    fun shut(yes: Boolean = true) {
+        if (!yes) return all().cancel(SHUT)
+        Vault.prefs(radio).edit().putBoolean("shut", true).apply()
+        all().notify(SHUT, long(NOTES, says(R.string.shut_title), says(R.string.shut_text)).setContentIntent(screen(24, "open")).build())
+    }
+
     // ---------------------------------------------------------------- conversations
 
     /** Something has changed in the conversation of this message. */
@@ -294,5 +304,6 @@ class Notices(private val radio: Radio) {
         private const val RETURNED = 12
         private const val WAITS = 13
         private const val CALL = 14
+        private const val SHUT = 15
     }
 }
