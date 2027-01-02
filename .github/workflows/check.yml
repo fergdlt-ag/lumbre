@@ -61,6 +61,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { android: 36, kind: google_apis, part: calls }
           - { android: 36, kind: google_apis, part: day }
           - { android: 36, kind: google_apis, part: roads }
           - { android: 36, kind: google_apis, part: life }

@@ -22,10 +22,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { android: 26, kind: default, part: calls }
           - { android: 26, kind: default, part: day }
           - { android: 26, kind: default, part: roads }
           - { android: 26, kind: default, part: life }
           - { android: 26, kind: default, part: scan }
+          - { android: 30, kind: default, part: calls }
           - { android: 30, kind: default, part: day }
           - { android: 30, kind: default, part: roads }
           - { android: 30, kind: default, part: life }

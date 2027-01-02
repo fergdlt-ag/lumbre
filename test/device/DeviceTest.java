@@ -69,7 +69,7 @@ public final class DeviceTest extends Instrumentation {
             all.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(all);
             broker = new Broker();
-            if (phase.equals("light") || phase.equals("day") || phase.equals("roads")) light();
+            if (Arrays.asList("light", "calls", "day", "roads").contains(phase)) light();
             else if (phase.equals("seed")) seed();
             else if (phase.equals("off")) off();
             else if (phase.equals("again")) again();
@@ -77,7 +77,8 @@ public final class DeviceTest extends Instrumentation {
             else if (phase.equals("install")) install();
             else if (phase.equals("installed")) installed();
             else if (phase.equals("scan")) scan();
-            else join();
+            else if (phase.equals("join")) join();
+            else throw new IllegalArgumentException("no such part: " + phase);
         } catch (Throwable e) {
             failed++;
             say("FAILED setup " + e);
@@ -176,11 +177,194 @@ public final class DeviceTest extends Instrumentation {
         Thread.sleep(3000); // written down
     }
 
-    /** In two halves, so that two phones can do it at the same time. */
+    /** In parts, so that several phones can do it at the same time. Each begins with a family of its own. */
     private void light() throws Exception {
         begin();
-        if (!phase.equals("roads")) day();
-        if (!phase.equals("day")) roads();
+        boolean all = phase.equals("light");
+        if (all || phase.equals("calls")) calls();
+        if (all || phase.equals("day")) day();
+        if (all || phase.equals("roads")) roads();
+    }
+
+    /** One person talks with another as on a telephone. It needs a family and nothing else. */
+    private void calls() throws Exception {
+        test("calls", () -> {
+            home();
+            Pal.Calling l = luna.calls = luna.new Calling(words());
+            Phone phone = radio().getPhone();
+            List<Integer> loudOnly = Collections.singletonList(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+            java.util.function.Supplier<List<Integer>> all = () -> Arrays.asList(android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+            java.util.function.Predicate<Integer> well = kind -> true;
+            phone.there = all; // the emulated one has no ear: it has to believe that it does
+            phone.take = well;
+            l.call(radio().hearth.peers.me);
+            Thread.sleep(4000);
+            check(phone.getCalls().getNow() == null && notified(14).isEmpty(), "whoever has not switched them on is not called");
+            l.end();
+            click(R.string.more);
+            click(R.string.calls);
+            click(R.string.calls_straight);
+            click(android.R.string.ok);
+            check(Phone.Companion.mode(app) == Phone.STRAIGHT, "only straight");
+            click(R.string.more);
+            click(R.string.calls);
+            click(R.string.calls_relay);
+            click(android.R.string.ok);
+            pick(luna);
+            click(R.string.messages);
+
+            click(R.string.call); // we call
+            until("it rings at Luna's", 30, () -> l.is(Call.State.RINGING));
+            sees(R.string.call_rings);
+            check(recordings() == 0, "no microphone before she answers");
+            l.answer();
+            until("both talk", 30, () -> l.is(Call.State.TALKING) && phone.getCalls().getNow().getState() == Call.State.TALKING);
+            until("the microphone is open", () -> recordings() == 1);
+            until("the sound goes straight", 30, () -> phone.straight());
+            sees(R.string.call_straight);
+            int before = l.heard;
+            Thread.sleep(4000);
+            int got = l.heard - before, waits = phone.waiting();
+            say("   in four seconds Luna hears " + got + " of 200 frames; " + waits + " frames wait here");
+            check(got > 150 && waits < 40, "Luna hears us, and what she says does not pile up");
+            shot("call");
+            radio().talk(true, Collections.emptySet());
+            check(!radio().recording, "the walkie keeps quiet meanwhile");
+            click(R.string.call_mute);
+            until("the microphone is closed", () -> recordings() == 0);
+            before = l.heard;
+            Thread.sleep(2000);
+            check(l.heard - before > 70, "and from outside nobody sees it");
+            click(R.string.call_unmute);
+            until("open again", () -> recordings() == 1);
+            phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET)); // somebody pulls the headphones out
+            sees(R.string.call_waits);
+            until("nothing goes in or out", () -> recordings() == 0);
+            if (Build.VERSION.SDK_INT >= 31) {
+                for (boolean breaks : new boolean[]{false, true}) {
+                    phone.take = to -> { if (breaks) throw new IllegalStateException("no such device"); return false; };
+                    click(R.string.call_resume);
+                    Thread.sleep(1500);
+                    check(recordings() == 0 && phone.getCalls().getNow().getHeld(), "not while the sound would come out somewhere else");
+                }
+                phone.take = well;
+                click(R.string.call_resume);
+                until("until the person goes on", () -> recordings() == 1);
+                if (!phone.getLoud()) click(R.string.call_loud);
+                until("on the loudspeaker", () -> phone.getLoud());
+                click(R.string.call_mute);
+                phone.take = to -> false; // Android does not give the sound back to the ear
+                click(R.string.call_ear);
+                sees(R.string.call_waits);
+                check(recordings() == 0 && phone.silent(), "then nothing more comes out of the loudspeaker");
+                click(R.string.call_resume);
+                Thread.sleep(1000);
+                check(phone.silent() && phone.getCalls().getNow().getHeld(), "nor after trying again, as long as it does not");
+                phone.take = well;
+                click(R.string.call_resume);
+                until("until it does", () -> !phone.silent());
+                check(recordings() == 0 && phone.getCalls().getNow().getMuted(), "and a closed microphone stays closed");
+                click(R.string.call_unmute);
+
+                // A tablet, which has only the loudspeaker. Somebody used headphones, and pulls them out
+                phone.there = () -> loudOnly;
+                phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
+                sees(R.string.call_no_ear);
+                click(R.string.call_resume);
+                Thread.sleep(1000);
+                check(phone.silent() && recordings() == 0 && !phone.getLoud(), "what was for the ears does not come out of the loudspeaker");
+                phone.there = all; // and in again
+                click(R.string.call_resume);
+                until("it goes on where it was", () -> recordings() == 1 && !phone.getLoud());
+                phone.there = () -> loudOnly;
+                phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
+                click(R.string.call_loud);
+                check(phone.silent(), "nor by choosing it, until they go on");
+                click(R.string.call_resume);
+                until("aloud, because they wanted it", () -> recordings() == 1 && phone.getLoud());
+                sees(R.string.call_aloud); // and not "back to the ear", which is not there
+                phone.there = all;
+                radio().changed();
+                click(R.string.call_ear);
+                until("back at the ear", () -> recordings() == 1 && !phone.getLoud());
+            } else click(R.string.call_resume);
+            until("until the person goes on", () -> recordings() == 1);
+            android.media.AudioManager audio = app.getSystemService(android.media.AudioManager.class);
+            android.media.AudioFocusRequest other = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).build();
+            audio.requestAudioFocus(other); // as a normal phone call does
+            sees(R.string.call_waits);
+            until("it waits for that one too", () -> recordings() == 0);
+            audio.abandonAudioFocusRequest(other);
+            Thread.sleep(1500);
+            check(recordings() == 0, "and does not go on by itself");
+            click(R.string.call_resume);
+            until("open once more", () -> recordings() == 1);
+            l.far = true; // she goes out of the Wi-Fi
+            until("then it goes through the relay", 30, () -> !phone.straight());
+            sees(R.string.call_relay);
+            Thread.sleep(2000);
+            before = l.heard;
+            Thread.sleep(4000);
+            say("   through the relay " + (l.heard - before) + " of 200");
+            check(l.heard - before > 140, "and she still hears us");
+            click(R.string.call_end);
+            until("both are free", () -> l.is(Call.State.ENDED) && recordings() == 0);
+            click(R.string.call_close);
+            sees(app.getString(R.string.write_to, "Luna"));
+
+            away(); // she calls
+            l.far = false;
+            l.call(radio().hearth.peers.me);
+            until("it rings here", 30, () -> notified(14).contains(app.getString(R.string.call_in, "Luna")));
+            shot("call-rings");
+            android.app.PendingIntent tap = null;
+            for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications()) if (n.getId() == 14) tap = n.getNotification().contentIntent;
+            open();
+            tap.send();
+            check(recordings() == 0, "no microphone while it rings");
+            phone.there = () -> loudOnly; // on a tablet
+            click(R.string.call_answer);
+            until("Luna hears that somebody is there", 30, () -> l.is(Call.State.TALKING));
+            if (Build.VERSION.SDK_INT >= 31) {
+                sees(R.string.call_no_ear);
+                Thread.sleep(1000);
+                check(phone.silent() && recordings() == 0 && !phone.getLoud(), "nothing in the room before somebody chooses it");
+                phone.there = all; // headphones, just then
+                click(R.string.call_resume);
+            }
+            until("both talk again", 30, () -> !phone.getLoud() && recordings() == 1 && notified(14).isEmpty());
+            l.end();
+            until("she hangs up", () -> phone.getCalls().getNow().getState() == Call.State.ENDED && recordings() == 0);
+            sees(R.string.call_over);
+            click(R.string.call_close);
+
+            l.call(radio().hearth.peers.me);
+            click(R.string.call_decline);
+            until("she is told", () -> l.is(Call.State.ENDED) && l.call().getWhy() == Call.Why.DECLINED);
+            until("the screen goes by itself", 15, () -> find(app.getString(R.string.call_declined)) == null);
+            away();
+            l.call(radio().hearth.peers.me);
+            until("it rings", 30, () -> notified(14).contains(app.getString(R.string.call_in, "Luna")));
+            l.end();
+            until("a call that nobody took leaves a note", () -> notified(14).contains(app.getString(R.string.call_missed)) && !notified(14).contains(app.getString(R.string.call_in, "Luna")));
+            app.getSystemService(NotificationManager.class).cancelAll();
+            l.close();
+            luna.calls = null;
+            home();
+        });
+    }
+
+    /** Something to say, coded as the microphone would: two seconds that go up and down. */
+    private List<byte[]> words() throws Exception {
+        List<byte[]> all = new java.util.ArrayList<>();
+        int[] n = {0};
+        Voice.encode((raw, size) -> {
+            java.nio.ShortBuffer b = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            for (int i = 0; i < size / 2; i++, n[0]++) b.put((short) (6000 * Math.sin(n[0] * (.05 + .03 * Math.sin(n[0] / 4000.)))));
+            return n[0] > 2 * Voice.RATE ? 0 : size;
+        }, () -> true, all::add);
+        check(all.size() >= 15, "two seconds of speech: " + all.size());
+        return all;
     }
 
     /** What a family does with it. */
@@ -635,170 +819,6 @@ public final class DeviceTest extends Instrumentation {
             until("Luna hears it", () -> luna.latest(Item.VOICE) != before && whole(luna));
             Thread.sleep(500);
             check(Loud.get(app) == loud, "and the volume is what it was");
-        });
-        test("calls", () -> {
-            home();
-            Pal.Calling l = luna.calls = luna.new Calling(speech);
-            Phone phone = radio().getPhone();
-            List<Integer> loudOnly = Collections.singletonList(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
-            java.util.function.Supplier<List<Integer>> all = () -> Arrays.asList(android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
-            java.util.function.Predicate<Integer> well = kind -> true;
-            phone.there = all; // the emulated one has no ear: it has to believe that it does
-            phone.take = well;
-            l.call(radio().hearth.peers.me);
-            Thread.sleep(4000);
-            check(phone.getCalls().getNow() == null && notified(14).isEmpty(), "whoever has not switched them on is not called");
-            l.end();
-            click(R.string.more);
-            click(R.string.calls);
-            click(R.string.calls_straight);
-            click(android.R.string.ok);
-            check(Phone.Companion.mode(app) == Phone.STRAIGHT, "only straight");
-            click(R.string.more);
-            click(R.string.calls);
-            click(R.string.calls_relay);
-            click(android.R.string.ok);
-            pick(luna);
-            click(R.string.messages);
-
-            click(R.string.call); // we call
-            until("it rings at Luna's", 30, () -> l.is(Call.State.RINGING));
-            sees(R.string.call_rings);
-            check(recordings() == 0, "no microphone before she answers");
-            l.answer();
-            until("both talk", 30, () -> l.is(Call.State.TALKING) && phone.getCalls().getNow().getState() == Call.State.TALKING);
-            until("the microphone is open", () -> recordings() == 1);
-            until("the sound goes straight", 30, () -> phone.straight());
-            sees(R.string.call_straight);
-            int before = l.heard;
-            Thread.sleep(4000);
-            int got = l.heard - before, waits = phone.waiting();
-            say("   in four seconds Luna hears " + got + " of 200 frames; " + waits + " frames wait here");
-            check(got > 150 && waits < 40, "Luna hears us, and what she says does not pile up");
-            shot("call");
-            radio().talk(true, Collections.emptySet());
-            check(!radio().recording, "the walkie keeps quiet meanwhile");
-            click(R.string.call_mute);
-            until("the microphone is closed", () -> recordings() == 0);
-            before = l.heard;
-            Thread.sleep(2000);
-            check(l.heard - before > 70, "and from outside nobody sees it");
-            click(R.string.call_unmute);
-            until("open again", () -> recordings() == 1);
-            phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET)); // somebody pulls the headphones out
-            sees(R.string.call_waits);
-            until("nothing goes in or out", () -> recordings() == 0);
-            if (Build.VERSION.SDK_INT >= 31) {
-                for (boolean breaks : new boolean[]{false, true}) {
-                    phone.take = to -> { if (breaks) throw new IllegalStateException("no such device"); return false; };
-                    click(R.string.call_resume);
-                    Thread.sleep(1500);
-                    check(recordings() == 0 && phone.getCalls().getNow().getHeld(), "not while the sound would come out somewhere else");
-                }
-                phone.take = well;
-                click(R.string.call_resume);
-                until("until the person goes on", () -> recordings() == 1);
-                if (!phone.getLoud()) click(R.string.call_loud);
-                until("on the loudspeaker", () -> phone.getLoud());
-                click(R.string.call_mute);
-                phone.take = to -> false; // Android does not give the sound back to the ear
-                click(R.string.call_ear);
-                sees(R.string.call_waits);
-                check(recordings() == 0 && phone.silent(), "then nothing more comes out of the loudspeaker");
-                click(R.string.call_resume);
-                Thread.sleep(1000);
-                check(phone.silent() && phone.getCalls().getNow().getHeld(), "nor after trying again, as long as it does not");
-                phone.take = well;
-                click(R.string.call_resume);
-                until("until it does", () -> !phone.silent());
-                check(recordings() == 0 && phone.getCalls().getNow().getMuted(), "and a closed microphone stays closed");
-                click(R.string.call_unmute);
-
-                // A tablet, which has only the loudspeaker. Somebody used headphones, and pulls them out
-                phone.there = () -> loudOnly;
-                phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
-                sees(R.string.call_no_ear);
-                click(R.string.call_resume);
-                Thread.sleep(1000);
-                check(phone.silent() && recordings() == 0 && !phone.getLoud(), "what was for the ears does not come out of the loudspeaker");
-                phone.there = all; // and in again
-                click(R.string.call_resume);
-                until("it goes on where it was", () -> recordings() == 1 && !phone.getLoud());
-                phone.there = () -> loudOnly;
-                phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
-                click(R.string.call_loud);
-                check(phone.silent(), "nor by choosing it, until they go on");
-                click(R.string.call_resume);
-                until("aloud, because they wanted it", () -> recordings() == 1 && phone.getLoud());
-                sees(R.string.call_aloud); // and not "back to the ear", which is not there
-                phone.there = all;
-                radio().changed();
-                click(R.string.call_ear);
-                until("back at the ear", () -> recordings() == 1 && !phone.getLoud());
-            } else click(R.string.call_resume);
-            until("until the person goes on", () -> recordings() == 1);
-            android.media.AudioManager audio = app.getSystemService(android.media.AudioManager.class);
-            android.media.AudioFocusRequest other = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).build();
-            audio.requestAudioFocus(other); // as a normal phone call does
-            sees(R.string.call_waits);
-            until("it waits for that one too", () -> recordings() == 0);
-            audio.abandonAudioFocusRequest(other);
-            Thread.sleep(1500);
-            check(recordings() == 0, "and does not go on by itself");
-            click(R.string.call_resume);
-            until("open once more", () -> recordings() == 1);
-            l.far = true; // she goes out of the Wi-Fi
-            until("then it goes through the relay", 30, () -> !phone.straight());
-            sees(R.string.call_relay);
-            Thread.sleep(2000);
-            before = l.heard;
-            Thread.sleep(4000);
-            say("   through the relay " + (l.heard - before) + " of 200");
-            check(l.heard - before > 140, "and she still hears us");
-            click(R.string.call_end);
-            until("both are free", () -> l.is(Call.State.ENDED) && recordings() == 0);
-            click(R.string.call_close);
-            sees(app.getString(R.string.write_to, "Luna"));
-
-            away(); // she calls
-            l.far = false;
-            l.call(radio().hearth.peers.me);
-            until("it rings here", 30, () -> notified(14).contains(app.getString(R.string.call_in, "Luna")));
-            shot("call-rings");
-            android.app.PendingIntent tap = null;
-            for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications()) if (n.getId() == 14) tap = n.getNotification().contentIntent;
-            open();
-            tap.send();
-            check(recordings() == 0, "no microphone while it rings");
-            phone.there = () -> loudOnly; // on a tablet
-            click(R.string.call_answer);
-            until("Luna hears that somebody is there", 30, () -> l.is(Call.State.TALKING));
-            if (Build.VERSION.SDK_INT >= 31) {
-                sees(R.string.call_no_ear);
-                Thread.sleep(1000);
-                check(phone.silent() && recordings() == 0 && !phone.getLoud(), "nothing in the room before somebody chooses it");
-                phone.there = all; // headphones, just then
-                click(R.string.call_resume);
-            }
-            until("both talk again", 30, () -> !phone.getLoud() && recordings() == 1 && notified(14).isEmpty());
-            l.end();
-            until("she hangs up", () -> phone.getCalls().getNow().getState() == Call.State.ENDED && recordings() == 0);
-            sees(R.string.call_over);
-            click(R.string.call_close);
-
-            l.call(radio().hearth.peers.me);
-            click(R.string.call_decline);
-            until("she is told", () -> l.is(Call.State.ENDED) && l.call().getWhy() == Call.Why.DECLINED);
-            until("the screen goes by itself", 15, () -> find(app.getString(R.string.call_declined)) == null);
-            away();
-            l.call(radio().hearth.peers.me);
-            until("it rings", 30, () -> notified(14).contains(app.getString(R.string.call_in, "Luna")));
-            l.end();
-            until("a call that nobody took leaves a note", () -> notified(14).contains(app.getString(R.string.call_missed)) && !notified(14).contains(app.getString(R.string.call_in, "Luna")));
-            app.getSystemService(NotificationManager.class).cancelAll();
-            l.close();
-            luna.calls = null;
-            home();
         });
         test("late-voice", () -> {
             home();
