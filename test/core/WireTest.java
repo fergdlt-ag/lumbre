@@ -23,7 +23,7 @@ final class WireTest {
         final List<byte[]> seen = new ArrayList<>(); // by whoever listens to the relay
         byte[] last; // and the last one of Ana
         byte[] near; // and the last one that went straight from Ana
-        int relayed, direct, follows;
+        int relayed, direct;
 
         void at(long ms, Runnable what) { plans.add(new Object[]{now + ms, order++, what}); }
 
@@ -84,7 +84,7 @@ final class WireTest {
 
         @Override public boolean relays() { return relays; }
 
-        @Override public void follow(int tribe, String topic, boolean yes) { if (yes) air.follows++; if (yes) topics.add(topic); else topics.remove(topic); }
+        @Override public void follow(int tribe, String topic, boolean yes) { if (yes) topics.add(topic); else topics.remove(topic); }
 
         @Override public void relay(int tribe, String topic, byte[] packet) {
             air.relayed++;
@@ -201,7 +201,6 @@ final class WireTest {
         Phone[] p = two();
         Phone ana = p[0], ben = p[1];
         Air air = ana.air;
-        ana.relays = false;
         talk(ana, ben);
         check(ana.talks() && ben.talks() && ana.board.getWire().getTopic().equals(ben.board.getWire().getTopic()), "Ana calls, Ben answers, both have the keys and talk");
         air.pass(5000);
