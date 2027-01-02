@@ -8,11 +8,13 @@ import static app.lumbre.CoreTest.check;
 final class SeekerTest {
     private static final class Air implements Seeker.Air {
         long now = 100_000;
-        boolean off, hasty;
+        boolean off, hasty, stuck;
         final List<String> did = new ArrayList<>();
         final List<Object[]> plans = new ArrayList<>();
 
         @Override public long now() { return now; }
+
+        @Override public boolean on() { return !off; }
 
         final List<Runnable> failures = new ArrayList<>(); // what Android calls for each search, if it thinks better of it
         int running;
@@ -24,7 +26,7 @@ final class SeekerTest {
             running++;
             if (hasty) failed.run();
             return () -> {
-                if (off) throw new IllegalStateException("off");
+                if (off || stuck) throw new IllegalStateException("no");
                 did.add("stop");
                 running--;
             };
@@ -100,12 +102,30 @@ final class SeekerTest {
         t.want(true);
         b.did();
         b.off = true;
+        b.running = 0; // Android ends them all
         b.pass(7000, false);
         check(b.did().isEmpty(), "without Bluetooth nothing runs, and nothing breaks");
         b.off = false;
         b.pass(240_000, false);
         t.want(true);
-        check(b.did().equals("gently"), "and the next pulse begins again");
+        check(b.did().equals("gently") && b.running == 1, "and the next pulse begins again");
+
+        // Bluetooth is on, and Android still does not let us end it
+        b.pass(60_000, false);
+        b.stuck = true;
+        t.want(false);
+        check(b.did().isEmpty() && b.running == 1, "then no second one begins beside it");
+        b.pass(60_000, false);
+        check(b.plans.isEmpty(), "nor does the phone insist by itself");
+        b.stuck = false;
+        t.want(false);
+        check(b.did().equals("stop eagerly") && b.running == 1, "the next pulse ends the old one first");
+        b.stuck = true;
+        b.pass(60_000, false);
+        t.want(true);
+        b.stuck = false;
+        t.close();
+        check(b.running == 0, "and closing ends what was left");
 
         // Android says yes, and a moment later no
         Air c = new Air();

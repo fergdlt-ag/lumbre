@@ -11,6 +11,9 @@ class Seeker(private val air: Air) {
 
         fun start(gently: Boolean, failed: Runnable): Runnable // what ends it
 
+        /** Is Bluetooth switched on? When it goes off, all searches are gone. */
+        fun on(): Boolean
+
         /** When the phone is awake at that time. It is not worth waking it for this. */
         fun later(ms: Long, what: Runnable)
     }
@@ -18,6 +21,7 @@ class Seeker(private val air: Air) {
     private var wanted = true
     private var gentle = true
     private var end: Runnable? = null // of the search that runs
+    private val rest = ArrayList<Runnable>() // searches that Android did not let us end. Perhaps they still run
     private var attempt = 0
     private var refused = 0
     private var since = -PAUSE
@@ -42,6 +46,7 @@ class Seeker(private val air: Air) {
             return
         }
         finish()
+        if (rest.isNotEmpty()) return // never two at once: the next pulse tries again
         val mine = ++attempt
         since = now // also if it fails: each try counts for Android
         gentle = wanted
@@ -56,14 +61,17 @@ class Seeker(private val air: Air) {
         if (which == attempt) finish()
     }
 
-    /** If Android cannot end it, Bluetooth is off, and the search with it. */
+    /** Ends the search that runs, and those that could not be ended before. */
     private fun finish() {
-        val e = end ?: return
+        end?.let { rest.add(it) }
         end = null
-        try {
-            e.run()
-        } catch (x: RuntimeException) {
-            // see above
+        rest.removeAll { e ->
+            try {
+                e.run()
+                true
+            } catch (x: RuntimeException) {
+                !air.on()
+            }
         }
     }
 

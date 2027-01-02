@@ -121,6 +121,8 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
             return Runnable { scanner.stopScan(seen) }
         }
 
+        override fun on() = adapter.isEnabled
+
         override fun later(ms: Long, what: Runnable) {
             clock.schedule(what, ms, TimeUnit.MILLISECONDS)
         }
@@ -149,6 +151,15 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
         beacon = a.bluetoothLeAdvertiser ?: throw IOException("no Bluetooth LE")
         scanner = a.bluetoothLeScanner ?: throw IOException("no Bluetooth LE")
         door = a.listenUsingInsecureL2capChannel() // "insecure" means unpaired. Lumbre does the encryption
+        try {
+            begin(gently)
+        } catch (e: RuntimeException) {
+            close() // nobody would close it later
+            throw e
+        }
+    }
+
+    private fun begin(gently: Boolean) {
         Thread({ welcome() }, "blue-door").start()
 
         val name = ParcelUuid(names[0])

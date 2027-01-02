@@ -11,6 +11,7 @@ M = [
 ('eager all night','Seeker.kt','            air.later(left) { again() }\n',''),
 ('a closed search opens again','Seeker.kt','if (closed || end','if (end'),
 ('a refused search is taken for one that runs','Seeker.kt','if (which == attempt) finish()',''),
+('two searches at once','Seeker.kt','        if (rest.isNotEmpty()) return','        if (false) return'),
 ('a cent gets lost','Costs.kt','out[order[n]] = out.getValue(order[n]) + 1','out[order[n]] = out.getValue(order[n])'),
 ('more than anybody can share','Costs.kt','cents in 1..MOST && ','cents >= 1 && '),
 ('words that run in a browser','Page.kt','.replace("<", "&lt;")',''),
