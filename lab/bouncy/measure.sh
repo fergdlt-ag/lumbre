@@ -37,6 +37,6 @@ echo "protocol-only needs $(wc -l < "$O/files.txt") source files:"; sed 's/\.[A-
 mkdir -p "$O/try"; { echo '-keep class lab.Main { *; }'; echo '-keep class app.lumbre.Kem { *; }'; echo '-dontwarn **'; } > "$O/try.pro"
 java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$LIB" --pg-conf "$O/try.pro" --output "$O/try" "$K/lib/kotlin-stdlib.jar" "$O/everything"/in*.jar > "$O/try/log" 2>&1 || { tail -30 "$O/try/log"; exit 1; }
 (cd "$O/try" && zip -qX9 ../try.jar classes*.dex)
-python3 "$L/watch.py" "$O/files.txt" 1.87 "$O/source"
+python3 "$L/watch.py" "$O/files.txt" 1.87 $AT "$O/source"
 echo "--- and the same with an old version, to see that it notices"
-python3 "$L/watch.py" "$O/files.txt" 1.84 || true
+python3 "$L/watch.py" "$O/files.txt" 1.84 d716d7716a452bad283323aefd88ff21eba8deef || true
