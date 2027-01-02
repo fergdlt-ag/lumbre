@@ -49,6 +49,7 @@ public final class DeviceTest extends Instrumentation {
     private Broker broker;
     private Pal luna, ben;
     private String phase, seen = ""; // what the camera showed, to understand a failure
+    private boolean real;            // look also at the real map servers: REAL=yes test/device/run.sh trails
     private int failed;
     private List<byte[]> speech;
 
@@ -56,6 +57,7 @@ public final class DeviceTest extends Instrumentation {
     public void onCreate(Bundle b) {
         super.onCreate(b);
         phase = b.getString("phase", "light");
+        real = "yes".equals(b.getString("real"));
         start();
     }
 
@@ -606,7 +608,7 @@ public final class DeviceTest extends Instrumentation {
             lm.setTestProviderEnabled("gps", true);
             chat();
             click(R.string.plus);
-            try { // only to know: the tests do not depend on somebody else's server
+            if (real) try { // only to know, and only when asked: the tests do not depend on somebody else's server
                 StringBuilder names = new StringBuilder();
                 for (String peak : new String[]{"santis", "matterhorn"}) for (Tiles.Place p : Tiles.find(peak, new int[]{47_370_000, 8_540_000})) names.append(p.name).append(" | ").append(p.where).append(" | ").append(p.lat).append("; ");
                 names.append(Tiles.web.get(Tiles.address(14, 8622, 5754)).length).append("; ");
@@ -2893,7 +2895,11 @@ public final class DeviceTest extends Instrumentation {
             long end = SystemClock.elapsedRealtime() + 4000; // a slow phone needs a moment, and a second "back" would leave
             while (Radio.screen && find(app.getString(R.string.more)) == null && find(app.getString(R.string.navigate_back)) == null && SystemClock.elapsedRealtime() < end) Thread.sleep(200);
             Thread.sleep(700);
-            if (!Radio.screen) open();
+            if (!Radio.screen) {
+                open();
+                for (long until = SystemClock.elapsedRealtime() + 8000; SystemClock.elapsedRealtime() < until; Thread.sleep(200)) // or the next "back" would leave again before anything is there
+                    if (find(app.getString(R.string.more)) != null || find(app.getString(R.string.navigate_back)) != null) break;
+            }
         }
         sees(R.string.more);
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField("chosen");

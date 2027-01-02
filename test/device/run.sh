@@ -25,7 +25,7 @@ phase() {
     # Keep the last test messages on the runner even if the device disconnects.
     "$ANDROID_HOME/platform-tools/adb" logcat -T 1 '*:S' lumbretest:I AndroidRuntime:E > "$O/$1.log" 2>&1 &
     logger=$!
-    adb shell am instrument -w -r -e phase "$1" app.lumbre.test/app.lumbre.DeviceTest > $O/$1.txt 2>&1 || true
+    adb shell am instrument -w -r -e phase "$1" -e real "${REAL:-no}" app.lumbre.test/app.lumbre.DeviceTest > $O/$1.txt 2>&1 || true
     kill "$logger" 2>/dev/null || true
     wait "$logger" 2>/dev/null || true
     sed -n 's/^INSTRUMENTATION_STATUS: stream=//p; /shortMsg/p; /longMsg/p; /Process crashed/p' $O/$1.txt
