@@ -73,6 +73,7 @@ class MorePages(a: MainActivity) : Pages(a) {
             menu.add("💾", R.string.take) { a.take.ask(inside.here, 0) }
         }
         menu.add("🔋", R.string.sleep_ok) { asleep() }
+        menu.add("📊", R.string.spent) { Spent(a).show() }
         menu.add("🌙", R.string.stop) {
             Radio.on?.stop()
             a.finish()

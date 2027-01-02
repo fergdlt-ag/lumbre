@@ -51,7 +51,23 @@ final class SeekerTest {
         }
     }
 
+    /** What is counted, to know what Lumbre costs. */
+    private static void meter() {
+        Meter m = new Meter(1000);
+        m.run(Meter.While.EAGER, true, 2000);
+        m.run(Meter.While.EAGER, true, 5000);
+        check(m.how(Meter.While.EAGER, 6000) == 4000, "what goes on counts, and to say it twice changes nothing");
+        m.run(Meter.While.EAGER, false, 7000);
+        m.run(Meter.While.EAGER, false, 9000);
+        m.run(Meter.While.EAGER, true, 10_000);
+        check(m.how(Meter.While.EAGER, 11_000) == 6000 && m.how(Meter.While.GENTLE, 11_000) == 0, "both times together");
+        m.count(Meter.Times.PULSE);
+        m.again(20_000);
+        check(m.how(Meter.Times.PULSE) == 0 && m.how(Meter.While.EAGER, 21_000) == 1000 && m.getSince() == 20_000, "from zero, and what goes on goes on");
+    }
+
     static void run() {
+        meter();
         Air a = new Air();
         Seeker s = new Seeker(a);
         s.want(true);

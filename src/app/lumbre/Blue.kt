@@ -118,7 +118,12 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
             val seen = Seen(failed) // a new one each time, so that Android never takes one search for another
             scanner.startScan(names.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() },
                 ScanSettings.Builder().setScanMode(if (gently) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED).build(), seen)
-            return Runnable { scanner.stopScan(seen) }
+            val how = if (gently) Meter.While.GENTLE else Meter.While.EAGER
+            Radio.meter.run(how, true, now())
+            return Runnable {
+                Radio.meter.run(how, false, now())
+                scanner.stopScan(seen)
+            }
         }
 
         override fun on() = adapter.isEnabled

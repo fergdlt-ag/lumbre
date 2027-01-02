@@ -47,6 +47,7 @@ class Radio : Service() {
     private lateinit var work: Handler              // the memory of the tribe, away from the screen
     private var network: Network? = null
     private lateinit var wake: PowerManager.WakeLock
+    private lateinit var gap: PowerManager.WakeLock // while we see whether the connection comes back
     private lateinit var networks: ConnectivityManager.NetworkCallback
     private val telling = AtomicBoolean()
     private var beats = 0
@@ -86,6 +87,8 @@ class Radio : Service() {
         t.start()
         work = Handler(t.looper)
         wake = lock("lumbre:voice")
+        gap = lock("lumbre:gap")
+        Spent.begin(this)
         nearby.begin()
         on = this
         Loud.restore(this)
@@ -150,6 +153,8 @@ class Radio : Service() {
         getSystemService(LocationManager::class.java).removeUpdates(steps)
         nearby.closeDirect()
         nearby.end()
+        if (gap.isHeld) gap.release()
+        meter.run(Meter.While.LINKED, false, SystemClock.elapsedRealtime())
         changed()
     }
 
@@ -374,6 +379,7 @@ class Radio : Service() {
     /** A light pulse every few minutes. Between pulses the phone is free to sleep. */
     private fun beat() {
         wake.acquire(3000)
+        meter.count(Meter.Times.PULSE)
         relays.beat()
         if (beats % 3 == 0) for (c in camps) if (c.mute == 0L && silent(c)) c.glance = SystemClock.elapsedRealtime() + 40_000 // the others may be waiting in the spare place
         relays.tune()
@@ -435,7 +441,11 @@ class Radio : Service() {
     /** We are connected, or no longer. */
     private fun link(yes: Boolean) {
         linked = yes
-        if (!yes) wake.acquire(Reach.CALM + 3000)
+        meter.run(Meter.While.LINKED, yes, SystemClock.elapsedRealtime())
+        if (yes) {
+            meter.count(Meter.Times.CONNECTED)
+            if (gap.isHeld) gap.release()
+        } else gap.acquire(Reach.CALM + 3000)
         nearby.link(yes)
     }
 
@@ -530,6 +540,7 @@ class Radio : Service() {
     fun send(c: Camp, p: Packet, stream: ByteArray, seq: Int, k: Keys) {
         nearby.refresh()
         if (p.time / Keys.DAY < k.day) return // this phone's clock is wrong
+        meter.count(Meter.Times.SENT)
         sender.execute {
             val sealed = k.seal(p, stream, seq)
             val day = (p.time / Keys.DAY).toInt()
@@ -542,6 +553,7 @@ class Radio : Service() {
     }
 
     private fun hear(sealed: ByteArray, from: Any?) {
+        meter.count(Meter.Times.CAME)
         try {
             take(sealed, from)
         } catch (e: RuntimeException) {
@@ -817,6 +829,7 @@ class Radio : Service() {
         private const val PACE = Route.PACE
 
         @Volatile @JvmField var on: Radio? = null         // the running radio, or null
+        @JvmField val meter = Meter(SystemClock.elapsedRealtime()) // also after a rest
         @Volatile @JvmField var watcher: Runnable? = null // the screen, told on the main thread when something changes
         @Volatile @JvmField var screen = false            // is the app on the screen?
         @Volatile @JvmField var reading = ""              // the conversation that somebody has before their eyes
