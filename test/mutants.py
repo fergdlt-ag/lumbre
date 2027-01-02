@@ -9,7 +9,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what is taken away, where, the code as it is, and without it
 M = [
 ('eager all night','Seeker.kt','            air.later(left) { again() }\n',''),
-('a closed search opens again','Seeker.kt','if (closed || running','if (running'),
+('a closed search opens again','Seeker.kt','if (closed || end','if (end'),
+('a refused search is taken for one that runs','Seeker.kt','if (which == attempt) finish()',''),
 ('a cent gets lost','Costs.kt','out[order[n]] = out.getValue(order[n]) + 1','out[order[n]] = out.getValue(order[n])'),
 ('more than anybody can share','Costs.kt','cents in 1..MOST && ','cents >= 1 && '),
 ('words that run in a browser','Page.kt','.replace("<", "&lt;")',''),

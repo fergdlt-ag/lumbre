@@ -5,12 +5,11 @@ package app.lumbre
  * may have to wait. Then the last wish counts, and it is not forgotten: an eager search that nobody stops costs battery all night.
  */
 class Seeker(private val air: Air) {
+    /** One search. Android may refuse it at once, by throwing, or a moment later. Then it calls "failed". */
     interface Air {
         fun now(): Long // also counts while the phone sleeps
 
-        fun start(gently: Boolean)
-
-        fun stop()
+        fun start(gently: Boolean, failed: Runnable): Runnable // what ends it
 
         /** When the phone is awake at that time. It is not worth waking it for this. */
         fun later(ms: Long, what: Runnable)
@@ -18,12 +17,14 @@ class Seeker(private val air: Air) {
 
     private var wanted = true
     private var gentle = true
-    private var running = false
-    private var since = 0L
+    private var end: Runnable? = null // of the search that runs
+    private var attempt = 0
+    private var refused = 0
+    private var since = -PAUSE
     private var waiting = false
     private var closed = false
 
-    /** Fails if Android does. Then nothing runs, and the next wish tries again. */
+    /** Every pulse of Radio says it again. So a search that Android has refused is tried again, and not all the time. */
     @Synchronized
     fun want(gently: Boolean) {
         wanted = gently
@@ -31,23 +32,39 @@ class Seeker(private val air: Air) {
     }
 
     private fun settle() {
-        if (closed || running && gentle == wanted) return
+        if (closed || end != null && gentle == wanted) return
         val now = air.now()
         val left = since + PAUSE - now
-        if (running && left > 0) {
+        if (left > 0) {
             if (waiting) return
             waiting = true
             air.later(left) { again() }
             return
         }
-        if (running) {
-            running = false
-            air.stop()
-        }
-        air.start(wanted)
-        running = true
+        finish()
+        val mine = ++attempt
+        since = now // also if it fails: each try counts for Android
         gentle = wanted
-        since = now
+        end = air.start(wanted) { failed(mine) }
+        if (refused == mine) finish() // it did not even wait
+    }
+
+    /** Android has just said so about one of our searches, perhaps about one that is over. */
+    @Synchronized
+    private fun failed(which: Int) {
+        refused = which
+        if (which == attempt) finish()
+    }
+
+    /** If Android cannot end it, Bluetooth is off, and the search with it. */
+    private fun finish() {
+        val e = end ?: return
+        end = null
+        try {
+            e.run()
+        } catch (x: RuntimeException) {
+            // see above
+        }
     }
 
     @Synchronized
@@ -56,16 +73,14 @@ class Seeker(private val air: Air) {
         try {
             settle()
         } catch (e: RuntimeException) {
-            // Bluetooth is off, or no longer allowed. The next pulse of Radio sees to it
+            // Bluetooth is off, or no longer allowed. The next pulse tries again
         }
     }
 
     @Synchronized
     fun close() {
         closed = true
-        if (!running) return
-        running = false
-        air.stop()
+        finish()
     }
 
     companion object {

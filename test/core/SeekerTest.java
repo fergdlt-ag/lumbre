@@ -8,18 +8,27 @@ import static app.lumbre.CoreTest.check;
 final class SeekerTest {
     private static final class Air implements Seeker.Air {
         long now = 100_000;
-        boolean off;
+        boolean off, hasty;
         final List<String> did = new ArrayList<>();
         final List<Object[]> plans = new ArrayList<>();
 
         @Override public long now() { return now; }
 
-        @Override public void start(boolean gently) {
+        final List<Runnable> failures = new ArrayList<>(); // what Android calls for each search, if it thinks better of it
+        int running;
+
+        @Override public Runnable start(boolean gently, Runnable failed) {
             if (off) throw new IllegalStateException("off");
             did.add(gently ? "gently" : "eagerly");
+            failures.add(failed);
+            running++;
+            if (hasty) failed.run();
+            return () -> {
+                if (off) throw new IllegalStateException("off");
+                did.add("stop");
+                running--;
+            };
         }
-
-        @Override public void stop() { did.add("stop"); }
 
         @Override public void later(long ms, Runnable what) { plans.add(new Object[]{now + ms, what}); }
 
@@ -92,9 +101,47 @@ final class SeekerTest {
         b.did();
         b.off = true;
         b.pass(7000, false);
-        check(b.did().equals("stop"), "without Bluetooth nothing runs, and nothing breaks");
+        check(b.did().isEmpty(), "without Bluetooth nothing runs, and nothing breaks");
         b.off = false;
+        b.pass(240_000, false);
         t.want(true);
-        check(b.did().equals("gently"), "and the next wish begins again");
+        check(b.did().equals("gently"), "and the next pulse begins again");
+
+        // Android says yes, and a moment later no
+        Air c = new Air();
+        Seeker u = new Seeker(c);
+        u.want(false);
+        c.pass(10_000, false);
+        u.want(true);
+        c.did();
+        c.failures.get(1).run();
+        check(c.did().equals("stop") && c.running == 0, "refused afterwards: it is not taken for a search that runs");
+        u.want(true);
+        u.want(true);
+        check(c.did().isEmpty() && c.plans.size() == 1, "it does not insist at once");
+        c.pass(240_000, true);
+        u.want(true);
+        check(c.did().equals("gently"), "the next pulse tries again");
+        c.pass(10_000, false);
+        u.want(true);
+        check(c.did().isEmpty() && c.running == 1, "once");
+        c.pass(10_000, false);
+        u.want(false);
+        c.did();
+        c.failures.get(2).run();
+        check(c.did().isEmpty() && c.running == 1, "what Android says late about an older one does not end the new one");
+        c.hasty = true;
+        c.pass(10_000, false);
+        u.want(true);
+        check(c.did().equals("stop gently stop") && c.running == 0, "refused before it has begun");
+        c.hasty = false;
+        c.pass(10_000, false);
+        u.want(true);
+        c.did();
+        u.close();
+        c.failures.get(4).run();
+        c.pass(60_000, false);
+        u.want(true);
+        check(c.did().equals("stop") && c.running == 0, "nor does it open a closed one");
     }
 }

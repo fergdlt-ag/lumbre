@@ -114,10 +114,12 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
     private val seeker = Seeker(object : Seeker.Air {
         override fun now() = SystemClock.elapsedRealtime()
 
-        override fun start(gently: Boolean) = scanner.startScan(names.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() },
-            ScanSettings.Builder().setScanMode(if (gently) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED).build(), seen)
-
-        override fun stop() = scanner.stopScan(seen)
+        override fun start(gently: Boolean, failed: Runnable): Runnable {
+            val seen = Seen(failed) // a new one each time, so that Android never takes one search for another
+            scanner.startScan(names.map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() },
+                ScanSettings.Builder().setScanMode(if (gently) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED).build(), seen)
+            return Runnable { scanner.stopScan(seen) }
+        }
 
         override fun later(ms: Long, what: Runnable) {
             clock.schedule(what, ms, TimeUnit.MILLISECONDS)
@@ -125,7 +127,12 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
     })
 
     private val shown = object : AdvertiseCallback() {}
-    private val seen = object : ScanCallback() {
+    private inner class Seen(private val failed: Runnable) : ScanCallback() {
+        override fun onScanFailed(error: Int) {
+            Log.w("lumbre", "search: $error")
+            failed.run()
+        }
+
         override fun onScanResult(type: Int, r: ScanResult) {
             val record = r.scanRecord ?: return
             for (n in names) {
