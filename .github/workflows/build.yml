@@ -4,7 +4,7 @@ name: Lumbre for GitHub
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'test/**', '.github/**'] # what does not change the app is no new version
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,8 +30,15 @@ jobs:
           echo "sha256=$(sha256sum < build/unsigned.apk | cut -c1-64)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: unsigned, path: build/unsigned.apk, if-no-files-found: error, retention-days: 30 }
+  # Nothing is signed before all of this has passed for this very commit: also what a pull request may leave out
+  checks:
+    uses: ./.github/workflows/check.yml
+  older:
+    uses: ./.github/workflows/older.yml
+  vendor:
+    uses: ./.github/workflows/vendored.yml
   apk:
-    needs: build
+    needs: [build, checks, older, vendor]
     runs-on: ubuntu-24.04
     environment: release # holds the signing key. Give it a required reviewer, so no push can use the key by itself
     permissions:
