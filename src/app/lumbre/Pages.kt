@@ -58,6 +58,7 @@ object Allow {
     const val NEAR = 12
     const val DIRECT = 13
     const val SHADOW = 14
+    const val CALL = 15
 }
 
 /** What other apps, or Android's own questions, bring back. */

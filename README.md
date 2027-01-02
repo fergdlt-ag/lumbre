@@ -184,13 +184,13 @@ Then create the environment `play` in the settings of the repository, with yours
 | Every message | Sealed separately for each person on its list, with a key that only those two phones know |
 | Those keys | Agreed with ML-KEM-1024 (NIST FIPS 203), the strongest standard against quantum computers. No elliptic curves |
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
-| Calls (not in use yet) | New keys for each call, thrown away at its end: TLS 1.3 with ML-KEM-1024 and the key that the two phones have already. Nobody else has reviewed this yet. Those who write TLS advise ML-KEM together with an elliptic curve, in case ML-KEM has a flaw; here the key of the two phones is the second lock |
+| Calls (a trial, switched off at first) | New keys for each call, thrown away at its end: TLS 1.3 with ML-KEM-1024 and the key that the two phones have already. Nobody else has reviewed this yet. Those who write TLS advise ML-KEM together with an elliptic curve, in case ML-KEM has a flaw; here the key of the two phones is the second lock |
 | Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
 | Around it all | A family key that moves forward every day and cannot be turned back, and is replaced whenever a phone is removed or changed. AES-256-GCM |
 | The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing, and nobody who scans it comes in, or gets a history back, until the admin says it is them, with both phones side by side |
 | Receipts | Only the phone that opened an envelope can prove that it arrived |
 | Who is who | Only admins decide, and every phone checks it for itself |
-| Traffic analysis | All packets have the same size, except pieces of photos and videos. The voice codec has a constant rate. The meeting point changes daily |
+| Traffic analysis | All packets have the same size, except pieces of photos and videos. The voice codec has a constant rate. The meeting point changes daily. A call sends the same amount at the same pace, whether somebody speaks or not |
 | On the phone | Files are sealed with a key locked by Android Keystore. Backups are off |
 
 What it does **not** protect against:
@@ -213,7 +213,7 @@ What it does **not** protect against:
 - **Somebody close by who wants to disturb.** Anybody can connect over Bluetooth, though they understand nothing and nothing of theirs opens.
   Whoever does not prove to have the family's key is cut off within half a minute, and strangers never get more than half of the places. Jamming the radio always works.
 - **Who talks to whom.** Family phones carry envelopes they cannot open, but see whom they are for. The relay sees internet
-  addresses and times, never voices, words or names.
+  addresses and times, never voices, words or names. It can also see that a call is going on, and for how long. The two who talk learn each other's internet address.
 - **A family whose phones are all lost.** There is no copy anywhere else.
 
 This code has not been audited by an outside expert. The building blocks are standard, but the way they fit together is ours.
@@ -274,7 +274,7 @@ After changing the code on purpose, refresh the list:
 
 `Hearth` all the decisions · `Tapes` what is said, `Album` photos and videos, `Past` a history given back, `Door` coming in, and `Patience` when to ask again for them · `Tribe` who is who · `Item` and `Story` messages · `Voices` recordings, photos and videos · `Note` and `Mail` envelopes ·
 `Peers` and `Kem` keys between two phones · `Keys` the family key · `Disk` and `Vault` storage · `Packet`, `Gate` the air ·
-`Camp` one tribe on this phone · `Relay`, `Relays` internet · `Server` which one · `Lan` Wi-Fi · `Direct` Wi-Fi from phone to phone · `Blue` Bluetooth · `Nearby` both, `Reach` when, `Seeker` how hard · `Meter`, `Spent` what it costs · `Voice`, `Ear` sound · `Calls` who rings and when a microphone may be open, `CallKeys` with which keys, `Wire` and `Heard` how the sound travels, `Switchboard` all of it together (not in use yet) · `Radio` background service, `Notices` what it says outside the screen · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
+`Camp` one tribe on this phone · `Relay`, `Relays` internet · `Server` which one · `Lan` Wi-Fi · `Direct` Wi-Fi from phone to phone · `Blue` Bluetooth · `Nearby` both, `Reach` when, `Seeker` how hard · `Meter`, `Spent` what it costs · `Voice`, `Ear` sound · `Calls` who rings and when a microphone may be open, `CallKeys` with which keys, `Wire` and `Heard` how the sound travels, `Switchboard` all of it together, `Phone`, `CallSound`, `CallPages` on Android (a trial, switched off at first) · `Radio` background service, `Notices` what it says outside the screen · `Qr`, `ScanView` codes · `CameraView`, `Pictures` photos and videos ·
 `Effort`, `Efforts`, `Course`, `Race`, `Cues`, `Teller`, `Tracker`, `TrackView`, `ShadowPages` my shadow · `Pin`, `Pins`, `PinPages` messages that wait in a place · `Plugin`, `Airthings`, `Airwave`, `Thing`, `Things`, `PluginPages` things at home · `Task`, `Tasks`, `Agenda`, `Shop`, `Costs`, `PlanPages`, `ShopTab`, `DaysTab`, `MoneyTab`, `Paper`, `Forms`, `Place` the drawer · `Part`, `Outings`, `Route`, `Plan`, `Globe` outings · `Spot`, `Spots` what is around · `OutingPages`, `Planning`, `OpenOuting`, `Locator`, `RedBar`, `BudsButton`, `Guide`, `MapView`, `ProfileView`, `Tiles` their screens · `MainActivity`, `Screen`, `Pages`, `Menu` the window and what every screen is made of · `FirePages`, `ChatPages`, `PhotoPages`, `PeoplePages`, `TribePages`, `JoinPages`, `MorePages`, `Volume`, `Talk` screens · `FireView`, `TribeMap`, `Face`, `RoundButton`, `Animal`, `Symbol`, `Bond`, `Days` what is drawn on them · `Download` the web · `Updates`, `Update` in `github/`, `Approval` updates · `Boot` start
 
 ## Licence

@@ -62,6 +62,9 @@ class Relays(private val radio: Radio, private val sender: Executor, private val
 
     fun follow(c: Camp, topic: String, yes: Boolean) = sender.execute { each(c) { it.follow(topic, yes) } }
 
+    /** Where the sound of a call passes: see "sound". */
+    fun call(c: Camp, topic: String, yes: Boolean) = sender.execute { relays[c.hearth.server().now]?.follow(topic, yes) }
+
     /** Moves the family, once the new place has answered. */
     fun move(c: Camp, place: String, told: Consumer<Boolean>) = Thread({
         val up = CountDownLatch(1)
@@ -79,6 +82,11 @@ class Relays(private val radio: Radio, private val sender: Executor, private val
     // ---------------------------------------------------------------- only from "sender"
 
     fun send(c: Camp, topic: String, sealed: ByteArray) = each(c) { it.send(topic, sealed) }
+
+    /** The sound of a call, in the place where the tribe meets now and in no other: neither the one before nor the spare. */
+    fun sound(c: Camp, topic: String, sealed: ByteArray) {
+        relays[c.hearth.server().now]?.send(topic, sealed)
+    }
 
     fun close() {
         for (r in relays.values) r.close()
@@ -121,7 +129,7 @@ class Relays(private val radio: Radio, private val sender: Executor, private val
     }
 
     /** What our tribes that meet there listen to. One connection carries them all. */
-    private fun topics(place: String): List<String> = radio.camps.filter { it.meets(place) }.flatMap { topics(it) }
+    private fun topics(place: String): List<String> = radio.camps.filter { it.meets(place) }.flatMap { topics(it) } + radio.camps.filter { it.hearth.server().now == place }.mapNotNull { it.call }
 
     private fun topics(c: Camp): List<String> {
         val t = ArrayList<String>()

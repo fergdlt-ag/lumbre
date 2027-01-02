@@ -23,6 +23,8 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -70,6 +72,7 @@ class MorePages(a: MainActivity) : Pages(a) {
         if (inside != null) {
             menu.add("🎧", R.string.sound) { sound() }
             menu.add("❓", R.string.signs) { signs() }
+            menu.add("📞", R.string.calls) { calls() }
             menu.add("💾", R.string.take) { a.take.ask(inside.here, 0) }
         }
         menu.add("🔋", R.string.sleep_ok) { asleep() }
@@ -84,6 +87,33 @@ class MorePages(a: MainActivity) : Pages(a) {
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.leave) { _, _ -> a.joins.startOver() }.show()
         }
         menu.show()
+    }
+
+    /** For now only for those who want to try them. */
+    private fun calls() {
+        val now = Phone.mode(a)
+        val text = a.plain(a.getText(R.string.calls_help), 15f)
+        text.setPadding(a.dp(24), a.dp(12), a.dp(24), 0)
+        val ways = RadioGroup(a)
+        ways.setPadding(a.dp(18), a.dp(8), a.dp(24), 0)
+        for ((n, way) in listOf(R.string.calls_off, R.string.calls_straight, R.string.calls_relay).withIndex()) ways.addView(RadioButton(a).also {
+            it.id = n + 1
+            it.setText(way)
+            it.textSize = 16f
+            it.minHeight = a.dp(52)
+            it.isChecked = n == now
+        })
+        val all = a.column()
+        all.addView(text)
+        all.addView(ways)
+        val scroll = ScrollView(a)
+        scroll.addView(all)
+        AlertDialog.Builder(a).setTitle(R.string.calls).setView(scroll).setNegativeButton(R.string.later, null).setPositiveButton(android.R.string.ok) { _, _ ->
+            val how = ways.checkedRadioButtonId - 1
+            a.prefs.edit().putInt("calls", how).apply()
+            if (how != Phone.OFF && !a.allowed(Manifest.permission.RECORD_AUDIO)) a.ask(Allow.CALL, R.string.why_call, Manifest.permission.RECORD_AUDIO)
+            a.refresh()
+        }.show()
     }
 
     /** How to reach each other, also without coverage: planes, mountains and blackouts. */

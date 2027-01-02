@@ -12,6 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 class Camp(@JvmField val radio: Radio, @JvmField val id: Int, keys: Keys) : Hearth.World {
     @JvmField val roads = Roads() // how its people reach us. Nobody of another tribe can say that they are near
     @JvmField val follows: MutableList<ByteArray> = CopyOnWriteArrayList()
+    @Volatile @JvmField var call: String? = null // where the sound of our call passes
     @JvmField var nextCleanup = 0L // elapsed time, on the main thread
     @Volatile @JvmField var mute = SystemClock.elapsedRealtime() // none of its own places answers since then, or 0
     @Volatile @JvmField var glance = 0L // looking at the spare until
@@ -108,6 +109,8 @@ class Camp(@JvmField val radio: Radio, @JvmField val id: Int, keys: Keys) : Hear
     override fun near(device: Long) = radio.nearby.near(this, device)
 
     override fun roomy() = radio.roomy()
+
+    override fun live(device: Long, body: ByteArray) = radio.phone.hear(this, device, body)
 
     override fun follow(media: ByteArray, yes: Boolean) = radio.follow(this, media, yes)
 
