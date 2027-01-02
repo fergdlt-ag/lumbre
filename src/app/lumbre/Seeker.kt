@@ -14,6 +14,9 @@ class Seeker(private val air: Air) {
         /** Is Bluetooth switched on? When it goes off, all searches are gone. */
         fun on(): Boolean
 
+        /** What runs now, or null if nothing does. While Android does not let us end one, it may still run, and we do not say that it does not. */
+        fun runs(gently: Boolean?)
+
         /** When the phone is awake at that time. It is not worth waking it for this. */
         fun later(ms: Long, what: Runnable)
     }
@@ -51,6 +54,7 @@ class Seeker(private val air: Air) {
         since = now // also if it fails: each try counts for Android
         gentle = wanted
         end = air.start(wanted) { failed(mine) }
+        air.runs(wanted)
         if (refused == mine) finish() // it did not even wait
     }
 
@@ -73,6 +77,7 @@ class Seeker(private val air: Air) {
                 !air.on()
             }
         }
+        if (rest.isEmpty()) air.runs(null)
     }
 
     @Synchronized

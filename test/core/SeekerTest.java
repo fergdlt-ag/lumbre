@@ -16,6 +16,13 @@ final class SeekerTest {
 
         @Override public boolean on() { return !off; }
 
+        final Meter meter = new Meter(0);
+
+        @Override public void runs(Boolean gently) {
+            meter.run(Meter.While.GENTLE, gently != null && gently, now);
+            meter.run(Meter.While.EAGER, gently != null && !gently, now);
+        }
+
         final List<Runnable> failures = new ArrayList<>(); // what Android calls for each search, if it thinks better of it
         int running;
 
@@ -61,6 +68,9 @@ final class SeekerTest {
         m.run(Meter.While.EAGER, false, 9000);
         m.run(Meter.While.EAGER, true, 10_000);
         check(m.how(Meter.While.EAGER, 11_000) == 6000 && m.how(Meter.While.GENTLE, 11_000) == 0, "both times together");
+        check(Meter.drain(80, 70, 8 * 3_600_000, false) == 1.25, "ten in eight hours");
+        check(Meter.drain(80, 70, 8 * 3_600_000, true) == null && Meter.drain(70, 80, 8 * 3_600_000, false) == null && Meter.drain(80, 79, 60_000, false) == null, "down, charged and down again says nothing, nor does a minute");
+        check(Meter.used(2_500_000, 2_100_000, false) == 400 && Meter.used(2_500_000, 2_100_000, true) == null && Meter.used(0, 0, false) == null && Meter.used(Long.MIN_VALUE, Long.MIN_VALUE, false) == null, "and some phones do not count");
         m.count(Meter.Times.PULSE);
         m.again(20_000);
         check(m.how(Meter.Times.PULSE) == 0 && m.how(Meter.While.EAGER, 21_000) == 1000 && m.getSince() == 20_000, "from zero, and what goes on goes on");
@@ -131,7 +141,9 @@ final class SeekerTest {
         b.stuck = true;
         t.want(false);
         check(b.did().isEmpty() && b.running == 1, "then no second one begins beside it");
+        long gentle = b.meter.how(Meter.While.GENTLE, b.now);
         b.pass(60_000, false);
+        check(b.meter.how(Meter.While.GENTLE, b.now) == gentle + 60_000, "and as it may still run, it still counts");
         check(b.plans.isEmpty(), "nor does the phone insist by itself");
         b.stuck = false;
         t.want(false);
@@ -142,6 +154,9 @@ final class SeekerTest {
         b.stuck = false;
         t.close();
         check(b.running == 0, "and closing ends what was left");
+        long all = b.meter.how(Meter.While.GENTLE, b.now) + b.meter.how(Meter.While.EAGER, b.now);
+        b.pass(60_000, false);
+        check(b.meter.how(Meter.While.GENTLE, b.now) + b.meter.how(Meter.While.EAGER, b.now) == all, "and then nothing counts");
 
         // Android says yes, and a moment later no
         Air c = new Air();

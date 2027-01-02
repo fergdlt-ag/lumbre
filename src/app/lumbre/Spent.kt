@@ -1,6 +1,7 @@
 package app.lumbre
 
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -35,7 +36,8 @@ class Spent(private val a: MainActivity) {
     }
 
     fun show() {
-        val before = start ?: State(a).also { start = it }
+        begin(a)
+        val before = start!!
         val says = report(before, State(a))
         val t = TextView(a)
         t.text = says
@@ -48,7 +50,7 @@ class Spent(private val a: MainActivity) {
                 a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Lumbre", says))
             }
             .setNegativeButton(R.string.spent_again) { _, _ ->
-                start = State(a)
+                start = State(a).also { charged = it.plugged }
                 Radio.meter.again(SystemClock.elapsedRealtime())
                 a.toast(R.string.spent_begun)
             }.show()
@@ -57,14 +59,12 @@ class Spent(private val a: MainActivity) {
     private fun report(was: State, now: State): String {
         val m = Radio.meter
         val long = now.time - was.time
-        val hours = maxOf(long, 60_000L) / 3_600_000.0
+        if (now.plugged || now.level > was.level) charged = true
         val s = StringBuilder(a.getString(R.string.spent_since, time(long))).append("\n\n")
         s.append(a.getString(R.string.spent_level, was.level, now.level))
-        if (was.plugged || now.plugged || now.level > was.level) s.append("\n").append(a.getString(R.string.spent_plugged))
-        else {
-            if (long > 30 * 60_000) s.append(String.format(Locale.getDefault(), " · %.1f %%/h", (was.level - now.level) / hours))
-            if (was.charge > 0 && now.charge in 1..was.charge) s.append(" · ${(was.charge - now.charge) / 1000} mAh")
-        }
+        if (charged) s.append("\n").append(a.getString(R.string.spent_plugged))
+        Meter.drain(was.level, now.level, long, charged)?.let { s.append(String.format(Locale.getDefault(), " · %.1f %%/h", it)) }
+        Meter.used(was.charge, now.charge, charged)?.let { s.append(" · $it mAh") }
         s.append("\n").append(a.getString(R.string.spent_awake, time(now.awake - was.awake), time(long))).append("\n\nLumbre\n")
         s.append(a.getString(R.string.spent_work, time(now.work - was.work), Formatter.formatShortFileSize(a, maxOf(0, now.data - was.data)))).append("\n")
         s.append(a.getString(R.string.spent_pulses, m.how(Meter.Times.PULSE), m.how(Meter.Times.CAME), m.how(Meter.Times.SENT))).append("\n")
@@ -81,10 +81,17 @@ class Spent(private val a: MainActivity) {
 
     companion object {
         private var start: State? = null
+        @Volatile private var charged = false // at any moment since then
 
-        /** When Lumbre begins. */
+        /** When Lumbre begins. Android says when somebody plugs the phone in, so nobody has to ask it again and again. */
         fun begin(c: Context) {
-            if (start == null) start = State(c)
+            if (start != null) return
+            start = State(c).also { charged = it.plugged }
+            c.applicationContext.registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    charged = true
+                }
+            }, IntentFilter(Intent.ACTION_POWER_CONNECTED)) // only Android can send it
         }
     }
 }

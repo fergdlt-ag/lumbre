@@ -44,4 +44,14 @@ class Meter(now: Long) {
 
     @Synchronized
     fun how(what: While, now: Long) = spent[what.ordinal] + if (began[what.ordinal] >= 0) now - began[what.ordinal] else 0
+
+    companion object {
+        /** How many % of the battery go in an hour. Null if nobody can say: it has been charging, or it was too short. */
+        @JvmStatic
+        fun drain(from: Int, to: Int, ms: Long, charged: Boolean): Double? = if (charged || to > from || ms < 30 * 60_000) null else (from - to) * 3_600_000.0 / ms
+
+        /** The same in mAh, from what the phone counts in millionths of an Ah. Some phones do not, and say zero or nonsense. */
+        @JvmStatic
+        fun used(from: Long, to: Long, charged: Boolean): Long? = if (charged || to <= 0 || to > from) null else (from - to) / 1000
+    }
 }
