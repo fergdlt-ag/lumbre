@@ -381,7 +381,8 @@ class Radio : Service() {
         Updates.watch(this)
         changed()
         val heard = linked || nearby.blueCount() > 0 || (screen || nearby.lost()) && nearby.wifi() // is there anybody to talk to?
-        if (beats++ % 3 == 0 && heard) hello()
+        if (heard) if (beats == 0) hello() else for (c in camps) work.post { c.hearth.greet() }
+        beats++
         // Each return to the screen resets beats. It need not scan all the recordings again.
         val now = SystemClock.elapsedRealtime()
         for (c in camps) if (now >= c.nextCleanup) {

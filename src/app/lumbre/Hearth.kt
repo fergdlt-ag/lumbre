@@ -124,6 +124,8 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
     private val toldVersion = HashSet<Long>()         // the admins' phones that know it
     private val versions = HashMap<Int, Int>()        // what the others have, as far as an admin knows
     private var answering = false
+    private var greeted = 0L                          // when we last greeted the whole family
+    private var replying = false
     private var saving = false
     private var dirtyMail = false
     internal var dirtyTribe = false
@@ -771,17 +773,32 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
 
     private fun doors(all: Boolean): List<Keys> = if (all) ArrayList(ring) else listOf(current())
 
+    /** We are here, and may have missed something: whoever hears it says how they are. */
     @Synchronized
-    fun hello() {
+    fun hello() = hello(false)
+
+    /**
+     * Every few minutes, if it is time: we are still here, and this is what we have. Nobody answers that. But those whose turn is near greet as well,
+     * so the phones of a family wake up together and not each one for each of the others.
+     */
+    @Synchronized
+    fun greet() {
+        if (due(TURN)) hello(true)
+    }
+
+    private fun due(pause: Long) = world.now() - greeted !in 0 until pause // a clock that was put back does not silence us
+
+    private fun hello(calm: Boolean) {
         if (closed) return
         ring()
-        hello(current())
+        hello(current(), calm)
         if (!admin()) return
         // two admins may have changed the key at the same time, and then only an older one unites them
         if (others().any { !caught.contains(it.device) }) for (k in ArrayList(ring.subList(1, ring.size))) if (k.epoch != 0) hello(k)
     }
 
-    private fun hello(key: Keys) {
+    /** "Calm": it needs no answer. Older versions answer all the same. */
+    private fun hello(key: Keys, calm: Boolean = false) {
         if (closed) return
         val p = packet(Packet.HELLO)
         p.audio = mail.describe()
@@ -790,6 +807,8 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         else { // only the family is told
             if (ears) p.voice[0] = 1
             if (server.arrived) p.voice[1] = server.number.toByte()
+            if (calm) p.voice[2] = 1
+            greeted = world.now()
         }
         world.send(p, Keys.random(16), 0, key)
         send(Packet.HERE, null, key)
@@ -836,7 +855,9 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         if ((p.type == Packet.TALK || p.type == Packet.OVER || p.type == Packet.WANT || p.type == Packet.PIECE) && retired(p.voice)) return
         when (p.type) {
             Packet.HELLO -> {
-                if (away) hello(key)
+                if (late || who == null) {
+                    if (away) hello(key)
+                } else if (away && p.voice[2].toInt() != 1 || due(SOON)) reply()
                 if (who != null && late) tellKey(p.member)
                 greet(p.member, peers.ask(p.member))
                 compare(p, now, if (late || who != null && !caught.contains(p.member)) key else null)
@@ -864,6 +885,16 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
             Packet.GOT -> arrived(p.audio)
             Packet.WANT -> if (p.tag[8].toInt() == 1) album.lend(p, who) else tapes.serve(p, now)
             Packet.PIECE -> album.receive(p, now)
+        }
+    }
+
+    /** One greeting for all who have just asked, and it asks for nothing: everybody who answers has heard the same. */
+    private fun reply() {
+        if (replying) return
+        replying = true
+        later(300L + Keys.RANDOM.nextInt(900)) {
+            replying = false
+            hello(true)
         }
     }
 
@@ -1448,6 +1479,8 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
 
         const val TICKET = 10 * 60_000L
         const val LATE = 5 * 60_000L
+        private const val TURN = 11 * 60_000L // the pulse comes every four, so this is every twelve
+        private const val SOON = 7 * 60_000L
 
         @JvmStatic
         fun inside(kind: Int, data: ByteArray): ByteArray = ByteBuffer.allocate(Note.INSIDE).put(kind.toByte()).put(data).array()
