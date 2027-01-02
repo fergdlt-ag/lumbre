@@ -123,6 +123,11 @@ class Blue @Throws(IOException::class) constructor(c: Context, @JvmField val nam
 
         override fun on() = adapter.isEnabled
 
+        override fun runs(gently: Boolean?) {
+            Radio.meter.run(Meter.While.GENTLE, gently == true, now())
+            Radio.meter.run(Meter.While.EAGER, gently == false, now())
+        }
+
         override fun later(ms: Long, what: Runnable) {
             clock.schedule(what, ms, TimeUnit.MILLISECONDS)
         }

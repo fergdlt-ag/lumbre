@@ -41,7 +41,12 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         multicast.setReferenceCounted(false)
     }
 
-    fun end() = multicast.release()
+    fun end() = listen(false)
+
+    private fun listen(yes: Boolean) {
+        if (yes) multicast.acquire() else multicast.release()
+        Radio.meter.run(Meter.While.WIFI, yes, SystemClock.elapsedRealtime())
+    }
 
     /** Not a lift or a tunnel: we have been without a connection for a while. */
     fun lost() = reach.lost(SystemClock.elapsedRealtime())
@@ -54,7 +59,7 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
     }
 
     /** Without listening to everybody on the Wi-Fi, which costs battery, nobody finds us there. */
-    private fun ears(yes: Boolean) = if (yes || lost() || direct != null) multicast.acquire() else multicast.release()
+    private fun ears(yes: Boolean) = listen(yes || lost() || direct != null)
 
     /** A pulse, every few minutes. "Missing": we are connected, and somebody who was here today says nothing. */
     fun beat(missing: Boolean) {
@@ -321,6 +326,7 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
                 turns(d, h)
                 d.hurry()
             }
+            Radio.meter.run(Meter.While.DIRECT, direct != null, SystemClock.elapsedRealtime())
             ears(Radio.screen)
             if (old != null || key != null) radio.changed()
         }
@@ -350,6 +356,7 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         main.post {
             direct?.close()
             direct = null
+            Radio.meter.run(Meter.While.DIRECT, false, SystemClock.elapsedRealtime())
         }
     }
 
