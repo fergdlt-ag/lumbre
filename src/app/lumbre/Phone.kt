@@ -21,6 +21,7 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.util.Collections
+import java.util.function.BooleanSupplier
 
 /** Calls on this phone: what Switchboard needs of Android. The sound of it is in CallSound, the screen in CallPages. */
 class Phone(private val radio: Radio) : Switchboard.World {
@@ -71,9 +72,8 @@ class Phone(private val radio: Radio) : Switchboard.World {
     }
 
     fun resume(number: Long) {
-        if (!listenTo()) return // there is still a normal call
-        route()
-        calls.resume(number)
+        if (listenTo() && route()) calls.resume(number) // if not, there is still a normal call, or the sound would come out somewhere else
+        else radio.changed()
     }
 
     /** The name of whoever is there, and the tribe if there are several. */
@@ -271,23 +271,34 @@ class Phone(private val radio: Radio) : Switchboard.World {
         return audio.requestAudioFocus(f) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
-    /** Headphones if there are any, or else the ear. Or the loudspeaker, if somebody wants it. */
-    private fun route() {
-        if (!busy) return
-        try {
-            var outside = false
-            if (Build.VERSION.SDK_INT >= 31) {
-                val there = audio.availableCommunicationDevices
-                val own = there.firstOrNull { it.type in OWN }
-                outside = own != null
-                val to = if (loud) there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } else own ?: there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-                if (to != null && !audio.setCommunicationDevice(to) && to === own) calls.hold() // not into the room what was for the ears
-            } else @Suppress("DEPRECATION") { audio.isSpeakerphoneOn = loud }
-            if (!loud && !outside) ear.acquire(4 * 3_600_000L)
-            else if (ear.isHeld) ear.release()
+    /** Puts the sound where it belongs. Where that cannot be, nothing goes in or out until the person says so again. */
+    private fun route(): Boolean {
+        if (!busy) return true
+        val well = try {
+            place.asBoolean
         } catch (e: RuntimeException) {
             Log.w("lumbre", "audio route", e)
+            false
         }
+        if (!well) calls.hold()
+        return well
+    }
+
+    /** Headphones if there are any, or else the ear. Or the loudspeaker, if somebody wants it. False if what was for the ears would come out in the room. A test puts another here. */
+    @JvmField var place = BooleanSupplier { choose() }
+
+    private fun choose(): Boolean {
+        var own: AudioDeviceInfo? = null
+        var well = true
+        if (Build.VERSION.SDK_INT >= 31) {
+            val there = audio.availableCommunicationDevices
+            own = there.firstOrNull { it.type in OWN }
+            val to = if (loud) there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } else own ?: there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+            if (to != null) well = audio.setCommunicationDevice(to) || to !== own
+        } else @Suppress("DEPRECATION") { audio.isSpeakerphoneOn = loud }
+        if (!loud && own == null) ear.acquire(4 * 3_600_000L)
+        else if (ear.isHeld) ear.release()
+        return well
     }
 
     private val devices = object : AudioDeviceCallback() {

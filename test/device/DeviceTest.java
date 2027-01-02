@@ -683,6 +683,15 @@ public final class DeviceTest extends Instrumentation {
             phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET)); // somebody pulls the headphones out
             sees(R.string.call_waits);
             until("nothing goes in or out", () -> recordings() == 0);
+            java.util.function.BooleanSupplier well = phone.place;
+            for (int n = 0; n < 2; n++) {
+                boolean breaks = n == 1;
+                phone.place = () -> { if (breaks) throw new IllegalStateException("no such device"); return false; };
+                click(R.string.call_resume);
+                Thread.sleep(1500);
+                check(recordings() == 0 && phone.getCalls().getNow().getHeld(), "not while the sound would come out somewhere else");
+            }
+            phone.place = well;
             click(R.string.call_resume);
             until("until the person goes on", () -> recordings() == 1);
             android.media.AudioManager audio = app.getSystemService(android.media.AudioManager.class);
