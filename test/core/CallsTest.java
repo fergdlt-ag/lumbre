@@ -480,7 +480,7 @@ final class CallsTest {
         Phone one = new Phone(w, 1);
         for (int n = 10; n < 60; n++) one.calls.hear(new Peer(7, n), Calls.Kind.INVITE, n, 0, null);
         Phone friend = new Phone(w, 2);
-        w.pass(11_000);
+        w.pass(21_000);
         friend.call(one, 7);
         w.pass(1000);
         check(one.rings() && one.calls.getNow().peer.device == 2, "fifty who only ask are forgotten in seconds");

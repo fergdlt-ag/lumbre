@@ -72,12 +72,12 @@ class Switchboard(private val world: World) : Calls.World {
     private fun look() {
         val c = calls.now
         val goes = c != null && c.state != Call.State.ENDED && c.state != Call.State.CALLING && c.state != Call.State.CHECKING
-        if (wire != null && (!goes || c!!.number != number)) {
+        if (wire != null && (!goes || c.number != number)) {
             wire!!.close()
             wire = null
         }
         if (!goes || wire != null) return
-        number = c!!.number
+        number = c.number
         val caller = if (c.mine) world.me(c.peer.tribe) else c.peer.device
         val secret = world.secret(c.peer, ByteBuffer.allocate(24).putLong(caller).putLong(c.number).putLong(c.mark).array()) ?: return calls.end(c.number)
         wire = Wire(c.mine, secret, Ends(c)).also { it.begin() }

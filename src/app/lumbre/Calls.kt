@@ -342,7 +342,7 @@ class Calls(private val me: (Int) -> Long, private val world: World) {
     companion object {
         private const val AGAIN = 2000L
         private const val CROWD = 4       // how many may be asking at the same time whether we are there
-        const val CHECK = 10_000L
+        const val CHECK = 20_000L
         const val RING = 45_000L
         const val CONNECT = 60_000L
         const val RETURN = 30_000L

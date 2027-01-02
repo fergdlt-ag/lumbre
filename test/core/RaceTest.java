@@ -81,7 +81,7 @@ final class RaceTest {
         for (double wrong : new double[]{0, 3}) {
             Effort old = run(road, 1200, wrong, s -> Math.min(all, s * 3.2));
             Race same = race(old, run(road, 1200, wrong, s -> Math.min(all, s * 3.2)));
-            check(same.done && (wrong > 0 ? near(same.gap, 0, 14) : same.close()) && same.proven(), "the same again is too close to call: " + same.gap + " " + same.unseen);
+            check(same.done && (wrong > 0 ? near(same.gap, 0, 9) : same.close()) && same.proven(), "the same again is too close to call: " + same.gap + " " + same.unseen);
             Race quick = race(old, run(road, 1100, wrong, s -> Math.min(all, s * 3.6)));
             check(quick.done && !quick.close() && quick.proven() && near(quick.gap, all / 3.2 - all / 3.6, 9), "faster: " + quick.gap);
             Race slow = race(old, run(road, 3200, wrong, s -> Math.min(all, s * 1.3)));
