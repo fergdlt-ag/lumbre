@@ -296,20 +296,20 @@ class Phone(private val radio: Radio) : Switchboard.World {
             near(!loud && !Loud.outside(radio))
             return true
         }
-        val to = (if (loud) there.get().firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } else own()) ?: return false
+        val to = (if (loud) LOUD.takeIf { it in there.get() } else own()) ?: return false
         if (!take.test(to)) return false
-        near(to.type == EAR)
+        near(to == EAR)
         return true
     }
 
-    private fun own() = there.get().let { all -> all.firstOrNull { it.type in OWN } ?: all.firstOrNull { it.type == EAR } }
+    private fun own() = there.get().let { all -> all.firstOrNull { it in OWN } ?: all.firstOrNull { it == EAR } }
 
     /** Is there anything but the loudspeaker? A tablet has no ear. */
     fun discreet() = Build.VERSION.SDK_INT < 31 || own() != null
 
-    /** What Android has, and asking it for one of them. A test puts others here. */
-    @JvmField var there = Supplier<List<AudioDeviceInfo>> { if (Build.VERSION.SDK_INT >= 31) audio.availableCommunicationDevices else emptyList() }
-    @JvmField var take = Predicate<AudioDeviceInfo> { Build.VERSION.SDK_INT >= 31 && audio.setCommunicationDevice(it) }
+    /** The kinds of device that Android has for a call, and asking it for one of them. A test puts others here: an emulated phone has no ear. */
+    @JvmField var there = Supplier<List<Int>> { if (Build.VERSION.SDK_INT >= 31) audio.availableCommunicationDevices.map { it.type } else emptyList() }
+    @JvmField var take = Predicate<Int> { kind -> Build.VERSION.SDK_INT >= 31 && audio.availableCommunicationDevices.firstOrNull { it.type == kind }?.let { audio.setCommunicationDevice(it) } == true }
 
     /** At the ear the screen goes off, so that the cheek presses nothing. */
     private fun near(yes: Boolean) {
@@ -347,6 +347,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
     }
 
     companion object {
+        private const val LOUD = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         private const val EAR = AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
         private val OWN = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 26, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 22) // 26: Bluetooth LE, 22: USB
 

@@ -640,6 +640,11 @@ public final class DeviceTest extends Instrumentation {
             home();
             Pal.Calling l = luna.calls = luna.new Calling(speech);
             Phone phone = radio().getPhone();
+            List<Integer> loudOnly = Collections.singletonList(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+            java.util.function.Supplier<List<Integer>> all = () -> Arrays.asList(android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+            java.util.function.Predicate<Integer> well = kind -> true;
+            phone.there = all; // the emulated one has no ear: it has to believe that it does
+            phone.take = well;
             l.call(radio().hearth.peers.me);
             Thread.sleep(4000);
             check(phone.getCalls().getNow() == null && notified(14).isEmpty(), "whoever has not switched them on is not called");
@@ -683,7 +688,6 @@ public final class DeviceTest extends Instrumentation {
             phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET)); // somebody pulls the headphones out
             sees(R.string.call_waits);
             until("nothing goes in or out", () -> recordings() == 0);
-            java.util.function.Predicate<android.media.AudioDeviceInfo> well = phone.take;
             if (Build.VERSION.SDK_INT >= 31) {
                 for (boolean breaks : new boolean[]{false, true}) {
                     phone.take = to -> { if (breaks) throw new IllegalStateException("no such device"); return false; };
@@ -711,10 +715,6 @@ public final class DeviceTest extends Instrumentation {
                 click(R.string.call_unmute);
 
                 // A tablet, which has only the loudspeaker. Somebody used headphones, and pulls them out
-                java.util.function.Supplier<List<android.media.AudioDeviceInfo>> all = phone.there;
-                List<android.media.AudioDeviceInfo> loudOnly = new java.util.ArrayList<>(all.get());
-                loudOnly.removeIf(x -> x.getType() != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
-                check(loudOnly.size() == 1 && phone.discreet() && !phone.getLoud(), "this phone has an ear too");
                 phone.there = () -> loudOnly;
                 phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
                 sees(R.string.call_no_ear);
@@ -770,19 +770,14 @@ public final class DeviceTest extends Instrumentation {
             open();
             tap.send();
             check(recordings() == 0, "no microphone while it rings");
-            java.util.function.Supplier<List<android.media.AudioDeviceInfo>> ears = phone.there;
-            if (Build.VERSION.SDK_INT >= 31) { // on a tablet
-                List<android.media.AudioDeviceInfo> loudOnly = new java.util.ArrayList<>(ears.get());
-                loudOnly.removeIf(x -> x.getType() != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
-                phone.there = () -> loudOnly;
-            }
+            phone.there = () -> loudOnly; // on a tablet
             click(R.string.call_answer);
             until("Luna hears that somebody is there", 30, () -> l.is(Call.State.TALKING));
             if (Build.VERSION.SDK_INT >= 31) {
                 sees(R.string.call_no_ear);
                 Thread.sleep(1000);
                 check(phone.silent() && recordings() == 0 && !phone.getLoud(), "nothing in the room before somebody chooses it");
-                phone.there = ears; // headphones, just then
+                phone.there = all; // headphones, just then
                 click(R.string.call_resume);
             }
             until("both talk again", 30, () -> !phone.getLoud() && recordings() == 1 && notified(14).isEmpty());
@@ -2396,6 +2391,7 @@ public final class DeviceTest extends Instrumentation {
             say("    at " + at);
             if (name.equals("scanner")) say(seen);
             say("    on the screen: " + words(root(), new StringBuilder()));
+            if (radio() != null) radio().getPhone().close(); // a call that goes on would keep the rest silent
             if (Arrays.asList("start-family", "invite-qr", "survives-update", "join").contains(name)) throw new IllegalStateException("the rest depends on " + name);
         }
     }
