@@ -12,6 +12,8 @@ M = [
 ('a closed search opens again','Seeker.kt','if (closed || end','if (end'),
 ('a refused search is taken for one that runs','Seeker.kt','if (which == attempt) finish()',''),
 ('two searches at once','Seeker.kt','        if (rest.isNotEmpty()) return','        if (false) return'),
+('everybody answers everybody','Hearth.kt','if (calm) p.voice[2] = 1','if (false) p.voice[2] = 1'),
+('each phone at its own time','Hearth.kt',' || due(SOON)) reply()',') reply()'),
 ('a cent gets lost','Costs.kt','out[order[n]] = out.getValue(order[n]) + 1','out[order[n]] = out.getValue(order[n])'),
 ('more than anybody can share','Costs.kt','cents in 1..MOST && ','cents >= 1 && '),
 ('words that run in a browser','Page.kt','.replace("<", "&lt;")',''),

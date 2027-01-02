@@ -82,6 +82,7 @@ final class TribeTest {
             if (p.type == Packet.HERE) return; // see "near"
             said.merge(p.type, 1, Integer::sum);
             if (!on) return;
+            if (old && p.type == Packet.HELLO) p.voice[2] = 0;
             byte[] raw = p.pack();
             String where = topic(key);
             Set<String> here = at();
@@ -91,10 +92,18 @@ final class TribeTest {
             }
         }
 
+        boolean old;     // a version that knows nothing of calm greetings
+
+        int woken;       // how often it has to get up: what comes within ten seconds is once
+        long awake;
+
         /** What the real radio does: tries every key it has. */
         void receive(byte[] raw, String where) {
+            if (TribeTest.now > awake) woken++;
+            awake = TribeTest.now + 10_000;
             if (on) for (Keys k : h.ring()) if (topic(k).equals(where)) {
                 Packet p = Packet.unpack(raw);
+                if (p != null && old && p.type == Packet.HELLO) p.voice[2] = 0;
                 if (p != null) h.hear(p, k);
                 return;
             }
@@ -284,6 +293,75 @@ final class TribeTest {
         byte[] wrong = p.sheet(0);
         wrong[3] = 127;
         check(Plan.which(wrong) == -1 && Plan.which(new byte[5]) == -1 && Plan.which(p.sheet(9)) == 9, "rubbish is no sheet");
+    }
+
+    /** A night: nobody looks, and each phone only has its pulse, every four minutes or a little later. */
+    private static void night(List<Phone> all, double hours) {
+        long end = now + (long) (hours * 3_600_000);
+        for (Phone p : all) for (long at = now + luck.nextInt(240_000); at < end; at += 240_000 + luck.nextInt(20_000))
+            plans.add(new Object[]{at, count++, (Runnable) () -> { if (p.on) p.h.greet(); }});
+        while (!plans.isEmpty() && (long) plans.peek()[0] <= end) {
+            Object[] e = plans.poll();
+            now = Math.max(now, (long) e[0]);
+            ((Runnable) e[2]).run();
+        }
+        now = end;
+    }
+
+    private static int greetings(Phone p) { return p.said.getOrDefault((int) Packet.HELLO, 0); }
+
+    /** Greetings keep a family together, and every one of them wakes all its phones. */
+    static void quiet() throws Exception {
+        AttackTest.fresh();
+        List<Phone> all = new ArrayList<>();
+        all.add(new Phone("Ana", null, 1));
+        for (String name : new String[]{"Ben", "Clara", "Dani", "Eva", "Fran"}) all.add(join(all.get(0), name, all.size(), 0));
+        pass(20 * 60_000);
+        loss = 0;
+        night(all, 1);
+        int[] before = new int[6];
+        for (int n = 0; n < 6; n++) before[n] = greetings(all.get(n));
+        long came = packets;
+        for (Phone p : all) p.woken = 0;
+        night(all, 6);
+        for (int n = 0; n < 6; n++) {
+            int said = greetings(all.get(n)) - before[n];
+            check(said >= 22 && said <= 36, all.get(n).label + " greets every ten or twelve minutes of a quiet night, and does not answer greetings: " + said);
+            check(all.get(n).woken <= 48, "they greet together, so that each one gets up once for all the others: " + all.get(n).woken);
+            for (Phone o : all) if (o != all.get(n)) check(now - all.get(n).h.tribe.byDevice(o.h.peers.me).heard < 17 * 60_000, "and nobody seems to be missing");
+        }
+        check((packets - came) / 6 / 6 <= 30, "what wakes a phone in an hour: " + (packets - came) / 6 / 6);
+
+        // One that has not updated answers as always, but it cannot start the others off
+        all.get(5).old = true;
+        night(all, 1);
+        came = packets;
+        night(all, 6);
+        check((packets - came) / 6 / 6 <= 100, "with an older version among them: " + (packets - came) / 6 / 6);
+        all.get(5).old = false;
+        night(all, 1);
+
+        // Whoever comes back asks, and everybody answers once
+        Phone eva = all.get(4), ana = all.get(0);
+        eva.on = false;
+        night(all, .2);
+        ana.h.write("while she was away", to());
+        night(all, .2);
+        for (int n = 0; n < 6; n++) before[n] = greetings(all.get(n));
+        eva.on = true;
+        eva.h.hello();
+        night(all, .01);
+        check(eva.texts(0).contains("while she was away"), "what she missed comes at once");
+        for (int n = 0; n < 6; n++) check(greetings(all.get(n)) - before[n] == 1, "one greeting from each, and not one for each of the others: " + (greetings(all.get(n)) - before[n]));
+
+        // On a bad line the pulse alone has to be enough
+        loss = .2;
+        ana.h.write("in the night", to());
+        int halves = 0;
+        for (; halves < 6 && !all.stream().allMatch(p -> p.texts(0).contains("in the night")); halves++) night(all, .5);
+        check(all.stream().allMatch(p -> p.texts(0).contains("in the night")), "and a lost message still arrives: " + halves + " half hours");
+        air.clear();
+        plans.clear();
     }
 
     static void outing() throws Exception {
