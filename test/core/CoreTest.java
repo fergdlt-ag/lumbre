@@ -200,8 +200,29 @@ public final class CoreTest {
         check(said instanceof IllegalStateException && said.getCause() instanceof java.security.GeneralSecurityException, "without " + provider + " it says that it cannot: " + said);
     }
 
-    /** Compares our ML-KEM with Java's own, in both directions. Needs Java 24 or newer. */
+    /** ML-KEM and SHA-3 of Bouncy Castle, which Lumbre uses, against our own of before. Then against Java's, in both directions: that needs Java 24 or newer. */
     static void kem() throws Exception {
+        boolean alike = true, useless = true, strict = true;
+        for (int i = 0; i < 50; i++) {
+            byte[] seed = Keys.random(Kem.SEED), m = Keys.random(32), pub = Kem.publicKey(seed);
+            byte[][] a = Kem.wrap(pub, m), b = OwnKem.wrap(pub, m);
+            alike &= Arrays.equals(pub, OwnKem.publicKey(seed)) && Arrays.equals(a[0], b[0]) && Arrays.equals(a[1], b[1]) && Arrays.equals(Kem.unwrap(seed, b[1]), a[0]) && Arrays.equals(OwnKem.unwrap(seed, a[1]), a[0]);
+            a[1][i * 31] ^= 1 << i % 8;
+            useless &= Arrays.equals(Kem.unwrap(seed, a[1]), OwnKem.unwrap(seed, a[1])) && !Arrays.equals(Kem.unwrap(seed, a[1]), a[0]);
+            byte[] too = pub.clone(); // one number of 3329 or more
+            too[3 * (i * 10)] = (byte) 255;
+            too[3 * (i * 10) + 1] |= 15;
+            strict &= Kem.valid(pub) && OwnKem.valid(pub) && !Kem.valid(too) && !OwnKem.valid(too) && !Kem.valid(Arrays.copyOf(pub, 1567)) && !Kem.valid(Arrays.copyOf(pub, 1569));
+        }
+        check(alike, "the ML-KEM-1024 of Bouncy Castle gives the same as our own of before: keys, ciphertexts and secrets, and each opens what the other has closed");
+        check(useless, "a changed ciphertext gives both the same useless secret");
+        check(strict, "both refuse a public key that the standard forbids");
+        boolean hashes = true;
+        for (int n = 0; n < 300; n++) {
+            byte[] x = Keys.random(n), y = Keys.random(n / 3);
+            for (int bits : new int[]{256, 512}) hashes &= Arrays.equals(Kem.sha3(bits, x, y), OwnKem.sha3(bits, x, y)) && Arrays.equals(Kem.sha3(bits, x), java.security.MessageDigest.getInstance("SHA3-" + bits).digest(x));
+        }
+        check(hashes, "and its SHA-3 the same as our own and as Java's, for every length up to 300");
         java.security.KeyPairGenerator g;
         try {
             g = java.security.KeyPairGenerator.getInstance("ML-KEM-1024");
@@ -224,7 +245,7 @@ public final class CoreTest {
             byte[][] w = Kem.wrap(Arrays.copyOfRange(x509, head, x509.length), Keys.random(32));
             same &= Arrays.equals(theirs.newDecapsulator(pair.getPrivate()).decapsulate(w[1]).getEncoded(), w[0]);
         }
-        check(same, "our ML-KEM-1024 agrees with Java's own, both ways, 50 times");
+        check(same, "the ML-KEM-1024 of Lumbre agrees with Java's, both ways, 50 times");
     }
 
     /** Everybody hears everything, as on the air, except the share of pieces that get lost. */

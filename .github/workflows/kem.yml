@@ -1,8 +1,8 @@
-# Our ML-KEM-1024 and that of Bouncy Castle side by side, see lab/kem. It decides nothing by itself: what has to be right is also in check.yml. No secrets, no actions by others.
+# The ML-KEM-1024 of Bouncy Castle, which Lumbre uses, and our own of before, see lab/kem. What has to be right is also in check.yml. No secrets, no actions by others.
 name: ML-KEM, ours and theirs
 on:
   pull_request:
-    paths: ["lab/kem/**", src/app/lumbre/Kem.kt, "vendor/**", .github/workflows/kem.yml]
+    paths: ["lab/kem/**", src/app/lumbre/Kem.kt, test/core/OwnKem.kt, "vendor/**", .github/workflows/kem.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,8 +23,6 @@ jobs:
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh lab/kem/compare.sh
       - name: How long it takes here
         run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh lab/kem/compare.sh speed
-      - name: What it weighs
-        run: UNSIGNED=1 sh build.sh > /dev/null && sh lab/kem/compare.sh size
   phone:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

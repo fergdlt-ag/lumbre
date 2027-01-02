@@ -41,12 +41,12 @@ final class Speed {
 
     private static Object call(boolean ours, byte[] psk) {
         if (ours) {
-            CallKeys a = new CallKeys(true, psk), b = new CallKeys(false, psk);
+            CallKeysOwn a = new CallKeysOwn(true, psk), b = new CallKeysOwn(false, psk);
             b.hear(a.hear(b.hear(a.begin())));
             if (!b.getDone()) throw new AssertionError();
             return b.key(true, "voice");
         }
-        CallKeysBouncy a = new CallKeysBouncy(true, psk), b = new CallKeysBouncy(false, psk);
+        CallKeys a = new CallKeys(true, psk), b = new CallKeys(false, psk);
         b.hear(a.hear(b.hear(a.begin())));
         if (!b.getDone()) throw new AssertionError();
         return b.key(true, "voice");
@@ -58,15 +58,15 @@ final class Speed {
         String who = ours ? "ours" : "Bouncy Castle";
         byte[] seed = Keys.random(64), m = Keys.random(32);
         switch (a[1]) {
-            case "key": many(who + ", a key from its seed", n, n, ours ? () -> Kem.publicKey(seed) : () -> KemBouncy.publicKey(seed)); break;
+            case "key": many(who + ", a key from its seed", n, n, ours ? () -> OwnKem.publicKey(seed) : () -> Kem.publicKey(seed)); break;
             case "wrap": {
-                byte[] pub = ours ? KemBouncy.publicKey(seed) : Kem.publicKey(seed);
-                many(who + ", a secret for somebody", n, n, ours ? () -> Kem.wrap(pub, m) : () -> KemBouncy.wrap(pub, m));
+                byte[] pub = ours ? Kem.publicKey(seed) : OwnKem.publicKey(seed);
+                many(who + ", a secret for somebody", n, n, ours ? () -> OwnKem.wrap(pub, m) : () -> Kem.wrap(pub, m));
                 break;
             }
             case "open": {
-                byte[] c = ours ? KemBouncy.wrap(KemBouncy.publicKey(seed), m)[1] : Kem.wrap(Kem.publicKey(seed), m)[1];
-                many(who + ", and opening it", n, n, ours ? () -> Kem.unwrap(seed, c) : () -> KemBouncy.unwrap(seed, c));
+                byte[] c = ours ? Kem.wrap(Kem.publicKey(seed), m)[1] : OwnKem.wrap(OwnKem.publicKey(seed), m)[1];
+                many(who + ", and opening it", n, n, ours ? () -> OwnKem.unwrap(seed, c) : () -> Kem.unwrap(seed, c));
                 break;
             }
             case "call": many(who + ", the keys of a call, both ends", n / 5, n / 5, () -> call(ours, m)); break;

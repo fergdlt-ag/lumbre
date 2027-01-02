@@ -10,8 +10,10 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
+import org.bouncycastle.crypto.params.MLKEMParameters;
+import org.bouncycastle.crypto.params.MLKEMPrivateKeyParameters;
 
-/** Do our Kem and that of Bouncy Castle do what NIST and Wycheproof have published, and do they understand each other? Ends with 1 if not. Conform vectors.txt */
+/** Do Kem, which is that of Bouncy Castle, and our own of before do what NIST and Wycheproof have published, and do they understand each other? Ends with 1 if not. Conform vectors.txt */
 final class Conform {
     /** One of the two, as Lumbre would use it. Null: it refuses. An exception is not an answer, unless it is how this one refuses. */
     interface Kind {
@@ -25,27 +27,29 @@ final class Conform {
         boolean knowsExpanded();
     }
 
-    /** Ours asks for the sizes outside: Peers puts keys and halves together from pieces that only fit if they are whole, and CallKeys looks at both before. So that belongs to it here. */
-    static final Kind OURS = new Kind() {
+    /** That of Lumbre. The long private key is asked of Bouncy Castle itself: Lumbre never writes it down, but the same code works it out. */
+    static final Kind BOUNCY = new Kind() {
+        private MLKEMPrivateKeyParameters own(byte[] key) { return new MLKEMPrivateKeyParameters(MLKEMParameters.ml_kem_1024, key); }
         public byte[] publicKey(byte[] seed) { return Kem.publicKey(seed); }
-        public byte[] expanded(byte[] seed) { return null; }
-        public byte[][] wrap(byte[] pub, byte[] random) { return Kem.valid(pub) ? Kem.wrap(pub, random) : null; }
-        public byte[] unwrap(byte[] seed, byte[] cipher) { return seed.length == Kem.SEED && cipher.length == Kem.CIPHER ? Kem.unwrap(seed, cipher) : null; }
-        public byte[] unwrapExpanded(byte[] key, byte[] cipher) { throw new UnsupportedOperationException(); }
+        public byte[] expanded(byte[] seed) { return own(seed).getEncoded(); }
+        public byte[][] wrap(byte[] pub, byte[] random) { try { return Kem.wrap(pub, random); } catch (IllegalArgumentException e) { return null; } }
+        public byte[] unwrap(byte[] seed, byte[] cipher) { try { return Kem.unwrap(seed, cipher); } catch (IllegalArgumentException e) { return null; } }
+        public byte[] unwrapExpanded(byte[] key, byte[] cipher) { try { return new org.bouncycastle.crypto.kems.MLKEMExtractor(own(key)).extractSecret(cipher); } catch (IllegalArgumentException e) { return null; } }
         public boolean valid(byte[] pub) { return Kem.valid(pub); }
-        public boolean validExpanded(byte[] key) { throw new UnsupportedOperationException(); }
-        public boolean knowsExpanded() { return false; } // it keeps the 64 bytes of the seed and nothing else
+        public boolean validExpanded(byte[] key) { try { return key.length > Kem.SEED && own(key) != null; } catch (IllegalArgumentException e) { return false; } }
+        public boolean knowsExpanded() { return true; }
     };
 
-    static final Kind BOUNCY = new Kind() {
-        public byte[] publicKey(byte[] seed) { return KemBouncy.publicKey(seed); }
-        public byte[] expanded(byte[] seed) { return KemBouncy.own(seed).getEncoded(); }
-        public byte[][] wrap(byte[] pub, byte[] random) { try { return KemBouncy.wrap(pub, random); } catch (IllegalArgumentException e) { return null; } }
-        public byte[] unwrap(byte[] seed, byte[] cipher) { try { return seed.length == Kem.SEED ? KemBouncy.unwrap(seed, cipher) : null; } catch (IllegalArgumentException e) { return null; } }
-        public byte[] unwrapExpanded(byte[] key, byte[] cipher) { try { return new org.bouncycastle.crypto.kems.MLKEMExtractor(KemBouncy.own(key)).extractSecret(cipher); } catch (IllegalArgumentException e) { return null; } }
-        public boolean valid(byte[] pub) { return KemBouncy.valid(pub); }
-        public boolean validExpanded(byte[] key) { try { return key.length > Kem.SEED && KemBouncy.own(key) != null; } catch (IllegalArgumentException e) { return false; } }
-        public boolean knowsExpanded() { return true; }
+    /** Ours leaves the sizes to whoever calls it, as Peers and CallKeys did. So that belongs to it here. */
+    static final Kind OURS = new Kind() {
+        public byte[] publicKey(byte[] seed) { return OwnKem.publicKey(seed); }
+        public byte[] expanded(byte[] seed) { return null; }
+        public byte[][] wrap(byte[] pub, byte[] random) { return OwnKem.valid(pub) ? OwnKem.wrap(pub, random) : null; }
+        public byte[] unwrap(byte[] seed, byte[] cipher) { return seed.length == OwnKem.SEED && cipher.length == OwnKem.CIPHER ? OwnKem.unwrap(seed, cipher) : null; }
+        public byte[] unwrapExpanded(byte[] key, byte[] cipher) { throw new UnsupportedOperationException(); }
+        public boolean valid(byte[] pub) { return OwnKem.valid(pub); }
+        public boolean validExpanded(byte[] key) { throw new UnsupportedOperationException(); }
+        public boolean knowsExpanded() { return false; } // it keeps the 64 bytes of the seed and nothing else
     };
 
     private static int bad;
@@ -153,6 +157,13 @@ final class Conform {
         }
     }
 
+    private static void meet(PeersOwn a, PeersOwn b) {
+        for (int i = 0; i < 20; i++) {
+            for (byte[] x : b.ask(a.me)) for (byte[] y : a.hear(x, i * 5000L)) b.hear(y, i * 5000L);
+            for (byte[] x : a.ask(b.me)) for (byte[] y : b.hear(x, i * 5000L)) a.hear(y, i * 5000L);
+        }
+    }
+
     private static void together() throws Exception {
         long luck = Long.getLong("seed", System.nanoTime());
         System.out.println("luck: -Dseed=" + luck);
@@ -162,43 +173,43 @@ final class Conform {
             byte[] seed = new byte[64], m = new byte[32];
             r.nextBytes(seed);
             r.nextBytes(m);
-            byte[] pub = Kem.publicKey(seed);
-            byte[][] a = Kem.wrap(pub, m), b = KemBouncy.wrap(pub, m);
-            same &= Arrays.equals(pub, KemBouncy.publicKey(seed)) && Arrays.equals(a[0], b[0]) && Arrays.equals(a[1], b[1])
-                && Arrays.equals(Kem.unwrap(seed, b[1]), a[0]) && Arrays.equals(KemBouncy.unwrap(seed, a[1]), a[0]);
+            byte[] pub = OwnKem.publicKey(seed);
+            byte[][] a = OwnKem.wrap(pub, m), b = Kem.wrap(pub, m);
+            same &= Arrays.equals(pub, Kem.publicKey(seed)) && Arrays.equals(a[0], b[0]) && Arrays.equals(a[1], b[1])
+                && Arrays.equals(OwnKem.unwrap(seed, b[1]), a[0]) && Arrays.equals(Kem.unwrap(seed, a[1]), a[0]);
             sizes &= pub.length == 1568 && a[1].length == 1568 && a[0].length == 32;
             a[1][r.nextInt(1568)] ^= 1 << r.nextInt(8);
-            byte[] x = Kem.unwrap(seed, a[1]);
-            hidden &= Arrays.equals(x, KemBouncy.unwrap(seed, a[1])) && !Arrays.equals(x, a[0]);
+            byte[] x = OwnKem.unwrap(seed, a[1]);
+            hidden &= Arrays.equals(x, Kem.unwrap(seed, a[1])) && !Arrays.equals(x, a[0]);
         }
         check(same, "300 times with other numbers: the same public key from the same 64 bytes, the same ciphertext and the same secret, and each opens what the other has closed");
         check(sizes, "a public key and a ciphertext have 1568 bytes");
         check(hidden, "a changed ciphertext gives both the same useless secret");
 
-        // An identity that Lumbre has saved, opened by a version with the other one, and back
-        Peers ana = new Peers(null), ben = new Peers(null);
-        CoreTest.meet(0, ana, ben);
+        // An identity that a version with ours has saved, opened by this one, and back
+        PeersOwn ana = new PeersOwn(null), ben = new PeersOwn(null);
+        meet(ana, ben);
         byte[] kept = ana.changes(), about = {1, 2, 3}, sealed = ben.crypt(true, ana.me, about, "hola".getBytes());
-        PeersBouncy later = new PeersBouncy(kept);
-        check(later.me == ana.me && Arrays.equals(later.crypt(false, ben.me, about, sealed), "hola".getBytes()), "an identity saved with one is the same with the other, and still reads its messages");
-        PeersBouncy eva = new PeersBouncy(null);
-        for (int i = 0; i < 20; i++) { // two versions in one tribe
+        Peers later = new Peers(kept);
+        check(later.me == ana.me && Arrays.equals(later.crypt(false, ben.me, about, sealed), "hola".getBytes()), "an identity saved by a version with ours is the same now, and still reads its messages");
+        Peers eva = new Peers(null); // two versions in one tribe
+        for (int i = 100; i < 120; i++) { // later than the two before: nobody's clock goes back
             for (byte[] x : ben.ask(eva.me)) for (byte[] y : eva.hear(x, i * 5000L)) ben.hear(y, i * 5000L);
             for (byte[] x : eva.ask(ben.me)) for (byte[] y : ben.hear(x, i * 5000L)) eva.hear(y, i * 5000L);
         }
-        check(ben.ready(eva.me) && eva.ready(ben.me) && Arrays.equals(eva.crypt(false, ben.me, about, ben.crypt(true, eva.me, about, "hola".getBytes())), "hola".getBytes()), "a phone with one and a phone with the other agree on their keys");
-        Peers again = new Peers(eva.changes()); // not one word is exchanged after this
+        check(ben.ready(eva.me) && eva.ready(ben.me) && Arrays.equals(eva.crypt(false, ben.me, about, ben.crypt(true, eva.me, about, "hola".getBytes())), "hola".getBytes()), "a phone with the version of before and one with this agree on their keys");
+        PeersOwn again = new PeersOwn(eva.changes()); // not one word is exchanged after this
         byte[] fresh = ben.crypt(true, eva.me, about, "otra vez".getBytes()), back = again.crypt(true, ben.me, about, "y vuelta".getBytes());
         check(again.me == eva.me && again.ready(ben.me) && Arrays.equals(again.crypt(false, ben.me, about, fresh), "otra vez".getBytes()) && Arrays.equals(ben.crypt(false, eva.me, about, back), "y vuelta".getBytes()),
-            "what the other one has saved is opened by ours with everybody it knew: both read each other at once");
+            "the way back: what this version has saved is opened by the one of before, with everybody it knew");
 
         // A call between both versions, either way
         byte[] psk = Keys.random(32);
-        CallKeys a = new CallKeys(true, psk);
-        CallKeysBouncy b = new CallKeysBouncy(false, psk);
+        CallKeysOwn a = new CallKeysOwn(true, psk);
+        CallKeys b = new CallKeys(false, psk);
         b.hear(a.hear(b.hear(a.begin())));
-        CallKeysBouncy c = new CallKeysBouncy(true, psk);
-        CallKeys d = new CallKeys(false, psk);
+        CallKeys c = new CallKeys(true, psk);
+        CallKeysOwn d = new CallKeysOwn(false, psk);
         d.hear(c.hear(d.hear(c.begin())));
         check(a.getDone() && b.getDone() && Arrays.equals(a.key(true, "voice"), b.key(true, "voice")) && c.getDone() && d.getDone() && Arrays.equals(c.key(false, "voice"), d.key(false, "voice")), "a call between both versions, whoever calls");
 
@@ -215,11 +226,11 @@ final class Conform {
         boolean third = true;
         for (int i = 0; i < 50; i++) {
             byte[] seed = Keys.random(64), ours = x509.clone();
-            System.arraycopy(KemBouncy.publicKey(seed), 0, ours, head, 1568);
+            System.arraycopy(Kem.publicKey(seed), 0, ours, head, 1568);
             javax.crypto.KEM.Encapsulated e = jdk.newEncapsulator(java.security.KeyFactory.getInstance("ML-KEM").generatePublic(new java.security.spec.X509EncodedKeySpec(ours))).encapsulate();
-            third &= Arrays.equals(e.key().getEncoded(), KemBouncy.unwrap(seed, e.encapsulation())) && Arrays.equals(e.key().getEncoded(), Kem.unwrap(seed, e.encapsulation()));
+            third &= Arrays.equals(e.key().getEncoded(), Kem.unwrap(seed, e.encapsulation())) && Arrays.equals(e.key().getEncoded(), OwnKem.unwrap(seed, e.encapsulation()));
             byte[] pub = Arrays.copyOfRange(x509, head, x509.length);
-            for (byte[][] w : new byte[][][]{Kem.wrap(pub, Keys.random(32)), KemBouncy.wrap(pub, Keys.random(32))}) third &= Arrays.equals(jdk.newDecapsulator(pair.getPrivate()).decapsulate(w[1]).getEncoded(), w[0]);
+            for (byte[][] w : new byte[][][]{OwnKem.wrap(pub, Keys.random(32)), Kem.wrap(pub, Keys.random(32))}) third &= Arrays.equals(jdk.newDecapsulator(pair.getPrivate()).decapsulate(w[1]).getEncoded(), w[0]);
         }
         check(third, "the one of Java agrees with both, 50 times each way");
     }

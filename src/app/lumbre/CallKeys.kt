@@ -16,7 +16,7 @@ import org.bouncycastle.tls.crypto.impl.*
 /**
  * Fresh keys for one call, which nobody can find out later, not even with everything that both phones keep: TLS 1.3 with a new ML-KEM-1024 each time.
  * "Psk" is the key that only these two phones have, for this one call: so nobody can stand in between. The three messages travel in order inside our own envelopes.
- * Bouncy Castle speaks the protocol, and only that. What encrypts is Android and our own Kem, see Platform. Nothing else in Lumbre may use it.
+ * Bouncy Castle speaks the protocol, and does ML-KEM in Kem. The rest of the encryption is that of Android, see Platform. Nothing but these two files may use it.
  */
 class CallKeys(private val mine: Boolean, private val psk: ByteArray) {
     private val crypto = Platform(Keys.RANDOM)
@@ -83,7 +83,7 @@ class CallKeys(private val mine: Boolean, private val psk: ByteArray) {
     }
 }
 
-/** All that is encryption comes from Android and from our own ML-KEM. Whatever we do not need does not exist. */
+/** All that is encryption comes from Android and from Kem. Whatever we do not need does not exist. */
 private class Platform(private val random: SecureRandom) : AbstractTlsCrypto() {
     private fun no(): Nothing = throw UnsupportedOperationException()
 
