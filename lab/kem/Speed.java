@@ -2,7 +2,7 @@ package app.lumbre;
 
 import java.util.Arrays;
 
-/** How long each of the two takes, on a computer or on a phone. The first time is measured apart: then nothing is ready yet. Speed ours|theirs [how often] */
+/** How long each of the two takes, on a computer or on a phone. The first time is measured apart: then nothing is ready yet. So there is one thing in each process, and what it needs is prepared by the other of the two. Speed ours|theirs key|wrap|open|call [how often] */
 final class Speed {
     private interface Work { Object go(); }
 
@@ -52,17 +52,25 @@ final class Speed {
         return b.key(true, "voice");
     }
 
-    /** One of them in each process, or the second would find everything warm. */
     public static void main(String[] a) {
-        boolean ours = a.length == 0 || a[0].equals("ours");
-        int n = a.length > 1 ? Integer.parseInt(a[1]) : 1000, warm = n;
+        boolean ours = a[0].equals("ours");
+        int n = a.length > 2 ? Integer.parseInt(a[2]) : 1000;
         String who = ours ? "ours" : "Bouncy Castle";
-        System.out.println(System.getProperty("java.vm.name") + " " + System.getProperty("java.version") + ", " + System.getProperty("os.arch") + ", " + Runtime.getRuntime().availableProcessors() + " processors");
-        byte[] seed = Keys.random(64), m = Keys.random(32), psk = Keys.random(32);
-        many(who + ", a key from its seed", warm, n, ours ? () -> Kem.publicKey(seed) : () -> KemBouncy.publicKey(seed));
-        byte[] pub = Kem.publicKey(seed), c = Kem.wrap(pub, m)[1];
-        many(who + ", a secret for somebody", warm, n, ours ? () -> Kem.wrap(pub, m) : () -> KemBouncy.wrap(pub, m));
-        many(who + ", and opening it", warm, n, ours ? () -> Kem.unwrap(seed, c) : () -> KemBouncy.unwrap(seed, c));
-        many(who + ", the keys of a call, both ends", warm / 5, n / 5, () -> call(ours, psk));
+        byte[] seed = Keys.random(64), m = Keys.random(32);
+        switch (a[1]) {
+            case "key": many(who + ", a key from its seed", n, n, ours ? () -> Kem.publicKey(seed) : () -> KemBouncy.publicKey(seed)); break;
+            case "wrap": {
+                byte[] pub = ours ? KemBouncy.publicKey(seed) : Kem.publicKey(seed);
+                many(who + ", a secret for somebody", n, n, ours ? () -> Kem.wrap(pub, m) : () -> KemBouncy.wrap(pub, m));
+                break;
+            }
+            case "open": {
+                byte[] c = ours ? KemBouncy.wrap(KemBouncy.publicKey(seed), m)[1] : Kem.wrap(Kem.publicKey(seed), m)[1];
+                many(who + ", and opening it", n, n, ours ? () -> Kem.unwrap(seed, c) : () -> KemBouncy.unwrap(seed, c));
+                break;
+            }
+            case "call": many(who + ", the keys of a call, both ends", n / 5, n / 5, () -> call(ours, m)); break;
+            default: throw new IllegalArgumentException(a[1]);
+        }
     }
 }

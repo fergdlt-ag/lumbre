@@ -2,9 +2,13 @@ package app.lumbre;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** Do our Kem and that of Bouncy Castle do what NIST and Wycheproof have published, and do they understand each other? Ends with 1 if not. Conform vectors.txt */
@@ -76,24 +80,77 @@ final class Conform {
         }
     }
 
-    private static void published(String name, Kind k, String file) throws Exception {
-        Map<String, int[]> all = new TreeMap<>(); // right, wrong, not known
-        for (String line : Files.readAllLines(Paths.get(file))) {
+    /** How many there are of each kind in the versions that compare.sh fetches. With other versions, other numbers: look at them and write them down here. Those with the long private key are the only ones that ours may leave out. */
+    private static final String[][] THERE = {
+        {"keygen of NIST", "25"},
+        {"keygen of Wycheproof", "100"},
+        {"private-expanded of NIST", "20"},
+        {"public of NIST", "20"},
+        {"unwrap of NIST", "15"},
+        {"unwrap of Wycheproof", "202"},
+        {"unwrap-expanded of NIST", "37"},
+        {"unwrap-expanded of Wycheproof", "9"},
+        {"wrap of NIST", "50"},
+        {"wrap of Wycheproof", "269"},
+    };
+
+    private static String kind(String[] v) { return v[0] + " of " + (v[1].startsWith("ml-kem") ? "NIST" : "Wycheproof"); }
+
+    /** What is missing, twice or too much among the examples, or null if they are all there. */
+    private static String wrong(List<String> lines) {
+        Map<String, Integer> n = new TreeMap<>();
+        Set<String> names = new HashSet<>();
+        for (String line : lines) {
             String[] v = line.split(";", -1);
-            int[] n = all.computeIfAbsent(v[0] + " of " + (v[1].startsWith("ml-kem") ? "NIST" : "Wycheproof"), x -> new int[3]);
+            if (!names.add(v[1])) return v[1] + " is there twice";
+            n.merge(kind(v), 1, Integer::sum);
+        }
+        for (String[] k : THERE) {
+            Integer is = n.remove(k[0]);
+            if (is == null || is != Integer.parseInt(k[1])) return k[0] + ": " + is + " and not " + k[1];
+        }
+        return n.isEmpty() ? null : "nobody expects " + n;
+    }
+
+    /** All of them have to be there, and it has to be noticed if they are not. */
+    private static void whole(List<String> lines) {
+        check(wrong(lines) == null, "all " + lines.size() + " examples are there, each once" + (wrong(lines) == null ? "" : ". No: " + wrong(lines)));
+        boolean noticed = true;
+        for (String[] k : THERE) {
+            List<String> none = new ArrayList<>(lines), less = new ArrayList<>(lines), twice = new ArrayList<>(lines);
+            none.removeIf(x -> kind(x.split(";", -1)).equals(k[0]));
+            String one = null;
+            for (String x : lines) if (kind(x.split(";", -1)).equals(k[0])) one = x;
+            less.remove(one);
+            twice.add(one);
+            List<String> instead = new ArrayList<>(less); // as many as before, but one of them twice
+            for (String x : less) if (kind(x.split(";", -1)).equals(k[0])) { instead.add(x); break; }
+            noticed &= wrong(none) != null && wrong(less) != null && wrong(twice) != null && wrong(instead) != null;
+        }
+        check(noticed, "it is noticed if a whole kind is missing, if one example is missing, and if one is there twice");
+    }
+
+    private static void published(String name, Kind k, List<String> lines) {
+        Map<String, int[]> all = new TreeMap<>(); // right, wrong, not known
+        for (String line : lines) {
+            String[] v = line.split(";", -1);
+            int[] n = all.computeIfAbsent(kind(v), x -> new int[3]);
             Boolean r;
             try {
                 r = right(k, v);
             } catch (RuntimeException e) {
-                if (e instanceof IllegalArgumentException && e.getMessage().equals(v[0])) throw e;
+                if (e instanceof IllegalArgumentException && v[0].equals(e.getMessage())) throw e;
                 System.out.println("       " + v[1] + ": " + e);
                 r = false;
             }
             n[r == null ? 2 : r ? 0 : 1]++;
             if (r != null && !r) System.out.println("       " + v[0] + " " + v[1]);
         }
-        check(all.size() >= 9, name + ": all kinds of examples are there: " + all.size());
-        all.forEach((what, n) -> check(n[1] == 0 && n[0] + n[2] > 0, name + ", " + what + ": " + n[0] + " right, " + n[1] + " wrong" + (n[2] > 0 ? ", " + n[2] + " that it does not know how to do" : "")));
+        for (String[] t : THERE) {
+            int[] n = all.getOrDefault(t[0], new int[3]);
+            int there = Integer.parseInt(t[1]), out = t[0].contains("-expanded") && !k.knowsExpanded() ? there : 0;
+            check(n[0] == there - out && n[1] == 0 && n[2] == out, name + ", " + t[0] + ": " + n[0] + " right, " + n[1] + " wrong" + (n[2] > 0 ? ", " + n[2] + " that it does not know how to do" : ""));
+        }
     }
 
     private static void together() throws Exception {
@@ -130,7 +187,10 @@ final class Conform {
             for (byte[] x : eva.ask(ben.me)) for (byte[] y : ben.hear(x, i * 5000L)) eva.hear(y, i * 5000L);
         }
         check(ben.ready(eva.me) && eva.ready(ben.me) && Arrays.equals(eva.crypt(false, ben.me, about, ben.crypt(true, eva.me, about, "hola".getBytes())), "hola".getBytes()), "a phone with one and a phone with the other agree on their keys");
-        check(new Peers(eva.changes()).me == eva.me, "and what the other one has saved can be read by ours again");
+        Peers again = new Peers(eva.changes()); // not one word is exchanged after this
+        byte[] fresh = ben.crypt(true, eva.me, about, "otra vez".getBytes()), back = again.crypt(true, ben.me, about, "y vuelta".getBytes());
+        check(again.me == eva.me && again.ready(ben.me) && Arrays.equals(again.crypt(false, ben.me, about, fresh), "otra vez".getBytes()) && Arrays.equals(ben.crypt(false, eva.me, about, back), "y vuelta".getBytes()),
+            "what the other one has saved is opened by ours with everybody it knew: both read each other at once");
 
         // A call between both versions, either way
         byte[] psk = Keys.random(32);
@@ -165,8 +225,10 @@ final class Conform {
     }
 
     public static void main(String[] a) throws Exception {
-        published("ours", OURS, a[0]);
-        published("Bouncy Castle", BOUNCY, a[0]);
+        List<String> lines = Files.readAllLines(Paths.get(a[0]));
+        whole(lines);
+        published("ours", OURS, lines);
+        published("Bouncy Castle", BOUNCY, lines);
         together();
         System.out.println(bad == 0 ? "ALL WELL" : bad + " BAD");
         System.exit(bad == 0 ? 0 : 1);

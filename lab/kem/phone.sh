@@ -16,5 +16,5 @@ adb shell "rm -rf $T; mkdir -p $T"; adb push "$D/kem.zip" "$O/vectors.txt" $T/ >
 adb shell "getprop ro.product.model; getprop ro.build.version.release"
 run() { adb shell "cd $T && CLASSPATH=$T/kem.zip app_process $T $*; echo ended \$?" | tee "$D/said"; grep -q '^ended 0' "$D/said"; }
 run app.lumbre.Conform vectors.txt
-for who in ours theirs; do run app.lumbre.Speed $who 300; done
+for what in key wrap open call; do for who in ours theirs; do run app.lumbre.Speed $who $what 300; done; done
 adb shell "rm -rf $T"

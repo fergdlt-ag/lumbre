@@ -5,8 +5,8 @@ Should Lumbre go on with `Kem.kt`, or take the ML-KEM-1024 of Bouncy Castle, who
 | | |
 |---|---|
 | `sh lab/kem/compare.sh` | Yes or no: do both do what NIST and Wycheproof have published, and do they understand each other? Also in `check.yml`, and so before every version |
-| `sh lab/kem/compare.sh speed` | how long each takes on this computer, and how much memory it throws away. Never a yes or no |
-| `sh lab/kem/compare.sh size` | what the app weighs with each, after R8. Needs `ANDROID_HOME`, and `UNSIGNED=1 sh build.sh` before |
+| `sh lab/kem/compare.sh speed` | how long each takes on this computer, and how much memory it throws away. Never a yes or no. Each thing in a process of its own, prepared by the other of the two: so the first time is really the first |
+| `sh lab/kem/compare.sh size` | what the app weighs with each, after R8: the whole unsigned APK, packed as `build.sh` does. Needs `ANDROID_HOME`, and `UNSIGNED=1 sh build.sh` before |
 | `sh lab/kem/phone.sh` | the examples and the times on a phone or emulator that `adb` sees. It does not touch the Lumbre that is there |
 
 ## What is compared
@@ -26,10 +26,12 @@ Should Lumbre go on with `Kem.kt`, or take the ML-KEM-1024 of Bouncy Castle, who
 
 An altered ciphertext is not an error in the standard: it gives another secret, which tells nobody anything. So that secret has to be the right one too. What has to be refused is a key that is not reduced, or anything of another length.
 
+`Conform.java` has written down how many there are of each kind. One that is missing, twice or too much is a failure, and so is one that somebody does not know how to do, except those with the long key for ours.
+
 ## Bulletins
 
 `vendor/watch.py` asks for the whole version of Bouncy Castle, so bulletins about these files come to the same ticket, marked LOOK and not LOOK FIRST, as they are not among ours. If they ever went into the app, they would have to move to `vendor`.
 
 ## What this does not say
 
-Whether either of them gives something away by how long it takes, which nobody has measured here. That the protocol around it is right. How it is on a real phone: what an emulator measures is the computer under it.
+Whether either of them gives something away by how long it takes, which nobody has measured here. That the protocol around it is right. How it is on a real phone: what an emulator measures is the computer under it. How long somebody waits for a call: both ends are worked out here one after the other, without any network.

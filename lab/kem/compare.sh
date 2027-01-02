@@ -40,7 +40,8 @@ CP="$O/out:$O/bc:$K/lib/kotlin-stdlib.jar"
 javac -encoding UTF-8 -nowarn -Xlint:-classfile -cp "$CP" -d "$O/out" $JAVA
 case $WHAT in
     conform) java -ea -cp "$CP" app.lumbre.Conform "$O/vectors.txt";;
-    speed) for who in ours theirs; do java -cp "$CP" app.lumbre.Speed $who; done;;
+    speed) java -version 2>&1 | grep -i runtime; echo "$(uname -m), $(nproc) processors"
+        for what in key wrap open call; do for who in ours theirs; do java -cp "$CP" app.lumbre.Speed $who $what; done; done;;
     size) . "$L/size.sh";;
     phone) ;; # phone.sh goes on from here
     *) echo "conform, speed or size?"; exit 1;;
