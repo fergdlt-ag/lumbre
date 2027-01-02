@@ -54,9 +54,11 @@ jobs:
         run: |
           T="Bouncy Castle: somebody has to look"
           printf '%s\n' "${SAYS:-could not ask: a file is not theirs, or the check itself failed}" > now.txt
-          N=$(gh issue list --state open --limit 1000 --json number,title --jq ".[]|select(.title==\"$T\").number" | head -1)
+          # only tickets and comments of our own: what anybody else writes here must not silence anything
+          OURS=".user.login==\"github-actions[bot]\" or .user.login==\"$GITHUB_REPOSITORY_OWNER\""
+          N=$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" --jq ".[]|select(.title==\"$T\" and ($OURS)).number" | head -1)
           touch said.txt
-          if [ -n "$N" ]; then gh issue view "$N" --json body,comments --jq '.body, .comments[].body' > said.txt; fi
+          if [ -n "$N" ]; then { gh api "repos/$GH_REPO/issues/$N" --jq .body; gh api --paginate "repos/$GH_REPO/issues/$N/comments?per_page=100" --jq ".[]|select($OURS).body"; } > said.txt; fi
           python3 vendor/watch.py news said.txt now.txt > new.txt
           [ -s new.txt ] || exit 0
           { printf 'Seen by %s\n\n```\n' "$RUN"; cat new.txt; printf '\n```\n\nDoes it touch what we use? If so, vendor/bouncycastle/README.md says how to update. If not, write the twelve letters and the reason into SEEN.\n'; } > body.md
