@@ -10,6 +10,8 @@ Your name and animal, messages, voice, photos, videos, tasks, costs and outings 
 
 **My shadow**, the walks and runs that you record for yourself, never leaves the phone: not to your group, nor to the relay or a map. They are sealed too, and stay when you leave a group, until you delete them. Before **Start** the phone looks for the satellites only to see whether they are ready, and keeps nothing of it. While the question at the end is open it goes on writing, in case you go on; if you save, what came after the button is deleted. If you ask to hear the race in your headphones, the speech app of your Android gets those words, such as “twelve seconds ahead”, and no place. Lumbre only uses voices that, as that app says, need no internet.
 
+**What Lumbre spends** counts pulses, packets and how long Bluetooth and Wi-Fi were in use, and reads the level of the battery. It has no names, places or hours, stays in the memory of this phone until Lumbre closes, and leaves it only if you copy it.
+
 ## What leaves your phone, and who sees it
 
 | What | Who can read it | Why |
