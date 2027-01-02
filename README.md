@@ -184,7 +184,7 @@ Then create the environment `play` in the settings of the repository, with yours
 | Every message | Sealed separately for each person on its list, with a key that only those two phones know |
 | Those keys | Agreed with ML-KEM-1024 (NIST FIPS 203), the strongest standard against quantum computers. No elliptic curves |
 | Voice | Travels once, under its own AES-256 key. That key goes in the sealed envelopes |
-| Calls (not in use yet) | New keys for each call, which nobody can find out later: TLS 1.3 with ML-KEM-1024 and the key that the two phones have already. Nobody else has reviewed this yet. Those who write TLS advise ML-KEM together with an elliptic curve, in case ML-KEM has a flaw; here the key of the two phones is the second lock |
+| Calls (not in use yet) | New keys for each call, thrown away at its end: TLS 1.3 with ML-KEM-1024 and the key that the two phones have already. Nobody else has reviewed this yet. Those who write TLS advise ML-KEM together with an elliptic curve, in case ML-KEM has a flaw; here the key of the two phones is the second lock |
 | Photos and videos | Like voice, under their own key. Nobody is sent one without asking: each phone on the list fetches it from another one |
 | Around it all | A family key that moves forward every day and cannot be turned back, and is replaced whenever a phone is removed or changed. AES-256-GCM |
 | The QR | Holds only a key for the door, not the family's. Works once and for ten minutes. An old photo of it opens nothing, and nobody who scans it comes in, or gets a history back, until the admin says it is them, with both phones side by side |
@@ -256,19 +256,19 @@ An address of your own, such as `relay.example.org`, is best: then the machine b
 
 - **In the app:** only two things from third parties, and of both only the parts that the code uses: the Kotlin library, and Bouncy Castle's TLS 1.3 for the keys of a call.
   Their licences are in the app, under `assets/`. The QR reader, the MQTT client, ML-KEM and the drawings are all here.
-- **Bouncy Castle:** 345 files of its source, unchanged, in [vendor/bouncycastle](vendor/bouncycastle/README.md). CI compares them every day with the commit that we name. It never updates itself:
+- **Bouncy Castle:** 345 files of its source, unchanged. [Why, how it is watched, and what was measured](vendor/bouncycastle/README.md). CI compares them every day with the commit that we name. It never updates itself:
   every day `vendor/watch.py` asks for security bulletins and tells them in a ticket, and then somebody looks. Only `CallKeys` may use it, and its own encryption is not there.
 - **To build:** only a JDK, Google's Android SDK and the Kotlin compiler. `kotlin.sh` takes that from the releases of JetBrains,
   always the same version with the same SHA-256. No Gradle, no plugins, no GitHub actions by others.
 - **To sign:** a second machine that has compiled nothing. It gets the finished file, checks its hash, its name, its version and its permissions, and only then sees the key.
   That protects the key. It would not notice a compiler that puts something into the app: against that there is only its fixed hash.
-- `build.sh` stops if a file differs from `SHA256SUMS`, if anything but Android, Java and Kotlin is imported,
+- `build.sh` stops if a file differs from `SHA256SUMS` or is not in it, if anything but Android, Java and Kotlin is imported, except by `CallKeys`,
   if the code could load other code, or if the APK asks for a permission that the manifest does not list.
 - Every pull request is tested: `test.sh` checks the encryption, compares ML-KEM with Java's own, and simulates a whole family;
   then each feature is used on emulated phones with Android 8, 11 and 16. See [what is tested](test/FEATURES.md).
 
 After changing the code on purpose, refresh the list:
-`find src res github play vendor AndroidManifest.xml -type f | sort | xargs sha256sum > SHA256SUMS`
+`sh sums.sh new`
 
 ## Where things are
 

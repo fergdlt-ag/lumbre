@@ -177,7 +177,8 @@ KOTLIN = subprocess.run(['sh', os.path.join(HERE, 'kotlin.sh'), TEMP.name + '/co
 KEPT = TEMP.name + '/kotlin'
 VENDOR = TEMP.name + '/vendor'
 os.mkdir(VENDOR)
-subprocess.run(['javac', '--release', '8', '-encoding', 'UTF-8', '-nowarn', '-Xlint:-options', '-d', VENDOR, *glob.glob(os.path.join(HERE, 'vendor/**/*.java'), recursive=True)], capture_output=True, check=True)
+subprocess.run(['sh', os.path.join(HERE, 'sums.sh'), 'vendor'], check=True)
+subprocess.run(['javac', '--release', '8', '-encoding', 'UTF-8', '-nowarn', '-Xlint:-options', '-d', VENDOR, *glob.glob(os.path.join(HERE, 'vendor/bouncycastle/*/src/main/java/**/*.java'), recursive=True)], capture_output=True, check=True)
 result, log = attempt('nothing')
 print('nothing taken away:', result, flush=True)
 if result != 'passes': sys.exit(log or 1)

@@ -32,7 +32,7 @@ def bulletins(commit, version):
 
 
 def words(v):
-    """All that it says, also under its other names."""
+    """All that it says, also under its other names: what, where, how bad, and in which versions."""
     every = [v]
     for other in v.get('aliases', []):
         try:
@@ -40,7 +40,7 @@ def words(v):
         except urllib.error.HTTPError as e:
             if e.code != 404: # they do not know it under that name
                 raise
-    return json.dumps([[x.get('summary'), x.get('details'), sorted(r.get('url', '') for r in x.get('references', [])), sorted(set(re.findall(r'org/bouncycastle/[\w/]+\.java', json.dumps(x))))] for x in every])
+    return json.dumps([{k: x.get(k) for k in ('id', 'summary', 'details', 'affected', 'severity', 'references', 'withdrawn')} for x in every], sort_keys=True) # not when it was last touched: that changes without saying anything
 
 
 def report(ours, commit, clone, seen, found):
