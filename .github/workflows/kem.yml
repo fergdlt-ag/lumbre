@@ -1,0 +1,44 @@
+# Our ML-KEM-1024 and that of Bouncy Castle side by side, see lab/kem. It decides nothing by itself: what has to be right is also in check.yml. No secrets, no actions by others.
+name: ML-KEM, ours and theirs
+on:
+  pull_request:
+    paths: ["lab/kem/**", src/app/lumbre/Kem.kt, "vendor/**", .github/workflows/kem.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kem-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  computer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &get
+        name: Get exactly this commit
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: What is published, and each with the other
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh lab/kem/compare.sh
+      - name: How long it takes here
+        run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh lab/kem/compare.sh speed
+      - name: What it weighs
+        run: UNSIGNED=1 sh build.sh > /dev/null && sh lab/kem/compare.sh size
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 26, kind: default }
+          - { android: 36, kind: google_apis }
+    steps:
+      - *get
+      - name: Let this machine run an emulated phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: test/device/emulator.sh ${{ matrix.android }} ${{ matrix.kind }}
+      - run: PATH="$JAVA_HOME_25_X64/bin:$PATH" sh lab/kem/phone.sh
