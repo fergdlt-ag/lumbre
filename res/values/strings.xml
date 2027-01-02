@@ -28,6 +28,10 @@
     <string name="replay">Replay</string>
     <string name="more">More</string>
     <string name="rename">My name and animal</string>
+    <string name="shut_title">Messages are not arriving</string>
+    <string name="shut_text">Android has closed Lumbre and does not let it begin by itself. Tap to open it. So that it does not happen again, allow it to go on with the screen off.</string>
+    <string name="version_of">Version 1.%1$d</string>
+    <string name="version_unknown">Version not known. Perhaps an old one</string>
     <string name="sleep_ok">Listen while the phone sleeps</string>
     <string name="battery_help">Android may delay messages or interrupt listening when the screen is off. Allowing Lumbre to keep running can help, but may use more battery. It does not turn on the microphone.</string>
     <string name="calls">Calls (trial)</string>

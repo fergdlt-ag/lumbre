@@ -63,6 +63,8 @@ A new feature starts with a new line here.
 | `new-phone` | From far away nobody comes back; side by side, a person gets identity and history back on a new phone, and the old one falls silent |
 | `remove` | Remove somebody; the family key changes |
 | `wakes-after-update` | After an update it goes back to waiting by itself |
+| `says-when-closed` | If Android closes Lumbre and does not let it begin again, a notification says that nothing arrives |
+| `wakes-after-kill` | Allowed to go on with the screen off, it listens again by itself after Android has closed it |
 | `wakes-after-restart` | After the phone restarts it goes back to waiting by itself |
 | `stays-off` | Unless it had been switched off |
 | `install-allow` | The first update takes us to Android's settings to allow it |
