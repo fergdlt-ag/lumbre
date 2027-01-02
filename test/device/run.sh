@@ -58,8 +58,9 @@ adb shell input keyevent HOME; sleep 2
 adb install --no-incremental -r Lumbre.apk
 await 8
 if running; then echo "ok wakes-after-update"; else echo "FAILED wakes-after-update"; fi | tee $O/update.txt
-# Android closes an app when it needs the memory. Afterwards Lumbre listens again, or says that it cannot
-closes() { adb shell input keyevent HOME; sleep 2; adb shell su 0 kill -9 $(adb shell pidof app.lumbre | tr -d '\r'); }
+# Android closes an app when it needs the memory. Afterwards Lumbre listens again, or says that it cannot.
+# Not right after it was on the screen: for some seconds Android still allows everything
+closes() { adb shell input keyevent HOME; sleep 20; adb shell su 0 kill -9 $(adb shell pidof app.lumbre | tr -d '\r'); }
 listens() { adb shell dumpsys activity services app.lumbre | grep -q 'isForeground=true'; }
 says() { adb shell dumpsys notification --noredact | grep -A60 'pkg=app.lumbre.* id=15 ' | grep -q 'Messages are not arriving'; }
 wait_for() { for i in $(seq 1 45); do "$@" && return; sleep 2; done; return 1; }
@@ -73,7 +74,10 @@ closed() {
     exempt no || { echo "FAILED says-when-closed: the permission is still there"; return; }
     closes; sleep 3
     wait_for either || { echo "FAILED says-when-closed"; return; }
-    if listens; then echo "   it listens again"; echo "ok says-when-closed"; return; fi
+    if listens; then
+        [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 31 ] || { echo "FAILED says-when-closed: Android let it begin again, so this was not tried"; return; }
+        echo "   it listens again"; echo "ok says-when-closed"; return
+    fi
     echo "   it says that it cannot"
     adb shell am start -W -n app.lumbre/.MainActivity > /dev/null
     wait_for listens && ! says || { echo "FAILED says-when-closed: opened, and it still says so"; return; }
