@@ -325,7 +325,7 @@ final class WireTest {
         air.pass(2000);
         Wire w = ben.board.getWire();
         boolean strong = true;
-        byte[] one = air.seen.get(air.seen.size() - 1);
+        byte[] one = air.last;
         for (int i = 0; i < 2000; i++) {
             byte[] x = one.clone();
             x[luck.nextInt(x.length)] ^= 1 << luck.nextInt(8);
