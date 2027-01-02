@@ -22,6 +22,7 @@ A new feature starts with a new line here.
 | `sound` | Short local radio bursts with smooth edges. One opening before incoming speech, none for an empty turn. A note goes through the codecs and comes out the same; "Check the sound" tries loudspeaker, microphone and codec |
 | `late-voice` | A voice that arrives minutes later gives a notification, and waits until somebody looks |
 | `talk-with-keys` | Both volume keys held together talk while we are listening; at rest they do not open the microphone, and the volume stays as it was |
+| `calls` | Once switched on, call one person and be called: answer, decline, close the microphone, hang up, a note of a missed one. The microphone opens only after both have said yes, and closes at the end. The sound goes straight from phone to phone, or through the relay when it cannot and both allow it. Without the headphones, or when something else needs the sound, the call waits until the person goes on |
 | `volume` | Lumbre has its own volume: voices sound at it, the phone keeps its own, and the volume keys move that of Lumbre |
 | `spent` | What Lumbre spends: the battery of the phone, how long it was awake, and what Lumbre did since one began to count |
 | `signs` | Above each face: voices and messages that wait, an ear while they listen, and the roads that reach them |

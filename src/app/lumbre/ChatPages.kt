@@ -116,6 +116,7 @@ class ChatPages(a: MainActivity) : Pages(a) {
         row.addView(faces)
         row.setOnScrollChangeListener { _, x, _, _, _ -> along = x }
         top.addView(row, LinearLayout.LayoutParams(0, Screen.WRAP, 1f))
+        if (people.size == 1 && Phone.on(a)) top.addView(a.calls.button(people.first()), LinearLayout.LayoutParams(a.dp(56), a.dp(56)).also { it.setMargins(a.dp(4), a.dp(5), 0, 0) })
         root.addView(top)
         root.addView(a.outings.strip(), a.wide(4))
         val note = a.words(R.string.unlinked, 15, false)

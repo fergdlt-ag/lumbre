@@ -1,5 +1,6 @@
 package app.lumbre
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -47,6 +48,12 @@ class Notices(private val radio: Radio) {
         Updates.channels(radio, nm)
         add(NEAR, R.string.ch_near, NotificationManager.IMPORTANCE_DEFAULT, false)
         add(NOTES, R.string.messages, NotificationManager.IMPORTANCE_HIGH, true)
+        val calls = NotificationChannel(CALLS, says(R.string.calls), NotificationManager.IMPORTANCE_HIGH)
+        calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        calls.enableVibration(true)
+        calls.setShowBadge(false)
+        nm.createNotificationChannel(calls)
     }
 
     /** Would a warning be seen? */
@@ -63,6 +70,8 @@ class Notices(private val radio: Radio) {
         val b = begin(STILL).setOngoing(true)
             .setContentTitle(if (seen == null) says(if (radio.listening) R.string.listening else R.string.resting) else says(R.string.share_on, seen))
             .setContentIntent(screen(0, "open"))
+        val talks = radio.phone.calls.now?.takeIf { radio.phone.busy }
+        if (talks != null) b.setContentTitle(says(R.string.call_with, radio.phone.name(talks))).setContentIntent(screen(22, "call"))
         if (seen != null) b.addAction(button(R.string.share_off, 8, "unshare"))
         val h = radio.headset
         if (h != null) {
@@ -75,7 +84,7 @@ class Notices(private val radio: Radio) {
                 (if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
                     or (if (radio.listening) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
                     or (if (radio.walking || radio.nearby.placed()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
-                    or (if (h != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0))
+                    or (if (h != null || talks != null && Screen.may(radio, Manifest.permission.RECORD_AUDIO)) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0))
             else radio.startForeground(STAY, n)
             return true
         } catch (e: RuntimeException) {
@@ -135,6 +144,19 @@ class Notices(private val radio: Radio) {
             .setContentText(says(R.string.tap_listen)).setAutoCancel(true).setTimeoutAfter(most)
             .setContentIntent(screen(6, "listen@${c.id}")).addAction(button(R.string.listen, 4, "listen@${c.id}")).build())
     }
+
+    /** Somebody calls. It goes on sounding until somebody does something, or they stop. */
+    fun rings(name: String) {
+        val n = begin(CALLS).setContentTitle(says(R.string.call_in, name)).setContentText(says(R.string.call_tap)).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
+            .setContentIntent(screen(22, "call")).build()
+        n.flags = n.flags or Notification.FLAG_INSISTENT
+        all().notify(CALL, n)
+    }
+
+    fun ringsNoMore() = all().cancel(CALL)
+
+    fun missed(c: Camp, p: Tribe.Person) = all().notify("${c.id} ${p.device}", CALL, long(NOTES, c.title(c.called(p.id)), says(R.string.call_missed))
+        .setContentIntent(screen(23, "notes ${c.hearth.circle(setOf(p.id))}@${c.id}")).build())
 
     /** We listen now. */
     fun answered() = all().cancel(RINGS)
@@ -256,6 +278,7 @@ class Notices(private val radio: Radio) {
         private const val AIR = "air"
         private const val NEAR = "near"
         private const val NOTES = "notes"
+        private const val CALLS = "calls"
 
         // One of each at a time, except those that also have a tag: conversations, who is late, and what waits in a place
         private const val STAY = 1
@@ -270,5 +293,6 @@ class Notices(private val radio: Radio) {
         private const val COVERAGE = 11
         private const val RETURNED = 12
         private const val WAITS = 13
+        private const val CALL = 14
     }
 }

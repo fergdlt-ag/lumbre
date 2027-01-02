@@ -44,6 +44,7 @@ class Radio : Service() {
     private val ears = HashMap<Long, Ear>()         // what is being said, by message
     private val gate = Gate()
     @JvmField val notices = Notices(this)
+    val phone by lazy { Phone(this) }
     private lateinit var work: Handler              // the memory of the tribe, away from the screen
     private var network: Network? = null
     private lateinit var wake: PowerManager.WakeLock
@@ -103,6 +104,7 @@ class Radio : Service() {
                 network = n
                 relays.network(true)
                 nearby.openLan()
+                phone.moved()
                 if (back) beat()
             }
 
@@ -138,6 +140,7 @@ class Radio : Service() {
     override fun onDestroy() {
         if (on !== this) return
         disarm()
+        phone.close()
         on = null
         held = false
         for (c in camps) c.hearth.save()
@@ -215,6 +218,7 @@ class Radio : Service() {
         c.hearth.bye()
         c.hearth.forgotten = true
         camps.remove(c)
+        phone.people()
         if (here === c) go(camps[0])
         Vault.forget(this, c.id)
         notices.left(c)
@@ -452,7 +456,7 @@ class Radio : Service() {
     // ---------------------------------------------------------------- talking
 
     fun arm(trip: Item, device: AudioDeviceInfo?): Boolean {
-        if (!screen || recording || headset != null || on !== this || device == null) return false
+        if (!screen || recording || phone.busy || headset != null || on !== this || device == null) return false
         val h = Headset(this, trip, device)
         headset = h
         try {
@@ -482,7 +486,7 @@ class Radio : Service() {
             if (yes) h.finish()
             return
         }
-        if (yes && hearth.me == 0) return
+        if (yes && (hearth.me == 0 || phone.busy)) return
         val hearth = hearth // also if we go elsewhere meanwhile
         held = yes
         if (!yes || recording) return
@@ -552,9 +556,20 @@ class Radio : Service() {
         }
     }
 
+    /** Sound of a call. It is sealed already, for one person. If it had to wait, or the call is over by now, nobody needs it any more. */
+    fun relay(c: Camp, topic: String, sealed: ByteArray) {
+        val at = SystemClock.elapsedRealtime()
+        sender.execute {
+            if (c.call != topic || phone.calls.now?.state == Call.State.ENDED || SystemClock.elapsedRealtime() - at > 500) return@execute
+            meter.count(Meter.Times.SENT)
+            relays.sound(c, topic, sealed)
+        }
+    }
+
     private fun hear(sealed: ByteArray, from: Any?) {
         meter.count(Meter.Times.CAME)
         try {
+            if (from is Relay && phone.hear(sealed)) return
             take(sealed, from)
         } catch (e: RuntimeException) {
             Log.w("lumbre", "strange packet", e) // whatever they send us, we go on
@@ -673,6 +688,7 @@ class Radio : Service() {
         }
         if (what == Hearth.WELCOME) Vault.prefs(this).edit().putString("name", p.name).putInt("animal", p.animal).apply()
         notices.news(c, what, p)
+        phone.people()
         if (what == Hearth.EXPELLED || what == Hearth.REPLACED) nearby.openDirect(false) // we no longer belong on their Wi-Fi
         changed()
     }
@@ -742,15 +758,16 @@ class Radio : Service() {
 
     private fun sound(ear: Ear, incoming: Boolean) {
         val i = ear.item!!
+        val busy = { recording || phone.busy } // who talks is not talked over
         try {
-            while (recording) Thread.sleep(50)
+            while (busy()) Thread.sleep(50)
             if (hush || i.withdrawn) return
             wake.acquire(90_000)
             speaking = ear
             changed()
             Loud.begin(this)
             try {
-                Voice.play(ear, incoming, { recording }, { hush || i.withdrawn })
+                Voice.play(ear, incoming, { busy() }, { hush || i.withdrawn })
                 val c = ear.camp as Camp?
                 if (!hush && c != null) {
                     c.hearth.listened(i)
@@ -778,7 +795,7 @@ class Radio : Service() {
     fun play(i: Item): Unit = play(here, i)
 
     private fun play(c: Camp, i: Item) {
-        if (speaking != null || recording) return
+        if (speaking != null || recording || phone.busy) return
         hush = false
         val e = Ear(i)
         e.camp = c
@@ -791,7 +808,7 @@ class Radio : Service() {
 
     /** Two short notes, to choose the volume. */
     fun taste() {
-        if (speaking != null || recording) return
+        if (speaking != null || recording || phone.busy) return
         speaker.execute {
             Loud.begin(this)
             try {

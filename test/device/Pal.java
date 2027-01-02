@@ -54,10 +54,15 @@ final class Pal implements Hearth.World {
         List<String> t = new ArrayList<>();
         for (Keys k : h.ring()) for (int d = Keys.today() - 1; d <= Keys.today() + 1; d++) if (d >= k.day) t.add(k.topic(d));
         for (byte[] m : follows) t.add(h.ring().get(0).topic(Keys.today(), m));
+        if (calls != null && calls.topic != null) t.add(calls.topic);
         return t;
     }
 
     private void hear(byte[] sealed) {
+        if (sealed.length == Wire.SIZE && calls != null) {
+            calls.hear(sealed, null);
+            return;
+        }
         for (Keys k : h.ring()) {
             Packet p = k.open(sealed, now());
             if (p == null) continue;
@@ -79,6 +84,7 @@ final class Pal implements Hearth.World {
     }
 
     void close() {
+        if (calls != null) calls.close();
         relay.close();
         if (lan != null) lan.close();
         work.shutdownNow();
@@ -154,6 +160,121 @@ final class Pal implements Hearth.World {
         news.add(what + " " + p.name);
         long device = p.device;
         if (what == Hearth.KNOCK) work.schedule(() -> h.letIn(device, true), 1, TimeUnit.SECONDS); // the admin looks up, and taps
+    }
+
+    volatile Calling calls;   // only who needs them
+
+    @Override
+    public void live(long device, byte[] body) {
+        if (calls != null) calls.board.hear(new Peer(0, device), body);
+    }
+
+    /** Its telephone: it says the same words again and again, and counts what it hears. */
+    final class Calling implements Switchboard.World {
+        final Switchboard board = new Switchboard(this);
+        final List<byte[]> words;
+        volatile String topic;
+        volatile boolean far;      // nothing goes straight to it, nor comes from it
+        volatile int heard, missed;
+        private final java.net.DatagramSocket door;
+        private volatile boolean over;
+
+        /** Words: each 100 ms, as the walkie keeps them. */
+        Calling(List<byte[]> words) throws java.io.IOException {
+            this.words = words;
+            door = new java.net.DatagramSocket();
+            new Thread(() -> {
+                java.net.DatagramPacket d = new java.net.DatagramPacket(new byte[2048], 2048);
+                while (!door.isClosed()) try {
+                    door.receive(d);
+                    if (!far) hear(java.util.Arrays.copyOf(d.getData(), d.getLength()), (java.net.InetSocketAddress) d.getSocketAddress());
+                } catch (java.io.IOException e) {
+                    return;
+                }
+            }, label + "-door").start();
+            new Thread(this::talk, label + "-talks").start();
+        }
+
+        private void talk() {
+            long next = System.nanoTime();
+            for (int n = 0; !over; n++) {
+                next += 20_000_000;
+                try {
+                    Thread.sleep(Math.max(0, (next - System.nanoTime()) / 1_000_000));
+                } catch (InterruptedException e) {
+                    return;
+                }
+                Call c = board.getCalls().getNow();
+                Wire w = board.getWire();
+                if (c == null || w == null || c.getState() != Call.State.TALKING && c.getState() != Call.State.RECONNECTING) continue;
+                w.say(java.util.Arrays.copyOfRange(words.get(n / 5 % words.size()), n % 5 * 61, n % 5 * 61 + 61));
+                if (w.getSound().take() != null) heard++;
+            }
+        }
+
+        void hear(byte[] raw, java.net.InetSocketAddress from) {
+            Wire w = board.getWire();
+            if (w != null) w.hear(raw, from);
+        }
+
+        void close() {
+            over = true;
+            door.close();
+        }
+
+        Call call() { return board.getCalls().getNow(); }
+
+        boolean is(Call.State s) { return call() != null && call().getState() == s; }
+
+        void call(long device) { board.getCalls().call(new Peer(0, device)); }
+
+        void answer() { board.getCalls().answer(call().number); }
+
+        void end() { board.getCalls().end(call().number); }
+
+        @Override public long now() { return android.os.SystemClock.elapsedRealtime(); }
+
+        @Override public void later(long ms, Runnable what) { Pal.this.later(what, ms); }
+
+        @Override public long me(int tribe) { return h.peers.me; }
+
+        @Override public void live(Peer to, byte[] body) { h.live(to.device, body); }
+
+        @Override public byte[] secret(Peer with, byte[] about) { return h.peers.call(with.device, about); }
+
+        @Override public boolean relays() { return true; }
+
+        @Override public void follow(int tribe, String t, boolean yes) {
+            topic = yes ? t : null;
+            relay.follow(t, yes);
+        }
+
+        @Override public void relay(int tribe, String t, byte[] packet) { relay.send(t, packet); }
+
+        @Override public void straight(byte[] packet, java.net.InetSocketAddress to) {
+            if (!far) try {
+                door.send(new java.net.DatagramPacket(packet, packet.length, to));
+            } catch (java.io.IOException e) {
+                // not there
+            }
+        }
+
+        @Override public List<java.net.InetSocketAddress> places() {
+            List<java.net.InetSocketAddress> all = new ArrayList<>();
+            if (!far) try {
+                for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces()))
+                    for (java.net.InetAddress a : java.util.Collections.list(n.getInetAddresses())) if (!a.isLoopbackAddress() && !a.isLinkLocalAddress()) all.add(new java.net.InetSocketAddress(a, door.getLocalPort()));
+            } catch (java.io.IOException e) {
+                android.util.Log.w("lumbretest", label, e);
+            }
+            return all;
+        }
+
+        @Override public void sound(long number, boolean capture, boolean play) { }
+
+        @Override public void changed() { }
+
+        @Override public void missed(Call c) { missed++; }
     }
 
     boolean near = true;     // does it take the others to be next to it?

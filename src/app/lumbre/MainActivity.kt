@@ -31,7 +31,8 @@ class MainActivity : Screen() {
     @JvmField val joins = JoinPages(this)
     val more = MorePages(this)
     val volume = Volume(this)
-    private val pages = listOf(plans, outings, photos, chats, tribes, fires, plugins, take, volume, joins, more, people, pins, shadows) // Back goes to the first that wants it
+    @JvmField val calls = CallPages(this)
+    private val pages = listOf(calls, plans, outings, photos, chats, tribes, fires, plugins, take, volume, joins, more, people, pins, shadows) // Back goes to the first that wants it
 
     // What to open as soon as the radio is there
     private var pendingChat: Long? = null
@@ -91,7 +92,8 @@ class MainActivity : Screen() {
         pendingCamp = if (at < 0) -1 else all.substring(at + 1).toInt()
         val a = if (at < 0) all else all.substring(0, at)
         val r = Radio.on
-        if (a == "outing") window.decorView.post { outings.outing() }
+        if (a == "call") calls.open()
+        else if (a == "outing") window.decorView.post { outings.outing() }
         else if (a == "things") {
             pendingThings = true
             refresh()
@@ -203,6 +205,7 @@ class MainActivity : Screen() {
     /** Draws what the radio knows. Called whenever anything changes. */
     fun refresh() {
         val r = Radio.on
+        if (calls.comes()) return
         if (r != null && (elsewhere(r) || opened(r.hearth))) return
         for (p in pages) p.refresh()
     }

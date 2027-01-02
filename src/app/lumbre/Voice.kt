@@ -35,7 +35,7 @@ object Voice {
     private const val CODEC = "audio/amr-wb"
     const val RATE = 16000
     private const val FRAME = 61 // 20 ms: 61 bytes coded, 640 raw
-    private const val PCM = 640
+    const val PCM = 640
 
     /** How loud the voice is right now, 0 to 1. The fire and the animals follow it. */
     @Volatile
@@ -126,8 +126,7 @@ object Voice {
             gain += (want - gain) * (if (want < gain) .5f else .05f)
             for (i in 0 until got - 1 step 2) {
                 val v = max(-32_768, min(32_767, (sample(raw, i) * gain).roundToInt()))
-                raw[i] = v.toByte()
-                raw[i + 1] = (v shr 8).toByte()
+                put(raw, i, v)
             }
             return got
         }
@@ -157,14 +156,29 @@ object Voice {
     @JvmStatic
     @Throws(IOException::class)
     fun encode(from: Pcm, held: BooleanSupplier, out: Consumer<ByteArray>) {
+        var chunk = ByteArray(Packet.CHUNK)
+        var filled = 0
+        frames(from, held) {
+            it.copyInto(chunk, filled)
+            filled += FRAME
+            if (filled == chunk.size) {
+                out.accept(chunk)
+                chunk = ByteArray(Packet.CHUNK)
+                filled = 0
+            }
+        }
+        if (filled > 0) out.accept(chunk) // the rest stays zero, which the player skips
+    }
+
+    /** Every 20 ms one coded frame, each in a place of 61 bytes, so all packets are alike. */
+    @Throws(IOException::class)
+    fun frames(from: Pcm, held: BooleanSupplier, out: Consumer<ByteArray>) {
         val codec = codec(true)
         try {
             codec.configure(format(), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
             val info = MediaCodec.BufferInfo()
             val raw = ByteArray(PCM)
-            var chunk = ByteArray(Packet.CHUNK)
-            var filled = 0
             var time = 0L
             var deadline = Long.MAX_VALUE
             while (System.nanoTime() < deadline) {
@@ -191,22 +205,62 @@ object Voice {
                     while (sound && b.hasRemaining()) {
                         val size = length(b.get(b.position()))
                         if (size > b.remaining()) break
-                        b.get(chunk, filled, size) // each frame in a place of 61 bytes, so all packets are alike
-                        filled += FRAME
-                        if (filled == chunk.size) {
-                            out.accept(chunk)
-                            chunk = ByteArray(Packet.CHUNK)
-                            filled = 0
-                        }
+                        out.accept(ByteArray(FRAME).also { b.get(it, 0, size) })
                     }
                     codec.releaseOutputBuffer(o, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) deadline = 0
                 }
             }
-            if (filled > 0) out.accept(chunk) // the rest stays zero, which the player skips
         } finally {
             codec.release()
         }
+    }
+
+    /** Turns one frame after the other into sound: for a call, where nothing may wait. */
+    class Live : AutoCloseable {
+        private val codec = codec(false)
+        private val info = MediaCodec.BufferInfo()
+        private var time = 0L
+        private var last = ByteArray(PCM)
+
+        init {
+            codec.configure(format(), null, null, 0)
+            codec.start()
+        }
+
+        /** 20 ms of sound. Without a frame, the last ones again and ever softer: that is heard less than a hole. */
+        fun next(frame: ByteArray?): ByteArray {
+            val size = if (frame == null) 0 else length(frame[0])
+            if (frame == null || size > FRAME || frame[0].toInt() and 4 == 0) {
+                for (i in 0 until PCM step 2) put(last, i, sample(last, i) * 7 / 10)
+                return last
+            }
+            val i = codec.dequeueInputBuffer(10_000)
+            if (i >= 0) {
+                codec.getInputBuffer(i)!!.put(frame, 0, size)
+                codec.queueInputBuffer(i, 0, size, time, 0)
+                time += 20_000
+            }
+            for (k in 0 until 4) { // news about the format may come first
+                val o = codec.dequeueOutputBuffer(info, 15_000)
+                if (o == MediaCodec.INFO_TRY_AGAIN_LATER) break
+                if (o < 0) continue
+                val b = codec.getOutputBuffer(o)!!
+                window(b, info.offset, info.size)
+                last = ByteArray(PCM)
+                b.get(last, 0, min(PCM, info.size))
+                codec.releaseOutputBuffer(o, false)
+                break
+            }
+            return last
+        }
+
+        override fun close() = codec.release()
+    }
+
+    private fun put(raw: ByteArray, i: Int, v: Int) {
+        raw[i] = v.toByte()
+        raw[i + 1] = (v shr 8).toByte()
     }
 
     /** The size of a frame that begins like this, or a huge one if none does. */
