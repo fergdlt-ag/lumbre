@@ -712,7 +712,7 @@ public final class DeviceTest extends Instrumentation {
 
                 // A tablet, which has only the loudspeaker. Somebody used headphones, and pulls them out
                 java.util.function.Supplier<List<android.media.AudioDeviceInfo>> all = phone.there;
-                List<android.media.AudioDeviceInfo> loudOnly = new ArrayList<>(all.get());
+                List<android.media.AudioDeviceInfo> loudOnly = new java.util.ArrayList<>(all.get());
                 loudOnly.removeIf(x -> x.getType() != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
                 check(loudOnly.size() == 1 && phone.discreet() && !phone.getLoud(), "this phone has an ear too");
                 phone.there = () -> loudOnly;
