@@ -325,6 +325,9 @@ public final class DeviceTest extends Instrumentation {
                 l.call(radio().hearth.peers.me);
                 until("it rings here", 30, () -> notified(14).contains(app.getString(R.string.call_in, "Luna")));
                 shot("call-rings");
+                until("and it can be heard", 10, () -> rings());
+                Thread.sleep(6000);
+                check(rings(), "and goes on");
                 android.app.PendingIntent tap = null;
                 for (StatusBarNotification n : app.getSystemService(NotificationManager.class).getActiveNotifications()) if (n.getId() == 14) tap = n.getNotification().contentIntent;
                 open();
@@ -3395,6 +3398,18 @@ public final class DeviceTest extends Instrumentation {
             }
         }
         return false;
+    }
+
+    /** Does the phone ring, as for a telephone call? What Android plays at this moment, and for what. */
+    private boolean rings() {
+        StringBuilder all = new StringBuilder();
+        boolean yes = false;
+        for (android.media.AudioPlaybackConfiguration c : app.getSystemService(android.media.AudioManager.class).getActivePlaybackConfigurations()) {
+            all.append(c.getAudioAttributes().getUsage()).append(' ');
+            yes |= c.getAudioAttributes().getUsage() == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE;
+        }
+        android.util.Log.i("lumbretest", "sounds: " + all);
+        return yes;
     }
 
     /** How many microphones are open for a call. */
