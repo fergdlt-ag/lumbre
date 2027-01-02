@@ -22,6 +22,7 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.util.Collections
 import java.util.function.Predicate
+import java.util.function.Supplier
 
 /** Calls on this phone: what Switchboard needs of Android. The sound of it is in CallSound, the screen in CallPages. */
 class Phone(private val radio: Radio) : Switchboard.World {
@@ -234,7 +235,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
     }
 
     private fun begin() {
-        loud = false
+        loud = !discreet() // it cannot be otherwise, and the screen says so
         wake.acquire(4 * 3_600_000L)
         wifi.acquire()
         radio.notices.stay() // Android lets a service use the microphone only if it has said so while somebody looked
@@ -287,7 +288,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
         return well
     }
 
-    /** Headphones if there are any, or else the ear. Or the loudspeaker, if somebody wants it, or if the phone has nothing else. False if it cannot be there. */
+    /** The loudspeaker if somebody wants it, or else the headphones, or the ear. Never one instead of the other: then it is false. */
     private fun place(): Boolean {
         if (Build.VERSION.SDK_INT < 31) {
             @Suppress("DEPRECATION")
@@ -295,15 +296,19 @@ class Phone(private val radio: Radio) : Switchboard.World {
             near(!loud && !Loud.outside(radio))
             return true
         }
-        val there = audio.availableCommunicationDevices
-        val to = (if (loud) there.firstOrNull { it.type == SPEAKER } else there.firstOrNull { it.type in OWN } ?: there.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }) ?: there.firstOrNull { it.type == SPEAKER } ?: return false
+        val to = (if (loud) there.get().firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } else own()) ?: return false
         if (!take.test(to)) return false
-        loud = to.type == SPEAKER // a tablet has no ear, and the button says so
-        near(to.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        near(to.type == EAR)
         return true
     }
 
-    /** Asks Android for it. A test puts another here. */
+    private fun own() = there.get().let { all -> all.firstOrNull { it.type in OWN } ?: all.firstOrNull { it.type == EAR } }
+
+    /** Is there anything but the loudspeaker? A tablet has no ear. */
+    fun discreet() = Build.VERSION.SDK_INT < 31 || own() != null
+
+    /** What Android has, and asking it for one of them. A test puts others here. */
+    @JvmField var there = Supplier<List<AudioDeviceInfo>> { if (Build.VERSION.SDK_INT >= 31) audio.availableCommunicationDevices else emptyList() }
     @JvmField var take = Predicate<AudioDeviceInfo> { Build.VERSION.SDK_INT >= 31 && audio.setCommunicationDevice(it) }
 
     /** At the ear the screen goes off, so that the cheek presses nothing. */
@@ -342,7 +347,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
     }
 
     companion object {
-        private const val SPEAKER = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        private const val EAR = AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
         private val OWN = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 26, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, 22) // 26: Bluetooth LE, 22: USB
 
         // For now only for those who want to try them: More > Calls

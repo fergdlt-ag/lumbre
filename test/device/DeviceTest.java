@@ -709,6 +709,32 @@ public final class DeviceTest extends Instrumentation {
                 until("until it does", () -> !phone.silent());
                 check(recordings() == 0 && phone.getCalls().getNow().getMuted(), "and a closed microphone stays closed");
                 click(R.string.call_unmute);
+
+                // A tablet, which has only the loudspeaker. Somebody used headphones, and pulls them out
+                java.util.function.Supplier<List<android.media.AudioDeviceInfo>> all = phone.there;
+                List<android.media.AudioDeviceInfo> loudOnly = new ArrayList<>(all.get());
+                loudOnly.removeIf(x -> x.getType() != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+                check(loudOnly.size() == 1 && phone.discreet() && !phone.getLoud(), "this phone has an ear too");
+                phone.there = () -> loudOnly;
+                phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
+                sees(R.string.call_waits);
+                click(R.string.call_resume);
+                Thread.sleep(1000);
+                check(phone.silent() && recordings() == 0 && !phone.getLoud(), "what was for the ears does not come out of the loudspeaker");
+                phone.there = all; // and in again
+                click(R.string.call_resume);
+                until("it goes on where it was", () -> recordings() == 1 && !phone.getLoud());
+                phone.there = () -> loudOnly;
+                phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
+                click(R.string.call_loud);
+                check(phone.silent(), "nor by choosing it, until they go on");
+                click(R.string.call_resume);
+                until("aloud, because they wanted it", () -> recordings() == 1 && phone.getLoud());
+                check(find(app.getString(R.string.call_ear)) == null, "and no ear is offered that is not there");
+                phone.there = all;
+                radio().changed();
+                click(R.string.call_ear);
+                until("back at the ear", () -> recordings() == 1 && !phone.getLoud());
             } else click(R.string.call_resume);
             until("until the person goes on", () -> recordings() == 1);
             android.media.AudioManager audio = app.getSystemService(android.media.AudioManager.class);

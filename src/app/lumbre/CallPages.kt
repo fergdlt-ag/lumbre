@@ -102,6 +102,7 @@ class CallPages(a: MainActivity) : Pages(a) {
         v.mute?.background = a.round(if (c.muted) FIRE else SOFT, 28)
         v.loud?.setText(if (p.loud) R.string.call_ear else R.string.call_loud)
         v.loud?.background = a.round(if (p.loud) FIRE else SOFT, 28)
+        v.loud?.visibility = if (!p.loud || p.discreet()) View.VISIBLE else View.GONE // where there is no ear, nobody is offered one
         v.resume?.visibility = if (c.held) View.VISIBLE else View.GONE
         a.window.decorView.removeCallbacks(clock)
         if (c.state == Call.State.TALKING) a.window.decorView.postDelayed(clock, 1000)
