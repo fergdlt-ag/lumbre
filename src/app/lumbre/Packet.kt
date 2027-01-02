@@ -42,6 +42,7 @@ class Packet {
         const val GOT = 8
         const val PIECE = 9
         const val HERE = 10 // never takes the internet, and nobody passes it on: see Roads.near
+        const val CALL = 11 // for one phone and for now: who rings, and the keys of a call. Older versions do not know it
         private const val OFFLINE = 64
         const val NAME = 24
         const val CHUNK = 305
@@ -59,7 +60,7 @@ class Packet {
             val t = b.get().toInt()
             p.type = t and OFFLINE.inv()
             p.offline = t and OFFLINE != 0
-            if (p.type < HELLO || p.type > HERE || p.big() != (p.type == PIECE)) return null // only pieces of photos are large
+            if (p.type < HELLO || p.type > CALL || p.big() != (p.type == PIECE)) return null // only pieces of photos are large
             p.time = b.getLong()
             p.member = b.getLong()
             p.animal = b.get().toInt() and 0xff

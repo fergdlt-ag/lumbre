@@ -48,6 +48,7 @@ public final class CoreTest {
             CuesTest.run();
             CallsTest.run();
             CallKeysTest.run();
+            WireTest.run();
             AttackTest.run();
             return;
         }
@@ -73,6 +74,7 @@ public final class CoreTest {
         CuesTest.run();
         CallsTest.run();
         CallKeysTest.run();
+        WireTest.run();
         AttackTest.run();
         gate();
         near();

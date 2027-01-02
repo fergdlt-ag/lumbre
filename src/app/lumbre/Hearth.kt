@@ -68,6 +68,9 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
 
         /** Starts or stops listening where the pieces of this photo or video pass. */
         fun follow(media: ByteArray, yes: Boolean)
+
+        /** This phone tells ours something that nobody keeps: see "live". */
+        fun live(device: Long, body: ByteArray) {}
     }
 
     private val inviter = first.inviter
@@ -754,6 +757,22 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         return p
     }
 
+    /** Something for one phone and for now. Nobody keeps it: if it gets lost, it is lost. */
+    @Synchronized
+    fun live(device: Long, body: ByteArray) {
+        val p = packet(Packet.CALL)
+        ByteBuffer.wrap(p.voice).putLong(device).putLong(Keys.RANDOM.nextLong())
+        p.audio = peers.crypt(true, device, about(p), body.copyOf(LIVE)) ?: return
+        world.send(p, Keys.random(16), 0, current())
+    }
+
+    private fun live(p: Packet) {
+        if (ByteBuffer.wrap(p.voice).getLong() == peers.me) peers.crypt(false, p.member, about(p), p.audio)?.let { world.live(p.member, it) }
+    }
+
+    /** Which one it is: who says it, when, to whom, and a number that never comes twice. */
+    private fun about(p: Packet): ByteArray = "live".toByteArray() + ByteBuffer.allocate(32).putLong(p.member).putLong(p.time).put(p.voice).array()
+
     private fun road(device: Long): Keys {
         val k = road[device] ?: return current()
         return ring.firstOrNull { it.same(k) } ?: current()
@@ -885,6 +904,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
             Packet.GOT -> arrived(p.audio)
             Packet.WANT -> if (p.tag[8].toInt() == 1) album.lend(p, who) else tapes.serve(p, now)
             Packet.PIECE -> album.receive(p, now)
+            Packet.CALL -> if (who != null) live(p)
         }
     }
 
@@ -1477,6 +1497,7 @@ class Hearth(@JvmField val world: World, @JvmField val disk: Disk, @JvmField val
         private const val RUNS = 21
         private const val PASSING = 25
 
+        const val LIVE = Packet.CHUNK - 16 // what fits in "live"
         const val TICKET = 10 * 60_000L
         const val LATE = 5 * 60_000L
         private const val TURN = 11 * 60_000L // the pulse comes every four, so this is every twelve
