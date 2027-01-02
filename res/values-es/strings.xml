@@ -48,6 +48,8 @@
     <string name="call_unmute">Mi micrófono está cerrado. Abrirlo</string>
     <string name="call_loud">Altavoz</string>
     <string name="call_ear">Altavoz encendido. Volver al oído</string>
+    <string name="call_aloud">Altavoz encendido</string>
+    <string name="call_no_ear">Este aparato solo tiene altavoz, y lo oirían todos los de alrededor. Para seguir, elígelo primero</string>
     <string name="call_resume">Seguir con la llamada</string>
     <string name="call_close">Cerrar</string>
     <string name="call_calling">Llamando…</string>

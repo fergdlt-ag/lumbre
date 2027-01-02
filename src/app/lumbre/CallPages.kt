@@ -100,9 +100,8 @@ class CallPages(a: MainActivity) : Pages(a) {
         v.says.text = says(p, c)
         v.mute?.setText(if (c.muted) R.string.call_unmute else R.string.call_mute)
         v.mute?.background = a.round(if (c.muted) FIRE else SOFT, 28)
-        v.loud?.setText(if (p.loud) R.string.call_ear else R.string.call_loud)
+        v.loud?.setText(if (!p.loud) R.string.call_loud else if (p.discreet()) R.string.call_ear else R.string.call_aloud)
         v.loud?.background = a.round(if (p.loud) FIRE else SOFT, 28)
-        v.loud?.visibility = if (!p.loud || p.discreet()) View.VISIBLE else View.GONE // where there is no ear, nobody is offered one
         v.resume?.visibility = if (c.held) View.VISIBLE else View.GONE
         a.window.decorView.removeCallbacks(clock)
         if (c.state == Call.State.TALKING) a.window.decorView.postDelayed(clock, 1000)
@@ -115,7 +114,7 @@ class CallPages(a: MainActivity) : Pages(a) {
             Call.State.RINGING -> a.getString(if (c.mine) R.string.call_rings else R.string.call_comes)
             Call.State.CONNECTING -> a.getString(R.string.call_connects)
             Call.State.RECONNECTING -> a.getString(R.string.call_again)
-            Call.State.TALKING -> if (c.held) a.getString(R.string.call_waits)
+            Call.State.TALKING -> if (c.held) a.getString(if (p.loud || p.discreet()) R.string.call_waits else R.string.call_no_ear)
                 else DateUtils.formatElapsedTime((p.now() - c.since) / 1000) + "\n" + a.getString(if (p.straight()) R.string.call_straight else R.string.call_relay)
             Call.State.ENDED -> when (c.why) {
                 Call.Why.NO_ANSWER -> a.getString(R.string.call_nobody)

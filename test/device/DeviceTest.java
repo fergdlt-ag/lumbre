@@ -717,7 +717,7 @@ public final class DeviceTest extends Instrumentation {
                 check(loudOnly.size() == 1 && phone.discreet() && !phone.getLoud(), "this phone has an ear too");
                 phone.there = () -> loudOnly;
                 phone.lost(Collections.singletonList(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET));
-                sees(R.string.call_waits);
+                sees(R.string.call_no_ear);
                 click(R.string.call_resume);
                 Thread.sleep(1000);
                 check(phone.silent() && recordings() == 0 && !phone.getLoud(), "what was for the ears does not come out of the loudspeaker");
@@ -730,7 +730,7 @@ public final class DeviceTest extends Instrumentation {
                 check(phone.silent(), "nor by choosing it, until they go on");
                 click(R.string.call_resume);
                 until("aloud, because they wanted it", () -> recordings() == 1 && phone.getLoud());
-                check(find(app.getString(R.string.call_ear)) == null, "and no ear is offered that is not there");
+                sees(R.string.call_aloud); // and not "back to the ear", which is not there
                 phone.there = all;
                 radio().changed();
                 click(R.string.call_ear);
@@ -770,8 +770,22 @@ public final class DeviceTest extends Instrumentation {
             open();
             tap.send();
             check(recordings() == 0, "no microphone while it rings");
+            java.util.function.Supplier<List<android.media.AudioDeviceInfo>> ears = phone.there;
+            if (Build.VERSION.SDK_INT >= 31) { // on a tablet
+                List<android.media.AudioDeviceInfo> loudOnly = new java.util.ArrayList<>(ears.get());
+                loudOnly.removeIf(x -> x.getType() != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+                phone.there = () -> loudOnly;
+            }
             click(R.string.call_answer);
-            until("both talk again", 30, () -> l.is(Call.State.TALKING) && recordings() == 1 && notified(14).isEmpty());
+            until("Luna hears that somebody is there", 30, () -> l.is(Call.State.TALKING));
+            if (Build.VERSION.SDK_INT >= 31) {
+                sees(R.string.call_no_ear);
+                Thread.sleep(1000);
+                check(phone.silent() && recordings() == 0 && !phone.getLoud(), "nothing in the room before somebody chooses it");
+                phone.there = ears; // headphones, just then
+                click(R.string.call_resume);
+            }
+            until("both talk again", 30, () -> !phone.getLoud() && recordings() == 1 && notified(14).isEmpty());
             l.end();
             until("she hangs up", () -> phone.getCalls().getNow().getState() == Call.State.ENDED && recordings() == 0);
             sees(R.string.call_over);

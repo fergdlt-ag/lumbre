@@ -235,7 +235,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
     }
 
     private fun begin() {
-        loud = !discreet() // it cannot be otherwise, and the screen says so
+        loud = false // a device with nothing but a loudspeaker waits until somebody chooses it
         wake.acquire(4 * 3_600_000L)
         wifi.acquire()
         radio.notices.stay() // Android lets a service use the microphone only if it has said so while somebody looked
