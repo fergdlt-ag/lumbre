@@ -77,10 +77,11 @@ closed() {
     closes; sleep 12
     wait_for either || { echo "FAILED says-when-closed"; return; }
     if listens; then
-        [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 31 ] || { echo "FAILED says-when-closed: Android let it begin again, so this was not tried"; return; }
+        adb logcat -d | grep -E 'FGS: .*app.lumbre|ForegroundServiceStartNotAllowed' | tail -4 | cut -c1-600 || true # since Android 12 it depends on more than we know. If it may not, see asks-after-closing
         echo "   it listens again"; echo "ok says-when-closed"; return
     fi
     echo "   it says that it cannot"
+    adb logcat -d | grep -E 'FGS: .*app.lumbre|ForegroundServiceStartNotAllowed' | tail -4 | cut -c1-600 || true
     adb shell am start -W -n app.lumbre/.MainActivity > /dev/null
     wait_for listens && ! says || { echo "FAILED says-when-closed: opened, and it still says so"; return; }
     adb shell input keyevent BACK; sleep 2 # from the conversation to the fire

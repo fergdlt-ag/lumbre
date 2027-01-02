@@ -1660,6 +1660,25 @@ public final class DeviceTest extends Instrumentation {
             check(!radio().listening && radio().speaking == null, "in silence");
             open();
         });
+        test("asks-after-closing", () -> {
+            home();
+            shell("dumpsys deviceidle whitelist -app.lumbre");
+            away();
+            radio().notices.shut(true); // as when Android has not let it begin again
+            until("it says that nothing arrives", () -> notified(15).contains(app.getString(R.string.shut_title)));
+            open();
+            home(); // answers "later" to whatever is asked
+            check(!Vault.prefs(app).getBoolean("shut", false), "it has asked at once, and only once");
+            radio().notices.shut(true);
+            runOnMainSync(() -> ((MainActivity) screen).getMore().arrive());
+            until("about the screen off", () -> find(root(), app.getString(R.string.battery_help), 1) != null);
+            until("later", () -> { answer(""); return find(root(), app.getString(R.string.battery_help), 1) == null; });
+            runOnMainSync(() -> ((MainActivity) screen).getMore().arrive());
+            Thread.sleep(1500);
+            check(find(root(), app.getString(R.string.battery_help), 1) == null, "and not again for a week");
+            runOnMainSync(() -> radio().notices.shut(false));
+            until("and the notice goes once it listens", () -> notified(15).isEmpty());
+        });
         test("last-heard", () -> {
             home();
             if (radio().hearth.version(ben.h.me) == 0) {

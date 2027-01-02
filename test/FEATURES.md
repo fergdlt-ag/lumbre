@@ -48,6 +48,7 @@ A new feature starts with a new line here.
 | `leave-in-a-place` | Hold your own message and leave it in a place: where on the map, and how near one has to be. The others know, and you can take it away again |
 | `gallery` | A photo from the gallery reaches only whom it is for, even if Android closes the screen meanwhile; cancel sends nothing; it no longer says where it was taken |
 | `quiet-rest` | After ten quiet minutes a voice rings instead of bursting out |
+| `asks-after-closing` | After that, it asks at once to be allowed to go on with the screen off, and then not again for a week |
 | `last-heard` | When somebody's phone was last heard |
 | `rename` | Change name and animal |
 | `second-admin` | Appoint an admin and take it back |
