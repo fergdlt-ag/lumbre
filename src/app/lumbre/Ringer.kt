@@ -15,7 +15,7 @@ import android.util.Log
 
 /**
  * Rings as the telephone does: with its melody, its volume and its way of trembling, and not if it is silent. We do it ourselves,
- * because a notification that has a sound of its own is not always heard: Android 16 leaves it out.
+ * because a notification with a sound of its own was not heard: nothing came out of the emulated Android 16, and somebody said the same of a real phone.
  */
 class Ringer(private val c: Context) {
     private val main = Handler(Looper.getMainLooper())
