@@ -325,6 +325,8 @@ public final class DeviceTest extends Instrumentation {
                 l.call(radio().hearth.peers.me);
                 until("it rings here", 30, () -> notified(14).contains(app.getString(R.string.call_in, "Luna")));
                 shot("call-rings");
+                say("   melody " + shell("settings get system ringtone").trim() + ", volume " + app.getSystemService(android.media.AudioManager.class).getStreamVolume(android.media.AudioManager.STREAM_RING)
+                        + ", mode " + app.getSystemService(android.media.AudioManager.class).getRingerMode());
                 until("and it can be heard", 10, () -> rings());
                 Thread.sleep(6000);
                 check(rings(), "and goes on");
@@ -335,6 +337,7 @@ public final class DeviceTest extends Instrumentation {
                 check(recordings() == 0, "no microphone while it rings");
                 phone.there = () -> loudOnly; // on a tablet
                 click(R.string.call_answer);
+                until("it stops at once", 5, () -> !rings());
                 until("Luna hears that somebody is there", 30, () -> l.is(Call.State.TALKING));
                 if (Build.VERSION.SDK_INT >= 31) {
                     sees(R.string.call_no_ear);

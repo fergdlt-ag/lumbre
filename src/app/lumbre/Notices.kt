@@ -48,10 +48,10 @@ class Notices(private val radio: Radio) {
         Updates.channels(radio, nm)
         add(NEAR, R.string.ch_near, NotificationManager.IMPORTANCE_DEFAULT, false)
         add(NOTES, R.string.messages, NotificationManager.IMPORTANCE_HIGH, true)
+        nm.deleteNotificationChannel("calls") // in 1.100 it had the sound, and was not heard: see Ringer
         val calls = NotificationChannel(CALLS, says(R.string.calls), NotificationManager.IMPORTANCE_HIGH)
-        calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-        calls.enableVibration(true)
+        calls.setSound(null, null)
+        calls.enableVibration(false)
         calls.setShowBadge(false)
         nm.createNotificationChannel(calls)
     }
@@ -155,13 +155,9 @@ class Notices(private val radio: Radio) {
             .setContentIntent(screen(6, "listen@${c.id}")).addAction(button(R.string.listen, 4, "listen@${c.id}")).build())
     }
 
-    /** Somebody calls. It goes on sounding until somebody does something, or they stop. */
-    fun rings(name: String) {
-        val n = begin(CALLS).setContentTitle(says(R.string.call_in, name)).setContentText(says(R.string.call_tap)).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
-            .setContentIntent(screen(22, "call")).build()
-        n.flags = n.flags or Notification.FLAG_INSISTENT
-        all().notify(CALL, n)
-    }
+    /** Somebody calls. It stays until somebody does something, or they stop. What is heard meanwhile comes from Ringer. */
+    fun rings(name: String) = all().notify(CALL, begin(CALLS).setContentTitle(says(R.string.call_in, name)).setContentText(says(R.string.call_tap)).setCategory(Notification.CATEGORY_CALL).setOngoing(true)
+            .setContentIntent(screen(22, "call")).build())
 
     fun ringsNoMore() = all().cancel(CALL)
 
@@ -288,7 +284,7 @@ class Notices(private val radio: Radio) {
         private const val AIR = "air"
         private const val NEAR = "near"
         private const val NOTES = "notes"
-        private const val CALLS = "calls"
+        private const val CALLS = "rings"
 
         // One of each at a time, except those that also have a tag: conversations, who is late, and what waits in a place
         private const val STAY = 1

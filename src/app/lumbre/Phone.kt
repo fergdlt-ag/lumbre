@@ -36,6 +36,7 @@ class Phone(private val radio: Radio) : Switchboard.World {
     private var wanted = 0L                     // in which call
     private var of = 0L                         // the call that it belongs to
     private var tone: ToneGenerator? = null     // while it rings on the other side
+    private val ringer = Ringer(radio)
     private var rings = 0L                      // the call that the notification is about
     private var focus: AudioFocusRequest? = null
     private val wake = radio.lock("lumbre:call")
@@ -207,9 +208,11 @@ class Phone(private val radio: Radio) : Switchboard.World {
         if (incoming && rings != c.number) {
             rings = c.number
             radio.notices.rings(name(c))
+            ringer.start()
         } else if (!incoming && rings != 0L) {
             rings = 0
             radio.notices.ringsNoMore()
+            ringer.stop()
         }
         val yes = live && !incoming && c.state != Call.State.CHECKING
         if (yes != busy) {
