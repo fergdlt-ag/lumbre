@@ -31,6 +31,7 @@ public final class CoreTest {
             CostsTest.run();
             near();
             reach();
+            SeekerTest.run();
             turns();
             TribeTest.outing();
             ChordTest.run();
@@ -47,7 +48,7 @@ public final class CoreTest {
             AttackTest.run();
             return;
         }
-        crypto(); kem(); peers(); CostsTest.run(); TribeTest.run(); TribeTest.outing(); ChordTest.run(); BondTest.run(); PageTest.run(); BondTest.days(); SpotTest.run(); TribesTest.run(); TasksTest.run(); ShopTest.run(); ThingsTest.run(); PinsTest.run(); EffortTest.run(); RaceTest.run(); CuesTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); turns(); ear(); qr(); relay(); lan();
+        crypto(); kem(); peers(); CostsTest.run(); TribeTest.run(); TribeTest.outing(); ChordTest.run(); BondTest.run(); PageTest.run(); BondTest.days(); SpotTest.run(); TribesTest.run(); TasksTest.run(); ShopTest.run(); ThingsTest.run(); PinsTest.run(); EffortTest.run(); RaceTest.run(); CuesTest.run(); AttackTest.run(); gate(); near(); guests(); roads(); reach(); SeekerTest.run(); turns(); ear(); qr(); relay(); lan();
         System.out.println(passed + " checks passed");
     }
 

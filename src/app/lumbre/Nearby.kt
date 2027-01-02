@@ -277,7 +277,10 @@ class Nearby(private val radio: Radio, private val sender: Executor, private val
         turns = turn
         val names = ArrayList<UUID>()
         for (n in camps.indices) for (k in camps[(n + turn) % camps.size].hearth.ring()) names.add(k.beacon(max(Keys.today(), k.day)))
-        if (if (old == null) !wanted else wanted && old.open() && old.names == names) return@execute
+        if (if (old == null) !wanted else wanted && old.open() && old.names == names) {
+            old?.search(!Radio.screen) // perhaps we fell asleep before it could change
+            return@execute
+        }
         blue = null
         old?.close()
         blocked = false
