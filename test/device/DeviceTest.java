@@ -864,7 +864,11 @@ public final class DeviceTest extends Instrumentation {
             until("the picture is in the conversation", () -> Pictures.SMALL.get(sent.id) != null);
             java.util.Set<Long> before = gallery();
             List<View> pictures = new java.util.ArrayList<>();
-            views(screen.getWindow().getDecorView(), app.getString(R.string.photo), pictures);
+            until("and on the screen", () -> { // the picture is ready a moment before its view
+                pictures.clear();
+                runOnMainSync(() -> views(screen.getWindow().getDecorView(), app.getString(R.string.photo), pictures));
+                return !pictures.isEmpty();
+            });
             runOnMainSync(() -> ((View) pictures.get(pictures.size() - 1).getParent()).performClick()); // the latest one
             click(R.string.save);
             until("one more picture in the gallery", () -> gallery().size() == before.size() + 1);
